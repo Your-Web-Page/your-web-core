@@ -1,5 +1,18 @@
 # @your-web-page/yourweb-core
 
+## 0.8.13
+
+### Patch Changes
+
+- Make Google Business Profile publishing report what Google actually did. A
+  created post's moderation state (live, processing, rejected) is now read from
+  the API and shown after publishing instead of a blanket "published" message,
+  a post whose photo Google refuses is still published without the photo, the
+  panel's labels, success message and spacing match the Facebook, Instagram and
+  LinkedIn panels, and a refused location list now reports Google's status and
+  message so an unapproved project or a disabled API can be told apart from an
+  account that manages no locations.
+
 ## 0.8.12
 
 ### Patch Changes

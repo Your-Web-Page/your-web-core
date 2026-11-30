@@ -8,6 +8,8 @@ import { useEffect, useState } from 'react';
 const LABELS: Record<string, string> = {
   facebook: 'Facebook',
   instagram: 'Instagram',
+  google: 'Google Business Profile',
+  linkedin: 'LinkedIn',
 };
 
 /** Notice type. */
@@ -38,7 +40,7 @@ export function SocialOAuthNotice() {
           : linkedinError
             ? { message: linkedinError, type: 'danger' }
             : googleConnected
-              ? { message: 'Google Business Profile connected.', type: 'success' }
+              ? { message: `${LABELS.google} connected.`, type: 'success' }
               : googleError
                 ? { message: googleError, type: 'danger' }
                 : null;

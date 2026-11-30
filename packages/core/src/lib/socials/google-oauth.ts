@@ -162,9 +162,15 @@ function locationResource(accountName: string, locationName: string): string {
 
 /**
  * List the business locations the connected Google account can manage.
+ *
+ * Google hides why a location list failed: an unapproved Cloud project (0 QPM
+ * quota), a disabled API and a Workspace account with Business Profile turned
+ * off all surface here. The first refusal is kept and included in the thrown
+ * error so the settings page can say what is actually wrong.
  * @param accessToken - A valid Google OAuth access token with business.manage scope.
  */
 export async function listGoogleLocations(accessToken: string): Promise<GoogleLocation[]> {
+  let firstLocationError = '';
   const accountsResponse = await fetch(`${GOOGLE_ACCOUNTS_URL}?pageSize=${MAX_GOOGLE_ACCOUNTS}`, {
     cache: 'no-store',
     headers: { Authorization: `Bearer ${accessToken}` },
@@ -207,8 +213,21 @@ export async function listGoogleLocations(accessToken: string): Promise<GoogleLo
     });
 
     // A business account without access to the Business Information API is not
-    // fatal: the other accounts may still expose their locations.
-    if (!locationsResponse.ok) continue;
+    // fatal: the other accounts may still expose their locations. Remember the
+    // first refusal so an empty result can explain itself.
+    if (!locationsResponse.ok) {
+      if (!firstLocationError) {
+        const errorBody = (await locationsResponse.json().catch(() => ({}))) as {
+          error?: { message?: unknown };
+        };
+        firstLocationError = `Google refused the location list for ${accountName || 'that account'} (${locationsResponse.status})${
+          typeof errorBody.error?.message === 'string' && errorBody.error.message
+            ? `: ${errorBody.error.message}`
+            : ''
+        }.`;
+      }
+      continue;
+    }
 
     const locationsResult = (await locationsResponse.json().catch(() => ({}))) as {
       locations?: unknown;
@@ -228,6 +247,12 @@ export async function listGoogleLocations(accessToken: string): Promise<GoogleLo
         name: title || accountTitle || locationName,
       });
     }
+  }
+
+  if (!locations.length && firstLocationError) {
+    throw new Error(
+      `${firstLocationError} Enable the My Business Account Management and My Business Business Information APIs for the Cloud project and make sure it is approved for Business Profile API access, then try again.`,
+    );
   }
 
   return locations;

@@ -65,8 +65,16 @@ export async function refreshGoogleAccessToken({
   return result.access_token;
 }
 
+/** LocalPostState values Google returns for a created post. */
+type GoogleLocalPostState = 'LIVE' | 'PROCESSING' | 'REJECTED' | 'SCHEDULED' | 'RECURRING';
+
 /**
  * Publish a Local Post update to a Google Business Profile location.
+ *
+ * A created post is not necessarily visible: Google returns it as PROCESSING
+ * until moderation finishes, and REJECTED when it breaks the posts content
+ * policy. The returned state lets the caller say which one happened instead of
+ * claiming the post is live.
  * @param params - Access token, location resource name, summary, optional CTA URL, and image URL.
  */
 export async function publishGoogleProfilePost({
@@ -81,19 +89,23 @@ export async function publishGoogleProfilePost({
   callToActionUrl?: string;
   imageUrl: string;
   summary: string;
-}): Promise<string> {
+}): Promise<{ id: string; state: string }> {
   const resource = accountId.replace(/^\/+|\/+$/g, '');
+  // LocalPost.summary is limited to 1500 characters.
   const body: Record<string, unknown> = {
     languageCode: 'en',
     summary: summary.slice(0, 1500),
     topicType: 'STANDARD',
-    media: [
+  };
+
+  if (imageUrl) {
+    body.media = [
       {
         mediaFormat: 'PHOTO',
         sourceUrl: imageUrl,
       },
-    ],
-  };
+    ];
+  }
 
   if (callToActionUrl) {
     body.callToAction = {
@@ -115,6 +127,7 @@ export async function publishGoogleProfilePost({
 
   const result = (await response.json().catch(() => ({}))) as GoogleErrorPayload & {
     name?: unknown;
+    state?: unknown;
   };
 
   if (!response.ok || result.error) {
@@ -126,7 +139,67 @@ export async function publishGoogleProfilePost({
     throw new Error('Google Business Profile did not return a post resource name.');
   }
 
-  return name;
+  const state = typeof result.state === 'string' ? result.state : '';
+
+  if (state === 'REJECTED') {
+    throw new Error(
+      'Google rejected this post under its posts content policy. Check the profile in the Google Business Profile app, change the text or image, and retry.',
+    );
+  }
+
+  return { id: name, state };
+}
+
+/**
+ * Read one local post back from Google so its moderation state can be checked.
+ * @param params - Access token and the local post resource name.
+ */
+export async function getGoogleLocalPost({
+  accessToken,
+  name,
+}: {
+  accessToken: string;
+  name: string;
+}): Promise<{ id: string; state: string }> {
+  const resource = name.replace(/^\/+|\/+$/g, '');
+  const response = await fetch(`${GOOGLE_MY_BUSINESS_BASE}/${resource}`, {
+    cache: 'no-store',
+    headers: { Authorization: `Bearer ${accessToken}` },
+    signal: AbortSignal.timeout(GOOGLE_PUBLISH_TIMEOUT_MS),
+  });
+
+  const result = (await response.json().catch(() => ({}))) as GoogleErrorPayload & {
+    name?: unknown;
+    state?: unknown;
+  };
+
+  if (!response.ok || result.error) {
+    throw new Error(googleError(result, 'Google refused to read that post back.'));
+  }
+
+  return {
+    id: typeof result.name === 'string' ? result.name : resource,
+    state: typeof result.state === 'string' ? result.state : '',
+  };
+}
+
+/** Human wording for a Google local post state. */
+export function describeGooglePostState(state: string): string {
+  const normalized = state as GoogleLocalPostState | '';
+
+  if (normalized === 'LIVE' || normalized === 'RECURRING') {
+    return 'It is live on Search and Maps under "From the owner".';
+  }
+  if (normalized === 'PROCESSING') {
+    return 'Google is reviewing it; it stays hidden until Google finishes, usually within a few hours. Check Posts in the Business Profile app.';
+  }
+  if (normalized === 'SCHEDULED') {
+    return 'Google scheduled it for later.';
+  }
+  if (normalized === 'REJECTED') {
+    return 'Google did not approve it under the posts content policy. Change the text or image and retry.';
+  }
+  return '';
 }
 
 /**

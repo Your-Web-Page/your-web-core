@@ -10,6 +10,7 @@ import {
   publishInstagramImage,
 } from './meta-publish.js';
 import {
+  describeGooglePostState,
   publishGoogleProfilePost,
   refreshGoogleAccessToken,
   uploadGoogleProfileMedia,
@@ -492,21 +493,45 @@ export async function publishSocialEntry({
       );
     }
 
-    const postId =
-      entry.collection === 'projects'
-        ? await uploadGoogleProfileMedia({
-            accessToken,
-            accountId,
-            description: caption,
-            imageUrl,
-          })
-        : await publishGoogleProfilePost({
-            accessToken,
-            accountId,
-            callToActionUrl: publicUrl || undefined,
-            imageUrl,
-            summary: caption,
-          });
+    let postId = '';
+    let stateNote = '';
+
+    if (entry.collection === 'projects') {
+      postId = await uploadGoogleProfileMedia({
+        accessToken,
+        accountId,
+        description: caption,
+        imageUrl,
+      });
+    } else {
+      // Post text is plain, so an image-upload refusal is not fatal: the update
+      // still publishes through Google's photo-free path.
+      let post: { id: string; state: string };
+      try {
+        post = await publishGoogleProfilePost({
+          accessToken,
+          accountId,
+          callToActionUrl: publicUrl || undefined,
+          imageUrl,
+          summary: caption,
+        });
+      } catch (error) {
+        const photoProblem = error instanceof Error ? error.message : '';
+        if (!/photo|image|media/i.test(photoProblem)) throw error;
+        post = await publishGoogleProfilePost({
+          accessToken,
+          accountId,
+          callToActionUrl: publicUrl || undefined,
+          imageUrl: '',
+          summary: caption,
+        });
+        stateNote = ` The ${entry.imageLabel} could not be uploaded: ${photoProblem}`;
+      }
+
+      postId = post.id;
+      const stateMessage = describeGooglePostState(post.state);
+      stateNote = [stateNote, stateMessage].filter(Boolean).join(' ').trim();
+    }
 
     let message =
       entry.collection === 'projects'
@@ -514,6 +539,7 @@ export async function publishSocialEntry({
         : publicUrl
           ? 'Published update to Google Business Profile.'
           : `Published update to Google Business Profile. The ${entry.noun} link was left out because NEXT_PUBLIC_SERVER_URL is local.`;
+    message = `${message}${stateNote ? ` ${stateNote}` : ''}`;
     const statusSaved = await saveSocialStatus({
       channel,
       collection: entry.collection,

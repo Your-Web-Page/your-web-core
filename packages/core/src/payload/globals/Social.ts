@@ -601,15 +601,17 @@ export const Social: GlobalConfig = {
                 {
                   name: 'clientId',
                   type: 'text',
-                  label: 'OAuth Client ID',
+                  label: 'Client ID',
                   admin: {
                     condition: (_data, siblingData) => siblingData?.enabled === true,
+                    description:
+                      'Google Cloud Console → APIs & Services → Credentials → your OAuth client.',
                   },
                 },
                 {
                   name: 'clientSecret',
                   type: 'text',
-                  label: 'OAuth Client Secret',
+                  label: 'Client Secret',
                   admin: {
                     condition: (_data, siblingData) => siblingData?.enabled === true,
                   },

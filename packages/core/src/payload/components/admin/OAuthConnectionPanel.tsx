@@ -341,15 +341,13 @@ export function OAuthConnectionPanel({
         throw new Error('disconnect-failed');
       }
 
-      // The route has already cleared the stored connection. Reload when there
-      // is nothing else to lose so the panel, the account picker and every
-      // other panel read the persisted state instead of a stale form; keep the
-      // editor's unsaved edits otherwise and clear just the connection fields.
-      if (modified) {
-        clearConnectionFields();
-      } else {
-        window.location.reload();
-      }
+      // The route has already cleared the stored connection. Reload so every
+      // panel reads the persisted state, but first drop the connection fields
+      // from the form so the reload cannot offer to restore them: clicking
+      // "leave" on Payload's unsaved-changes prompt would save the old tokens
+      // back over the disconnect. Unsaved edits elsewhere in the form stay.
+      if (modified) clearConnectionFields();
+      window.location.reload();
     } catch (error) {
       setActionError(
         error instanceof Error && error.name === 'TimeoutError'
