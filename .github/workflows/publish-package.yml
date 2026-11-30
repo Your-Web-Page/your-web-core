@@ -32,8 +32,29 @@ jobs:
       - run: pnpm --filter @abdulmalik813/yourweb-core test
       - run: pnpm --filter @abdulmalik813/yourweb-core build
 
+      - name: Check whether the version is already published
+        id: package
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./packages/core/package.json').version")
+          if npm view "@abdulmalik813/yourweb-core@$version" version >/dev/null 2>&1; then
+            echo "exists=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "exists=false" >> "$GITHUB_OUTPUT"
+          fi
+
       - name: Publish @abdulmalik813/yourweb-core
+        if: steps.package.outputs.exists != 'true'
         working-directory: packages/core
         run: npm publish --access public
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Verify the hosted tarball downloads
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          version=$(node -p "require('./packages/core/package.json').version")
+          npm pack "@abdulmalik813/yourweb-core@$version" --pack-destination "$RUNNER_TEMP"
+          test -f "$RUNNER_TEMP/abdulmalik813-yourweb-core-$version.tgz"

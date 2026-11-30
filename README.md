@@ -76,7 +76,9 @@ owner, and the registry is `npm.pkg.github.com`.
 
 `.github/workflows/publish-package.yml` publishes the current package version on
 a manual workflow run or a `v*` tag. It uses the workflow `GITHUB_TOKEN` with
-`packages: write`; no personal npm token is stored in the repository.
+`packages: write`; no personal npm token is stored in the repository. The
+published package is
+[`@abdulmalik813/yourweb-core`](https://github.com/abdulmalik813/your-web-core/pkgs/npm/yourweb-core).
 
 ## Packing
 
