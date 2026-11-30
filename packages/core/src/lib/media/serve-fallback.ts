@@ -16,7 +16,7 @@ import type { UploadConfig, Where } from 'payload';
 export type MediaFileHandler = NonNullable<UploadConfig['handlers']>[number];
 
 /** Bounded retry schedule for the requested representation. */
-const DEFAULT_RETRY_DELAYS_MS = [120, 350, 900] as const;
+const DEFAULT_RETRY_DELAYS_MS = [150, 500] as const;
 
 /** Jitter stops a burst of page images from retrying in lockstep. */
 const RETRY_JITTER_MS = 100;
@@ -26,6 +26,33 @@ const MAX_FALLBACK_REPRESENTATIONS = 3;
 
 /** HTTP statuses that describe a transient storage failure. */
 const RETRYABLE_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+/** Socket and SDK errors that describe a transient storage failure. */
+const RETRYABLE_ERROR_CODES = new Set([
+  'EAI_AGAIN',
+  'ECONNREFUSED',
+  'ECONNRESET',
+  'EHOSTUNREACH',
+  'ENOTFOUND',
+  'EPIPE',
+  'ETIMEDOUT',
+  'UND_ERR_CONNECT_TIMEOUT',
+  'UND_ERR_SOCKET',
+]);
+
+const RETRYABLE_ERROR_NAMES = new Set([
+  'InternalError',
+  'RequestTimeout',
+  'ServiceUnavailable',
+  'SlowDown',
+  'ThrottlingException',
+  'TimeoutError',
+  'TooManyRequestsException',
+]);
+
+/** Remember which files already produced a warning, so a page reload is quiet. */
+const warnedFiles = new Set<string>();
+const WARNED_FILES_LIMIT = 200;
 
 /** Tuning for tests; production uses the defaults. */
 export interface MediaFallbackOptions {
@@ -41,7 +68,6 @@ type MediaVariant = {
 type MediaDocument = {
   filename?: unknown;
   original?: { filename?: unknown } | null;
-  sizes?: Record<string, MediaVariant> | null;
   variants?: Record<string, MediaVariant> | null;
 } | null;
 
@@ -105,10 +131,24 @@ function wait(ms: number, signal: AbortSignal | null | undefined): Promise<void>
   });
 }
 
+/** Whether a thrown error describes a transient storage failure. */
+function isTransientError(error: unknown): boolean {
+  if (!error || typeof error !== 'object') return false;
+  const status = (error as { $metadata?: { httpStatusCode?: unknown } }).$metadata
+    ?.httpStatusCode;
+  if (typeof status === 'number') {
+    return status === 408 || status === 429 || status >= 500;
+  }
+  const code = (error as { code?: unknown }).code;
+  if (typeof code === 'string' && RETRYABLE_ERROR_CODES.has(code)) return true;
+  const name = (error as { name?: unknown }).name;
+  return typeof name === 'string' && RETRYABLE_ERROR_NAMES.has(name);
+}
+
 /** Whether another attempt with the same object could succeed. */
 function isRetryable(attempt: HandlerAttempt): boolean {
   if (attempt.response) return RETRYABLE_STATUSES.has(attempt.response.status);
-  return attempt.error !== null;
+  return isTransientError(attempt.error);
 }
 
 /**
@@ -142,11 +182,11 @@ async function withSameKeyRetries(
 /**
  * Keep a substitute representation out of every cache.
  *
- * Cloudflare caches `/api/media/file/*.jpg` by extension for four hours, so a
- * transient failure that was answered with the original image would otherwise
- * stay pinned under the variant's URL long after the bucket recovered. The
- * substitute also carries the wrong size for the URL, so its validators are
- * dropped along with the cache policy.
+ * Edge responses for `/api/media/file/*.jpg` are cached for four hours
+ * (`Cache-Control: max-age=14400`), so a transient failure that was answered
+ * with the original image would otherwise stay pinned under the variant's URL
+ * long after the bucket recovered. The substitute also carries the wrong size
+ * for the URL, so its validators are dropped along with the cache policy.
  */
 function withoutCaching(response: Response): Response {
   const headers = new Headers(response.headers);
@@ -164,8 +204,7 @@ function withoutCaching(response: Response): Response {
 
 /** Variant entries ordered from largest to smallest. */
 function variantFilenames(doc: MediaDocument): string[] {
-  const entries = { ...(doc?.sizes ?? {}), ...(doc?.variants ?? {}) };
-  return Object.values(entries)
+  return Object.values(doc?.variants ?? {})
     .map((entry) => ({ filename: filenameOf(entry), width: Number(entry?.width) || 0 }))
     .filter((entry): entry is { filename: string; width: number } => Boolean(entry.filename))
     .sort((a, b) => b.width - a.width)
@@ -213,19 +252,17 @@ async function resolveMediaDocument(
   if (!slug || !filename) return null;
 
   const payload = req.payload as unknown as {
-    collections?: Record<
-      string,
-      {
-        config?: {
-          fields?: Array<{ name?: unknown }>;
-          upload?: { variants?: Array<{ name?: string }> | null };
-        };
-      }
-    >;
+    config?: {
+      collections?: Array<{
+        slug?: string;
+        fields?: Array<{ name?: unknown }>;
+        upload?: { variants?: Array<{ name?: string }> | null };
+      }>;
+    };
     find?: (query: Record<string, unknown>) => Promise<{ docs?: unknown[] }>;
   };
-  const collection = payload.collections?.[slug];
-  const variants = collection?.config?.upload?.variants ?? [];
+  const collection = payload.config?.collections?.find((entry) => entry.slug === slug);
+  const variants = collection?.upload?.variants ?? [];
   const filenameConditions: Where[] = [
     { filename: { equals: filename } },
     { 'original.filename': { equals: filename } },
@@ -240,7 +277,7 @@ async function resolveMediaDocument(
 
   // Querying a `prefix` field the collection does not persist throws, so the
   // query param may only narrow the lookup when that field exists.
-  const hasPrefixField = (collection?.config?.fields ?? []).some(
+  const hasPrefixField = (collection?.fields ?? []).some(
     (field) => field && typeof field === 'object' && field.name === 'prefix',
   );
 
@@ -262,6 +299,22 @@ async function resolveMediaDocument(
   });
   const found = result?.docs?.[0];
   return found && typeof found === 'object' ? (found as MediaDocument) : null;
+}
+
+/** Emit one warning per file so a repeated page load does not flood the log. */
+function warnMediaFailure(
+  req: Parameters<MediaFileHandler>[0],
+  details: Record<string, unknown>,
+): void {
+  const logger = (req as { payload?: { logger?: { warn?: (data: unknown, msg?: string) => void } } })
+    .payload?.logger;
+  if (!logger?.warn) return;
+
+  const key = `${String(details.collection)}:${String(details.filename)}`;
+  if (warnedFiles.has(key)) return;
+  if (warnedFiles.size >= WARNED_FILES_LIMIT) warnedFiles.clear();
+  warnedFiles.add(key);
+  logger.warn(details, 'media read failed');
 }
 
 /**
@@ -310,9 +363,22 @@ export function withMediaFallback(
       });
       if (attempt.response && isUsable(attempt.response)) {
         await discard(first.response);
+        warnMediaFailure(req, {
+          collection: args.params.collection,
+          filename: requested,
+          substitute: candidate.filename,
+        });
         return withoutCaching(attempt.response);
       }
       await discard(attempt.response);
+    }
+
+    if (candidates.length > 0) {
+      warnMediaFailure(req, {
+        collection: args.params.collection,
+        filename: requested,
+        substitute: null,
+      });
     }
 
     if (first.response) return first.response;

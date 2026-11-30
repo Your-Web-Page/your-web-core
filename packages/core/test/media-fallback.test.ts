@@ -14,7 +14,6 @@ const doc = {
     medium: { filename: 'photo-900x1200.jpg', width: 900 },
     thumbnail: { filename: 'photo-300x400.jpg', width: 300 },
   },
-  sizes: null,
 };
 
 /** Production-like storage response with the CDN cache policy Payload leaves intact. */
@@ -52,27 +51,34 @@ function mediaRequest(
   { hasPrefixField = true }: { hasPrefixField?: boolean } = {},
 ) {
   const findCalls: Record<string, unknown>[] = [];
+  const warnings: Array<{ data: unknown; message?: string }> = [];
   const req = {
     signal: null,
     payload: {
-      collections: {
-        media: {
-          config: {
-            fields: hasPrefixField ? [{ name: 'prefix' }, { name: 'filename' }] : [{ name: 'filename' }],
+      config: {
+        collections: [
+          {
+            slug: 'media',
+            fields: hasPrefixField
+              ? [{ name: 'prefix' }, { name: 'filename' }]
+              : [{ name: 'filename' }],
             upload: {
               variants: [{ name: 'large' }, { name: 'medium' }, { name: 'thumbnail' }],
             },
           },
-        },
+        ],
       },
       find: async (query: Record<string, unknown>) => {
         findCalls.push(query);
         return { docs: foundDoc ? [foundDoc] : [] };
       },
+      logger: {
+        warn: (data: unknown, message?: string) => warnings.push({ data, message }),
+      },
     },
   } as unknown as Parameters<MediaFileHandler>[0];
 
-  return { findCalls, req };
+  return { findCalls, req, warnings };
 }
 
 test('media fallback candidates prefer the original and then largest variants', () => {
@@ -316,4 +322,80 @@ test('an explicit original request never falls back', async () => {
 
   assert.equal(response?.status, 500);
   assert.deepEqual(calls, ['photo.jpg']);
+});
+
+test('a deterministic error is not retried but can still fall back', async () => {
+  const calls: string[] = [];
+  const handler: MediaFileHandler = async (_req, args) => {
+    calls.push(args.params.filename);
+    if (args.params.filename === 'photo.jpg') return stored('original');
+    throw new Error('unexpected code path');
+  };
+
+  const response = await withMediaFallback(handler, { retryDelaysMs: [0, 0] })(
+    {} as Parameters<MediaFileHandler>[0],
+    makeArgs('photo-1400x1867.jpg'),
+  );
+
+  assert.equal(response?.status, 200);
+  assert.equal(await response?.text(), 'original');
+  assert.deepEqual(calls, ['photo-1400x1867.jpg', 'photo.jpg']);
+});
+
+test('a transient thrown error is retried on the same key', async () => {
+  const calls: string[] = [];
+  const handler: MediaFileHandler = async (_req, args) => {
+    calls.push(args.params.filename);
+    if (calls.length < 3) {
+      throw Object.assign(new Error('upstream busy'), {
+        $metadata: { httpStatusCode: 503 },
+        name: 'InternalError',
+      });
+    }
+    return stored('image');
+  };
+
+  const response = await withMediaFallback(handler, { retryDelaysMs: [0, 0] })(
+    {} as Parameters<MediaFileHandler>[0],
+    makeArgs('photo-1400x1867.jpg'),
+  );
+
+  assert.equal(response?.status, 200);
+  assert.equal(await response?.text(), 'image');
+  assert.equal(calls.length, 3);
+  assert.deepEqual(new Set(calls), new Set(['photo-1400x1867.jpg']));
+});
+
+test('the failure path is bounded to retries plus one attempt per candidate', async () => {
+  let calls = 0;
+  const handler: MediaFileHandler = async () => {
+    calls += 1;
+    return new Response('busy', { status: 500 });
+  };
+
+  const response = await withMediaFallback(handler, { retryDelaysMs: [0, 0] })(
+    {} as Parameters<MediaFileHandler>[0],
+    makeArgs('photo-1400x1867.jpg'),
+  );
+
+  assert.equal(response?.status, 500);
+  // Initial attempt plus two retries, then the original and two other variants.
+  assert.equal(calls, 6);
+});
+
+test('a substituted response warns once per file across requests', async () => {
+  const handler: MediaFileHandler = async (_req, args) =>
+    args.params.filename === 'photo.jpg'
+      ? stored('original')
+      : new Response('missing', { status: 500 });
+  const { req, warnings } = mediaRequest();
+  const wrapped = withMediaFallback(handler, { retryDelaysMs: [] });
+
+  await wrapped(req, makeArgs('photo-900x1200.jpg', { includeDoc: false, prefix: null }));
+  await wrapped(req, makeArgs('photo-900x1200.jpg', { includeDoc: false, prefix: null }));
+
+  assert.equal(warnings.length, 1);
+  assert.equal(warnings[0]?.message, 'media read failed');
+  assert.match(JSON.stringify(warnings[0]?.data), /photo\.jpg/);
+  assert.equal((warnings[0]?.data as { collection?: string }).collection, 'media');
 });

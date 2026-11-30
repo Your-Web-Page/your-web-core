@@ -1,5 +1,12 @@
 # @your-web-page/yourweb-core
 
+## 0.8.10
+
+### Patch Changes
+
+- Bound and instrument the media failure path: retry the same object twice (not three times) with jitter, retry only errors that look transient, and emit one warning per file when a substitute is served or every stored representation fails.
+- Resolve the media collection through Payload's public config array and drop the unused legacy `sizes` field from fallback candidates.
+
 ## 0.8.9
 
 ### Patch Changes
