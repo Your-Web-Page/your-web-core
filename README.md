@@ -41,10 +41,26 @@ the site with:
 pnpm install --force
 ```
 
+## Building and packing
+
+`pnpm build` compiles the package to ESM plus `.d.ts` files in `dist/`. The
+package exports only `dist/`, so a packed artifact is self-contained:
+
+```bash
+pnpm build
+cd packages/core && pnpm pack
+```
+
+A site can install the resulting `yourweb-core-<version>.tgz` directly. The
+published-registry step is not configured yet: GitHub Packages requires the
+package scope to match the repository owner, so `@yourweb/core` cannot publish
+under `abdulmalik813`. Publish from an org named `yourweb`, rename the scope, or
+use npm with a token.
+
 ## CI
 
-`.github/workflows/ci.yml` installs with a frozen lockfile, typechecks and runs
-the test suite on every push to `main` and every pull request.
+`.github/workflows/ci.yml` installs with a frozen lockfile, typechecks, tests
+and builds the package on every push to `main` and every pull request.
 
 ## License
 

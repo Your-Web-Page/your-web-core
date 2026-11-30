@@ -4,19 +4,45 @@
   "description": "Shared Payload backend for Your Web Page sites.",
   "type": "module",
   "exports": {
-    ".": "./src/index.ts",
-    "./config": "./src/config.ts",
-    "./site": "./src/site.ts",
-    "./cache": "./src/cache/cms-cache.ts",
-    "./routing": "./src/routing/content-routes.ts",
-    "./payload/rest": "./src/payload/rest.ts",
-    "./payload/graphql": "./src/payload/graphql.ts",
-    "./payload/admin": "./src/payload/admin.tsx"
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./config": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./site": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    },
+    "./cache": {
+      "types": "./dist/cache.d.ts",
+      "import": "./dist/cache.js"
+    },
+    "./routing": {
+      "types": "./dist/routing.d.ts",
+      "import": "./dist/routing.js"
+    },
+    "./payload/rest": {
+      "types": "./dist/payload/rest.d.ts",
+      "import": "./dist/payload/rest.js"
+    },
+    "./payload/graphql": {
+      "types": "./dist/payload/graphql.d.ts",
+      "import": "./dist/payload/graphql.js"
+    },
+    "./payload/admin": {
+      "types": "./dist/payload/admin.d.ts",
+      "import": "./dist/payload/admin.js"
+    }
   },
   "files": [
-    "src"
+    "dist"
   ],
   "scripts": {
+    "build": "tsup",
+    "prepack": "pnpm build",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts"
   },
@@ -36,6 +62,7 @@
     "payload": "4.0.0-beta.10",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "tsup": "^8.5.0",
     "tsx": "^4.23.15",
     "typescript": "5.9.3"
   }
