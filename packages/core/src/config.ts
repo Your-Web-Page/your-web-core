@@ -7,6 +7,7 @@
  * site-specific: its content pack, MCP copy and any deliberate additions.
  */
 import { buildConfig } from 'payload';
+import type { Block, CollectionConfig, GlobalConfig } from 'payload';
 import type { SiteDefinition } from './site.js';
 import { requireEnv } from './env.js';
 import { registerPayloadConfig } from './payload/config-registry.js';
@@ -15,6 +16,7 @@ import { macroEditor } from './payload/fields/macroEditor.js';
 import { createEmailAdapter } from './payload/plugins/email.js';
 import { seedEndpoints } from './payload/endpoints/seed.js';
 import {
+  assertExtensionSlugs,
   coreAdmin,
   coreCollections,
   coreGlobals,
@@ -31,6 +33,19 @@ function configuredServerURL(): string | undefined {
   return value || undefined;
 }
 
+/** Append site blocks to a field named `layout` without mutating core configs. */
+function addSiteBlocks(
+  fields: CollectionConfig['fields'],
+  blocks: Block[],
+): CollectionConfig['fields'] {
+  if (!blocks.length) return fields;
+  return fields.map((field) =>
+    field.type === 'blocks' && field.name === 'layout'
+      ? { ...field, blocks: [...(field.blocks ?? []), ...blocks] }
+      : field,
+  );
+}
+
 /** Build one site's Payload configuration. */
 export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof buildConfig> {
   const serverURL = site.serverURL ?? configuredServerURL();
@@ -40,8 +55,24 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     ...(site.endpoints ?? []),
   ];
   const siteOnInit = site.onInit;
+  const baseCollections = [...coreCollections, ...(site.collections ?? [])];
+  const baseGlobals = [...coreGlobals, ...(site.globals ?? [])];
+  const siteBlocks = site.blocks ?? [];
+  const collections = (site.extendCollections ? site.extendCollections(baseCollections) : baseCollections).map(
+    (collection) =>
+      siteBlocks.length
+        ? { ...collection, fields: addSiteBlocks(collection.fields, siteBlocks) }
+        : collection,
+  );
+  const globals = (site.extendGlobals ? site.extendGlobals(baseGlobals) : baseGlobals).map(
+    (global: GlobalConfig) =>
+      siteBlocks.length ? { ...global, fields: addSiteBlocks(global.fields, siteBlocks) } : global,
+  );
+
+  assertExtensionSlugs(site, collections, globals);
 
   const config = buildConfig({
+    ...(site.payloadConfig ?? {}),
     admin: coreAdmin(site),
     serverURL,
     cors: origins,
@@ -49,8 +80,8 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     secret: site.secret ?? requireEnv('PAYLOAD_SECRET'),
     db: site.db,
     email: site.email ?? createEmailAdapter(),
-    collections: [...coreCollections, ...(site.collections ?? [])],
-    globals: [...coreGlobals, ...(site.globals ?? [])],
+    collections,
+    globals,
     plugins: [
       ...corePlugins({
         mcp: site.mcp,
@@ -58,6 +89,7 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
         searchCollections: site.searchCollections,
         seoCollections: site.seoCollections,
         seoGlobals: site.seoGlobals,
+        resolveSeoURL: site.resolveSeoURL,
       }),
       ...(site.plugins ?? []),
     ],

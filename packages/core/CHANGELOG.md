@@ -4,7 +4,7 @@
 
 ### Minor Changes
 
-- Core now supplies the admin auth collection, Canadian timezone choices and live-preview wiring by default. Sites can keep adding Payload features and register extra collection/global slugs for redirects, search and SEO.
+- Core now supplies the admin auth collection, Canadian timezone choices and live-preview wiring by default. Sites can keep adding Payload features, extend core collections/globals with site fields, append page blocks, pass through any top-level Payload option, register extra collection/global slugs for redirects, search and SEO, and resolve canonical URLs for custom SEO entries. Extension slugs are validated at startup and custom SEO requires a URL resolver.
 
 ## 0.4.2
 

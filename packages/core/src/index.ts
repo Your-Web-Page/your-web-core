@@ -1,4 +1,20 @@
 /** Public entry point for @yourweb/core. */
 export { createPayloadConfig } from './config.js';
-export { defineSite, type SiteDefinition } from './site.js';
-export { coreAdmin, coreCollections, coreGlobals } from './payload/site-defaults.js';
+export {
+  defineSite,
+  type CorePluginExtensions,
+  type SiteAdminConfig,
+  type SiteDefinition,
+} from './site.js';
+export {
+  coreAdmin,
+  coreCollections,
+  coreGlobals,
+  mergeCollectionSlugs,
+} from './payload/site-defaults.js';
+export { generateSeoURL } from './payload/plugins/seo.js';
+export type {
+  GenerateSeoUrlArgs,
+  SeoUrlResolver,
+  SeoUrlResolverArgs,
+} from './payload/plugins/seo.js';

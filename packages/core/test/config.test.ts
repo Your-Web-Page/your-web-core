@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import type { Block, CollectionConfig, GlobalConfig, Plugin } from 'payload';
 import { createPayloadConfig } from '../src/config.js';
+import { generateSeoURL } from '../src/payload/plugins/seo.js';
 import {
+  assertExtensionSlugs,
   coreAdmin,
   coreCollections,
   coreGlobals,
@@ -79,34 +82,179 @@ test('createPayloadConfig assembles the standard backend without site schema boi
   assert.ok((config.plugins?.length ?? 0) >= 6);
 });
 
-test('createPayloadConfig accepts site collections, globals and plugin coverage', async () => {
-  const sitePlugin = (incoming: any) => incoming;
+test('extension slugs must point at real site collections and globals', () => {
+  assert.doesNotThrow(() =>
+    assertExtensionSlugs({ searchCollections: ['press'] }, [
+      ...coreCollections,
+      { slug: 'press', fields: [] },
+    ], coreGlobals),
+  );
+  assert.throws(
+    () => assertExtensionSlugs({ searchCollections: ['pres'] }, coreCollections, coreGlobals),
+    /unknown collection "pres"/,
+  );
+  assert.throws(
+    () => assertExtensionSlugs({ seoGlobals: ['announcement'] }, coreCollections, coreGlobals),
+    /unknown global "announcement"/,
+  );
+  assert.throws(
+    () =>
+      assertExtensionSlugs(
+        { seoCollections: ['press'] },
+        [...coreCollections, { slug: 'press', fields: [] }],
+        coreGlobals,
+      ),
+    /no resolveSeoURL/,
+  );
+  assert.doesNotThrow(() =>
+    assertExtensionSlugs(
+      { seoCollections: ['press'], resolveSeoURL: () => 'https://example.com/press' },
+      [...coreCollections, { slug: 'press', fields: [] }],
+      coreGlobals,
+    ),
+  );
+});
+
+test('a site SEO URL resolver runs before core URL generation', async () => {
+  const url = await generateSeoURL({
+    collectionSlug: 'press',
+    doc: { slug: 'launch' },
+    origin: 'https://example.com',
+    req: { payload: {} } as never,
+    resolveURL: ({ collectionSlug, doc, origin }) =>
+      collectionSlug === 'press' ? `${origin}/press/${doc?.slug}` : undefined,
+  });
+  assert.equal(url, 'https://example.com/press/launch');
+});
+
+test('createPayloadConfig accepts typed site collections, globals and plugin coverage', async () => {
+  const press: CollectionConfig = {
+    slug: 'press',
+    fields: [{ name: 'title', type: 'text', required: true }],
+  };
+  const announcements: GlobalConfig = {
+    slug: 'announcements',
+    fields: [{ name: 'message', type: 'text' }],
+  };
+  const pluginCollection: CollectionConfig = {
+    slug: 'plugin-owned',
+    fields: [{ name: 'note', type: 'text' }],
+  };
+  const siteBanner: Block = {
+    slug: 'siteBanner',
+    fields: [{ name: 'message', type: 'text' }],
+  };
+  const fieldNames = (configWithFields: {
+    fields: CollectionConfig['fields'];
+  }): Array<string | undefined> => {
+    const names: Array<string | undefined> = [];
+    const visit = (fields: any[]) => {
+      for (const field of fields) {
+        names.push(field.name);
+        if (Array.isArray(field.tabs)) for (const tab of field.tabs) visit(tab.fields ?? []);
+        if (Array.isArray(field.fields)) visit(field.fields);
+      }
+    };
+    visit(configWithFields.fields as any[]);
+    return names;
+  };
+  const relationTargets = (fields: any[]): string[] => {
+    const targets: string[] = [];
+    const visit = (field: any) => {
+      if (typeof field.relationTo === 'string') targets.push(field.relationTo);
+      if (Array.isArray(field.relationTo)) targets.push(...field.relationTo);
+      if (Array.isArray(field.tabs)) for (const tab of field.tabs) visit(tab);
+      if (Array.isArray(field.fields)) for (const child of field.fields) visit(child);
+    };
+    for (const field of fields) visit(field);
+    return targets;
+  };
+  const capture: {
+    current: null | {
+      pages: Array<string | undefined>;
+      press: Array<string | undefined>;
+      settings: Array<string | undefined>;
+      announcements: Array<string | undefined>;
+      redirectTargets: string[];
+      pressHooks: number;
+      blocks: string[];
+    };
+  } = { current: null };
+  const blockSlugs = (fields: any[]): string[] => {
+    const slugs: string[] = [];
+    const visit = (field: any) => {
+      if (field.type === 'blocks') slugs.push(...(field.blocks ?? []).map((block: any) => block.slug));
+      if (Array.isArray(field.tabs)) for (const tab of field.tabs) visit(tab);
+      if (Array.isArray(field.fields)) for (const child of field.fields) visit(child);
+    };
+    for (const field of fields) visit(field);
+    return slugs;
+  };
+  const sitePlugin: Plugin = (incoming) => {
+    const incomingCollections = incoming.collections ?? [];
+    const incomingGlobals = incoming.globals ?? [];
+    const pressCollection = incomingCollections.find((collection) => collection.slug === 'press');
+    capture.current = {
+      pages: fieldNames(incomingCollections.find((collection) => collection.slug === 'pages')!),
+      press: fieldNames(incomingCollections.find((collection) => collection.slug === 'press')!),
+      settings: fieldNames(incomingGlobals.find((global) => global.slug === 'settings')!),
+      announcements: fieldNames(
+        incomingGlobals.find((global) => global.slug === 'announcements')!,
+      ),
+      redirectTargets: relationTargets(
+        incomingCollections.find((collection) => collection.slug === 'redirects')?.fields ?? [],
+      ),
+      pressHooks: Object.values(pressCollection?.hooks ?? {}).reduce<number>(
+        (count, hooks) => count + (Array.isArray(hooks) ? hooks.length : 0),
+        0,
+      ),
+      blocks: blockSlugs(incomingCollections.find((collection) => collection.slug === 'pages')!.fields),
+    };
+    return {
+      ...incoming,
+      collections: [...incomingCollections, pluginCollection],
+    };
+  };
+
   const config = await createPayloadConfig({
     brand: 'Example',
     admin,
     db: {} as never,
-    collections: [
-      {
-        slug: 'press',
-        fields: [{ name: 'title', type: 'text' }],
-      },
-    ] as never,
-    globals: [
-      {
-        slug: 'announcements',
-        fields: [{ name: 'message', type: 'text' }],
-      },
-    ] as never,
-    plugins: [sitePlugin as never],
+    collections: [press],
+    globals: [announcements],
+    blocks: [siteBanner],
+    plugins: [sitePlugin],
+    payloadConfig: { defaultDepth: 4 },
     redirectCollections: ['press'],
     searchCollections: ['press'],
     seoCollections: ['press'],
     seoGlobals: ['announcements'],
+    resolveSeoURL: ({ origin, collectionSlug }) =>
+      collectionSlug === 'press' ? `${origin}/news` : undefined,
+    extendCollections: (collections) =>
+      collections.map((collection) =>
+        collection.slug === 'pages'
+          ? {
+              ...collection,
+              fields: [...collection.fields, { name: 'siteNote', type: 'text' }],
+            }
+          : collection,
+      ),
+    extendGlobals: (globals) =>
+      globals.map((global) =>
+        global.slug === 'settings'
+          ? {
+              ...global,
+              fields: [...global.fields, { name: 'siteMessage', type: 'text' }],
+            }
+          : global,
+      ),
   });
 
   const collectionSlugs = config.collections.map((collection) => String(collection.slug));
   const globalSlugs = config.globals.map((global) => String(global.slug));
   assert.ok(collectionSlugs.includes('press'));
+  assert.ok(collectionSlugs.includes('plugin-owned'));
   assert.ok(globalSlugs.includes('announcements'));
   for (const collection of coreCollections) {
     assert.ok(collectionSlugs.includes(collection.slug));
@@ -114,5 +262,22 @@ test('createPayloadConfig accepts site collections, globals and plugin coverage'
   for (const global of coreGlobals) {
     assert.ok(globalSlugs.includes(String(global.slug)));
   }
-  assert.ok((config.plugins?.length ?? 0) >= 7);
+
+  const observed = capture.current;
+  assert.ok(observed, 'the site plugin should see the assembled config');
+  assert.ok(
+    observed.pages.includes('siteNote'),
+    `pages: ${JSON.stringify(observed.pages)}`,
+  );
+  assert.ok(observed.pages.includes('title'));
+  assert.ok(observed.settings.includes('siteMessage'));
+  assert.ok(observed.announcements.includes('meta'));
+  assert.ok(observed.press.includes('meta'));
+  assert.ok(observed.press.includes('title'));
+  assert.ok(observed.redirectTargets.includes('press'));
+  assert.ok(observed.pressHooks > 0);
+  assert.ok(observed.blocks.includes('siteBanner'));
+  assert.equal(config.defaultDepth, 4);
+  assert.ok(collectionSlugs.includes('search'));
+  assert.ok(collectionSlugs.includes('redirects'));
 });

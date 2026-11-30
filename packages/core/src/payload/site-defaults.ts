@@ -11,6 +11,7 @@ import { sharpTransformer } from '@payloadcms/transformer-sharp';
 import { redirectsPlugin } from '@payloadcms/plugin-redirects';
 import type { CollectionConfig, Config, GlobalConfig, Payload, Plugin } from 'payload';
 import sharp from 'sharp';
+import type { CorePluginExtensions, SiteAdminConfig } from '../site.js';
 import { createMediaStoragePlugin } from './plugins/mediaStorage.js';
 import { createSearchPlugin } from './plugins/search.js';
 import { createSeoPlugin } from './plugins/seo.js';
@@ -79,7 +80,7 @@ export const coreLivePreview: AdminConfig['livePreview'] = {
  */
 export function coreAdmin(site: {
   brand: string;
-  admin: Omit<AdminConfig, 'user'> & { user?: string };
+  admin: SiteAdminConfig;
 }): AdminConfig {
   const { timezones, livePreview, user, ...admin } = site.admin;
   return {
@@ -128,24 +129,73 @@ export interface CoreMcpOptions {
   serverName?: string;
 }
 
-/** Extra collection/global coverage a site can add to the core plugins. */
-export interface CorePluginExtensions {
-  /** Additional collection slugs with public detail URLs and redirects. */
-  redirectCollections?: readonly string[];
-  /** Additional collection slugs indexed by search. */
-  searchCollections?: readonly string[];
-  /** Additional collection slugs with SEO fields. */
-  seoCollections?: readonly string[];
-  /** Additional global slugs with SEO fields. */
-  seoGlobals?: readonly string[];
-}
-
 /** Merge a core list with site additions without duplicates. */
 export function mergeCollectionSlugs(
   defaults: readonly string[],
   additions: readonly string[] = [],
 ): string[] {
   return [...new Set([...defaults, ...additions])];
+}
+
+/**
+ * Reject extension slugs that do not exist in the final core/site schema.
+ * Catching this at boot is safer than silently indexing nothing forever.
+ */
+export function assertExtensionSlugs(
+  options: CorePluginExtensions,
+  collections: readonly CollectionConfig[],
+  globals: readonly GlobalConfig[],
+): void {
+  const checks = [
+    {
+      label: 'redirectCollections',
+      slugs: options.redirectCollections,
+      available: new Set(collections.map((collection) => collection.slug)),
+      kind: 'collection',
+    },
+    {
+      label: 'searchCollections',
+      slugs: options.searchCollections,
+      available: new Set(collections.map((collection) => collection.slug)),
+      kind: 'collection',
+    },
+    {
+      label: 'seoCollections',
+      slugs: options.seoCollections,
+      available: new Set(collections.map((collection) => collection.slug)),
+      kind: 'collection',
+    },
+    {
+      label: 'seoGlobals',
+      slugs: options.seoGlobals,
+      available: new Set(globals.map((global) => global.slug)),
+      kind: 'global',
+    },
+  ];
+
+  for (const check of checks) {
+    for (const slug of check.slugs ?? []) {
+      if (!check.available.has(slug)) {
+        throw new Error(
+          `[yourweb] ${check.label} references unknown ${check.kind} "${slug}". ` +
+            'Add it to the site schema before registering it.',
+        );
+      }
+    }
+  }
+
+  const coreSeoCollections = new Set<string>(SEO_COLLECTION_SLUGS);
+  const coreSeoGlobals = new Set<string>(['settings', ...Object.values(SECTION_PAGE_GLOBALS)]);
+  const customSeo = [
+    ...(options.seoCollections ?? []).filter((slug) => !coreSeoCollections.has(slug)),
+    ...(options.seoGlobals ?? []).filter((slug) => !coreSeoGlobals.has(slug)),
+  ];
+  if (customSeo.length && !options.resolveSeoURL) {
+    throw new Error(
+      `[yourweb] ${customSeo.join(', ')} uses custom SEO but no resolveSeoURL. ` +
+        'Provide a canonical URL resolver for site-defined SEO content.',
+    );
+  }
 }
 
 /** Build the default plugin stack in the order the admin expects. */
@@ -173,6 +223,7 @@ export function corePlugins(
         ['settings', ...Object.values(SECTION_PAGE_GLOBALS)],
         options.seoGlobals,
       ),
+      resolveURL: options.resolveSeoURL,
     }),
     createFormBuilderPlugin(),
     createMcpPlugin(options.mcp),

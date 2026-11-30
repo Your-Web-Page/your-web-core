@@ -13,6 +13,74 @@ import {
 import { SECTION_PAGE_GLOBALS } from '../globals/SectionPages.js';
 import { SEO_COLLECTION_SLUGS } from '../collection-slugs.js';
 
+/** Inputs a site can use to build a canonical URL for its own content. */
+export interface SeoUrlResolverArgs {
+  collectionSlug?: string;
+  globalSlug?: string;
+  doc?: any;
+  origin: string;
+  req: PayloadRequest;
+}
+
+/** Resolve a canonical SEO URL for a site-defined collection or global. */
+export type SeoUrlResolver = (args: SeoUrlResolverArgs) => null | string | undefined;
+
+/** Arguments for the shared canonical URL builder, exported for focused tests. */
+export interface GenerateSeoUrlArgs extends SeoUrlResolverArgs {
+  resolveURL?: SeoUrlResolver;
+}
+
+/**
+ * Build the canonical URL for an SEO-enabled document or global.
+ *
+ * A site resolver runs first so a custom collection never falls back to the
+ * site root. Core routes are used only when no site resolver handled the doc.
+ */
+export async function generateSeoURL({
+  collectionSlug,
+  globalSlug,
+  doc,
+  origin,
+  req,
+  resolveURL,
+}: GenerateSeoUrlArgs): Promise<string> {
+  const resolved = resolveURL?.({ collectionSlug, globalSlug, doc, origin, req });
+  if (resolved) return resolved;
+
+  const settings = await getSettingsForGeneration(req);
+  const routes = contentRoutesWithDefaults(settings);
+
+  if (globalSlug) {
+    const section = sectionForGlobal(globalSlug);
+    return section ? `${origin}${sectionPath(section, routes)}` : origin;
+  }
+
+  // Testimonials render on their section landing page rather than at a
+  // detail URL, so the quote's canonical address is the section root.
+  if (collectionSlug === 'testimonials') {
+    return `${origin}${sectionPath('testimonials', routes)}`;
+  }
+  if (collectionSlug === 'faqs') {
+    return `${origin}${sectionPath('faqs', routes)}`;
+  }
+  if (!doc?.slug) return origin;
+
+  if (collectionSlug === 'pages') {
+    return `${origin}${publicPagePath(doc.slug)}`;
+  }
+  if (collectionSlug === 'projects') {
+    return `${origin}${sectionPath('projects', routes, String(doc.slug))}`;
+  }
+  if (collectionSlug === 'posts') {
+    return `${origin}${sectionPath('posts', routes, String(doc.slug))}`;
+  }
+  if (collectionSlug === 'services') {
+    return `${origin}${sectionPath('services', routes, String(doc.slug))}`;
+  }
+
+  return origin;
+}
+
 /** Find the section whose landing-page global is being edited. */
 function sectionForGlobal(globalSlug?: string): ContentSectionKey | null {
   return (
@@ -48,7 +116,11 @@ async function getBrandName(req: PayloadRequest): Promise<string> {
 
 /** createSeoPlugin. */
 export function createSeoPlugin(
-  options: { collections?: readonly string[]; globals?: readonly string[] } = {},
+  options: {
+    collections?: readonly string[];
+    globals?: readonly string[];
+    resolveURL?: SeoUrlResolver;
+  } = {},
 ) {
   return seoPlugin({
     collections: [...(options.collections ?? SEO_COLLECTION_SLUGS)],
@@ -95,40 +167,14 @@ export function createSeoPlugin(
       }
       return typeof image === 'string' || typeof image === 'number' ? image : '';
     },
-    generateURL: async ({ collectionSlug, globalSlug, doc, req }) => {
-      const settings = await getSettingsForGeneration(req);
-      const routes = contentRoutesWithDefaults(settings);
-      const origin = getServerSideURL();
-
-      if (globalSlug) {
-        const section = sectionForGlobal(globalSlug);
-        return section ? `${origin}${sectionPath(section, routes)}` : origin;
-      }
-
-      // Testimonials render on their section landing page rather than at a
-      // detail URL, so the quote's canonical address is the section root.
-      if (collectionSlug === 'testimonials') {
-        return `${origin}${sectionPath('testimonials', routes)}`;
-      }
-      if (collectionSlug === 'faqs') {
-        return `${origin}${sectionPath('faqs', routes)}`;
-      }
-      if (!doc?.slug) return origin;
-
-      if (collectionSlug === 'pages') {
-        return `${origin}${publicPagePath(doc.slug)}`;
-      }
-      if (collectionSlug === 'projects') {
-        return `${origin}${sectionPath('projects', routes, String(doc.slug))}`;
-      }
-      if (collectionSlug === 'posts') {
-        return `${origin}${sectionPath('posts', routes, String(doc.slug))}`;
-      }
-      if (collectionSlug === 'services') {
-        return `${origin}${sectionPath('services', routes, String(doc.slug))}`;
-      }
-
-      return origin;
-    },
+    generateURL: async ({ collectionSlug, globalSlug, doc, req }) =>
+      generateSeoURL({
+        collectionSlug,
+        globalSlug,
+        doc,
+        origin: getServerSideURL(),
+        req,
+        resolveURL: options.resolveURL,
+      }),
   });
 }
