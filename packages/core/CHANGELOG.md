@@ -1,5 +1,13 @@
 # @yourweb/core
 
+## 0.4.1
+
+### Patch Changes
+
+- Add the brand-derived `coreAdmin` helper, cover the default backend assembly
+  with a core test, and include package README and changelog files in the packed
+  artifact.
+
 ## 0.4.0
 
 ### Minor Changes

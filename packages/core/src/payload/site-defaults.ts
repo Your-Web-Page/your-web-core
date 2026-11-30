@@ -41,6 +41,25 @@ import { migrateSocialGlobalSlug } from '../lib/site/social-global-migration.js'
 import { syncCollectionLabels } from '../lib/site/collection-labels.js';
 import { syncSectionFlags } from '../lib/site/section-flags.js';
 
+/**
+ * Build the admin config from the site's panel and brand.
+ *
+ * Sites still own their import map, component paths and preview URL; core
+ * fills the brand-derived defaults so a new site does not repeat them.
+ */
+export function coreAdmin(site: {
+  brand: string;
+  admin: NonNullable<Config['admin']>;
+}): NonNullable<Config['admin']> {
+  return {
+    ...site.admin,
+    meta: {
+      titleSuffix: `- ${site.brand} CMS`,
+      ...site.admin.meta,
+    },
+  };
+}
+
 /** The standard content, taxonomy, media and system collections. */
 export const coreCollections: CollectionConfig[] = [
   Pages,

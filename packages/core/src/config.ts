@@ -15,6 +15,7 @@ import { macroEditor } from './payload/fields/macroEditor.js';
 import { createEmailAdapter } from './payload/plugins/email.js';
 import { seedEndpoints } from './payload/endpoints/seed.js';
 import {
+  coreAdmin,
   coreCollections,
   coreGlobals,
   coreJobs,
@@ -41,7 +42,7 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
   const siteOnInit = site.onInit;
 
   const config = buildConfig({
-    admin: site.admin,
+    admin: coreAdmin(site),
     serverURL,
     cors: origins,
     csrf: site.csrf ?? origins,
