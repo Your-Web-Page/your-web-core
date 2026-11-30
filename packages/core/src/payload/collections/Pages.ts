@@ -1,0 +1,55 @@
+/**
+ * Payload CMS collection configuration for block-based marketing and content pages.
+ */
+
+import type { CollectionConfig } from 'payload';
+import { publicReadAdminWrite } from '../access.js';
+import { cmsCollectionCacheHooks } from '../../lib/cache/cms-cache.js';
+import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
+import { slugField, makeSlugHook } from '../fields/slug.js';
+import { pageLayoutField } from '../fields/pageLayout.js';
+
+/** Collection of block-based pages with draft, live-preview, and cache-invalidation support. */
+export const Pages: CollectionConfig = {
+  slug: 'pages',
+  labels: { singular: 'Page', plural: 'Pages' },
+  admin: {
+    group: 'Content',
+    useAsTitle: 'title',
+    defaultColumns: ['title', 'slug', '_status', 'updatedAt'],
+    livePreview: {
+      url: ({ data, req }) => livePreviewUrl({ data, collectionSlug: 'pages', payload: req.payload }),
+      breakpoints: livePreviewBreakpoints,
+      openByDefault: false,
+    },
+  },
+  access: publicReadAdminWrite,
+  hooks: {
+    ...cmsCollectionCacheHooks('pages'),
+    beforeOperation: [
+      async ({ operation, req }) => {
+        // Payload v4 + MongoDB driver 7 can send the first transaction command
+        // more than once when field validation runs concurrently, which makes
+        // macro relationships fail with a false validation error. One
+        // unpaginated read establishes the transaction before validation.
+        if (operation !== 'create' || !req.transactionID) return;
+        await req.payload.find({
+          collection: 'pages',
+          limit: 1,
+          pagination: false,
+          depth: 0,
+          overrideAccess: true,
+          req,
+        });
+      },
+    ],
+    beforeValidate: [makeSlugHook('title', true)],
+  },
+  fields: [
+    { name: 'title', type: 'text', required: true },
+    slugField('title', {}, true),
+    pageLayoutField,
+  ],
+  versions: { drafts: { autosave: true } },
+};
+

@@ -1,0 +1,46 @@
+/** Module for footer (payload/globals/Footer.ts). */
+import type { GlobalConfig } from 'payload';
+import { cmsGlobalCacheHooks } from '../../lib/cache/cms-cache.js';
+import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
+import { linkField } from '../fields/link.js';
+import { macroEditor } from '../fields/macroEditor.js';
+
+/** Footer. */
+export const Footer: GlobalConfig = {
+  slug: 'footer',
+  label: 'Footer',
+  access: { read: () => true, update: ({ req }) => Boolean(req.user) },
+  hooks: cmsGlobalCacheHooks('footer'),
+  admin: {
+    group: 'Site',
+    livePreview: { url: ({ req }) => livePreviewUrl({ data: {}, globalSlug: 'footer', payload: req.payload }), breakpoints: livePreviewBreakpoints },
+  },
+  versions: { drafts: { autosave: true } },
+  fields: [
+    { name: 'tagline', type: 'textarea', required: true },
+    {
+      name: 'contact',
+      type: 'richText',
+      label: 'Contact details',
+      editor: macroEditor(),
+    },
+    {
+      name: 'columns',
+      type: 'array',
+      fields: [
+        { name: 'label', type: 'text', required: true },
+        {
+          name: 'items',
+          type: 'array',
+          fields: [linkField({ name: 'link', label: 'Link' })],
+        },
+      ],
+    },
+    {
+      name: 'bottomLinks',
+      type: 'array',
+      label: 'Bottom links',
+      fields: [linkField({ name: 'link', label: 'Link' })],
+    },
+  ],
+};

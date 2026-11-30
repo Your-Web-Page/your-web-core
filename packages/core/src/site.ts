@@ -1,9 +1,8 @@
 /**
  * The site definition a project hands to `createPayloadConfig`.
  *
- * Phase 0 keeps this mostly a pass-through: the site still owns its collections,
- * globals, plugins and admin panel while the factory owns the assembly. Later
- * phases move those defaults into the core itself.
+ * Core exports the full backend tree. A site supplies its brand, admin panel,
+ * adapters, environment and any deliberate overrides to this definition.
  */
 import type { CollectionConfig, Config, GlobalConfig, Plugin } from 'payload';
 

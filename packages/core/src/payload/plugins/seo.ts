@@ -1,0 +1,131 @@
+/** Module for seo (payload/plugins/seo.ts). */
+import { seoPlugin } from '@payloadcms/plugin-seo';
+import type { PayloadRequest } from 'payload';
+import { getServerSideURL } from '../../lib/http/get-url.js';
+import { lexicalToPlainText } from '../../lib/lexical/text.js';
+import { buildSeoTitle } from '../../lib/seo/seo.js';
+import {
+  contentRoutesWithDefaults,
+  publicPagePath,
+  sectionPath,
+  type ContentSectionKey,
+} from '../../lib/routing/content-routes.js';
+import { SECTION_PAGE_GLOBALS } from '../globals/SectionPages.js';
+
+/** Find the section whose landing-page global is being edited. */
+function sectionForGlobal(globalSlug?: string): ContentSectionKey | null {
+  return (
+    (Object.keys(SECTION_PAGE_GLOBALS) as ContentSectionKey[]).find(
+      (section) => SECTION_PAGE_GLOBALS[section] === globalSlug,
+    ) ?? null
+  );
+}
+
+/** Read Settings with the current draft so SEO generation follows the editor. */
+async function getSettingsForGeneration(req: PayloadRequest): Promise<any> {
+  return req.payload
+    .findGlobal({
+      slug: 'settings',
+      depth: 1,
+      draft: true,
+      overrideAccess: true,
+    })
+    .catch(() => null);
+}
+
+/** getBrandName. */
+async function getBrandName(req: PayloadRequest): Promise<string> {
+  try {
+    const settings = (await req.payload.findGlobal({ slug: 'settings', depth: 0 })) as
+      | { brand?: null | string; seoName?: null | string }
+      | null;
+    return String(settings?.seoName || settings?.brand || '').trim();
+  } catch {
+    return '';
+  }
+}
+
+/** createSeoPlugin. */
+export function createSeoPlugin() {
+  return seoPlugin({
+    collections: ['pages', 'services', 'projects', 'posts', 'testimonials', 'faqs'],
+    globals: ['settings', ...Object.values(SECTION_PAGE_GLOBALS)],
+    uploadsCollection: 'media',
+    tabbedUI: true,
+    generateTitle: async ({ doc, globalSlug, req }) => {
+      const section = sectionForGlobal(globalSlug);
+      if (section) {
+        const settings = await getSettingsForGeneration(req);
+        const routes = contentRoutesWithDefaults(settings);
+        return buildSeoTitle(routes[section].label, await getBrandName(req));
+      }
+      return buildSeoTitle(
+        String(doc?.title || doc?.name || doc?.authorName || ''),
+        await getBrandName(req),
+      );
+    },
+    generateDescription: async ({ doc, globalSlug, req }) => {
+      const section = sectionForGlobal(globalSlug);
+      if (section) {
+        const layout = Array.isArray(doc?.layout) ? doc.layout : [];
+        const hero = layout.find((block: any) => block?.blockType === 'hero');
+        const fromHero = lexicalToPlainText(hero?.lead);
+        if (fromHero) return fromHero;
+        const settings = await getSettingsForGeneration(req);
+        return lexicalToPlainText(settings?.meta?.description) || '';
+      }
+      return String(
+        lexicalToPlainText(doc?.excerpt) ||
+          lexicalToPlainText(doc?.summary) ||
+          lexicalToPlainText(doc?.short) ||
+          lexicalToPlainText(doc?.description) ||
+          lexicalToPlainText(doc?.quote) ||
+          '',
+      );
+    },
+    generateImage: async ({ req }) => {
+      // Section landing pages use the site-wide SEO image as their social card.
+      const settings = await getSettingsForGeneration(req);
+      const image = settings?.meta?.image;
+      if (image && typeof image === 'object' && 'id' in image) {
+        return { id: image.id };
+      }
+      return typeof image === 'string' || typeof image === 'number' ? image : '';
+    },
+    generateURL: async ({ collectionSlug, globalSlug, doc, req }) => {
+      const settings = await getSettingsForGeneration(req);
+      const routes = contentRoutesWithDefaults(settings);
+      const origin = getServerSideURL();
+
+      if (globalSlug) {
+        const section = sectionForGlobal(globalSlug);
+        return section ? `${origin}${sectionPath(section, routes)}` : origin;
+      }
+
+      // Testimonials render on their section landing page rather than at a
+      // detail URL, so the quote's canonical address is the section root.
+      if (collectionSlug === 'testimonials') {
+        return `${origin}${sectionPath('testimonials', routes)}`;
+      }
+      if (collectionSlug === 'faqs') {
+        return `${origin}${sectionPath('faqs', routes)}`;
+      }
+      if (!doc?.slug) return origin;
+
+      if (collectionSlug === 'pages') {
+        return `${origin}${publicPagePath(doc.slug)}`;
+      }
+      if (collectionSlug === 'projects') {
+        return `${origin}${sectionPath('projects', routes, String(doc.slug))}`;
+      }
+      if (collectionSlug === 'posts') {
+        return `${origin}${sectionPath('posts', routes, String(doc.slug))}`;
+      }
+      if (collectionSlug === 'services') {
+        return `${origin}${sectionPath('services', routes, String(doc.slug))}`;
+      }
+
+      return origin;
+    },
+  });
+}

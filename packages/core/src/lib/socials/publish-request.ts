@@ -1,0 +1,745 @@
+/** Module for publish request (lib/socials/publish-request.ts). */
+import type { Payload } from 'payload';
+import { cleanEmailText } from '../email/text.js';
+import { getServerSideURL } from '../http/get-url.js';
+import { contentRoutes, sectionPath } from '../routing/content-routes.js';
+import { lexicalToPlainText } from '../lexical/text.js';
+import { resolveEntryImage, type SocialImage } from '../media/post-image.js';
+import {
+  publishFacebookPagePhoto,
+  publishInstagramImage,
+} from './meta-publish.js';
+import {
+  publishGoogleProfilePost,
+  refreshGoogleAccessToken,
+  uploadGoogleProfileMedia,
+} from './google-profile.js';
+import {
+  publishLinkedInPost,
+  uploadLinkedInImage,
+} from './linkedin.js';
+
+/** SocialPublishChannel type. */
+export type SocialPublishChannel = 'facebook' | 'instagram' | 'googleProfile' | 'linkedin';
+/** SocialCollection type. */
+export type SocialCollection = 'posts' | 'projects';
+
+/** SocialChannel type. */
+type SocialChannel = {
+  accessToken?: string | null;
+  accountId?: string | null;
+  enabled?: boolean | null;
+} | null | undefined;
+
+/** SocialEntry type. */
+type SocialEntry = {
+  collection: SocialCollection;
+  excerpt: string;
+  id: string | number;
+  image: unknown;
+  imageLabel: string;
+  metaImage: unknown;
+  noun: string;
+  path: string;
+  title: string;
+};
+
+/** SocialPublishResult type. */
+export type SocialPublishResult = {
+  message: string;
+  postId: string;
+  publishedAt: string;
+  warning?: true;
+};
+
+const IMAGE_FETCH_TIMEOUT_MS = 20_000;
+const FACEBOOK_IMAGE_MAX_BYTES = 10 * 1024 * 1024;
+const INSTAGRAM_IMAGE_MAX_BYTES = 8 * 1024 * 1024;
+const FACEBOOK_IMAGE_TYPES = new Set([
+  'image/bmp',
+  'image/gif',
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/tiff',
+]);
+
+/** Error thrown with an HTTP status code when social publishing validation or API calls fail. */
+export class SocialPublishError extends Error {
+  constructor(
+    message: string,
+    readonly status = 400,
+  ) {
+    super(message);
+    this.name = 'SocialPublishError';
+  }
+}
+
+/** Return true when a URL points to localhost, a private IP range, or an unparseable host. */
+export function isPrivateUrl(url: string): boolean {
+  try {
+    const hostname = new URL(url).hostname
+      .toLowerCase()
+      .replace(/\.$/, '')
+      .replace(/^\[|\]$/g, '');
+
+    if (
+      hostname === 'localhost' ||
+      hostname.endsWith('.localhost') ||
+      hostname.endsWith('.local')
+    ) {
+      return true;
+    }
+
+    if (hostname === '::1' || hostname === '0:0:0:0:0:0:0:1') return true;
+    if (
+      hostname.includes(':') &&
+      (hostname.startsWith('fc') ||
+        hostname.startsWith('fd') ||
+        hostname.startsWith('fe80:'))
+    ) {
+      return true;
+    }
+
+    const octets = hostname.split('.').map(Number);
+    if (
+      octets.length !== 4 ||
+      octets.some((octet) => !Number.isInteger(octet) || octet < 0 || octet > 255)
+    ) {
+      return false;
+    }
+
+    const [a, b] = octets;
+    return (
+      a === 0 ||
+      a === 10 ||
+      a === 127 ||
+      (a === 100 && b >= 64 && b <= 127) ||
+      (a === 169 && b === 254) ||
+      (a === 172 && b >= 16 && b <= 31) ||
+      (a === 192 && b === 168)
+    );
+  } catch {
+    return true;
+  }
+}
+
+/** isSocialPublishChannel. */
+export function isSocialPublishChannel(value: unknown): value is SocialPublishChannel {
+  return (
+    value === 'facebook' ||
+    value === 'instagram' ||
+    value === 'googleProfile' ||
+    value === 'linkedin'
+  );
+}
+
+/** isSocialCollection. */
+function isSocialCollection(value: unknown): value is SocialCollection {
+  return value === 'posts' || value === 'projects';
+}
+
+/** socialCaption. */
+function socialCaption({
+  excerpt,
+  title,
+  url,
+}: {
+  excerpt: string;
+  title: string;
+  url: string;
+}): string {
+  return [title, excerpt, url].filter(Boolean).join('\n\n').slice(0, 2200);
+}
+
+/**
+ * facebookImageAccepted.
+ * @param image - The image parameter.
+ * @param base - The base parameter.
+ */
+function facebookImageAccepted(
+  image: SocialImage,
+  base: string,
+): boolean {
+  return (
+    (!image.mimeType || FACEBOOK_IMAGE_TYPES.has(image.mimeType)) &&
+    (!image.filesize || image.filesize <= FACEBOOK_IMAGE_MAX_BYTES) &&
+    (!isPrivateUrl(image.url) || isPrivateUrl(base))
+  );
+}
+
+/** instagramImageAccepted. */
+function instagramImageAccepted(image: SocialImage): boolean {
+  if (image.mimeType && image.mimeType !== 'image/jpeg') return false;
+  if (image.filesize && image.filesize > INSTAGRAM_IMAGE_MAX_BYTES) return false;
+  if (isPrivateUrl(image.url)) return false;
+  if (image.width && image.height) {
+    const aspectRatio = image.width / image.height;
+    if (aspectRatio < 0.8 || aspectRatio > 1.91) return false;
+  }
+
+  return true;
+}
+
+/**
+ * fetchImage.
+ * @param imageUrl - The image url parameter.
+ * @param imageLabel - The image label parameter.
+ */
+async function fetchImage(
+  imageUrl: string,
+  imageLabel: string,
+): Promise<{
+  bytes: Uint8Array;
+  contentType: string;
+  filename: string;
+}> {
+  const response = await fetch(imageUrl, {
+    cache: 'no-store',
+    signal: AbortSignal.timeout(IMAGE_FETCH_TIMEOUT_MS),
+  });
+
+  if (!response.ok) {
+    throw new Error('Could not load the selected image for Facebook.');
+  }
+
+  const contentType = (response.headers.get('content-type') || 'image/jpeg')
+    .split(';')[0]
+    .trim()
+    .toLowerCase();
+
+  if (!FACEBOOK_IMAGE_TYPES.has(contentType)) {
+    throw new SocialPublishError(
+      `Facebook accepts JPEG, PNG, GIF, BMP, or TIFF images. Use a supported ${imageLabel}, SEO, or Settings image.`,
+    );
+  }
+
+  const contentLength = Number(response.headers.get('content-length') || 0);
+  if (contentLength > FACEBOOK_IMAGE_MAX_BYTES) {
+    throw new SocialPublishError(
+      'The selected image is larger than Facebook accepts (10 MB).',
+    );
+  }
+
+  const pathname = new URL(imageUrl).pathname;
+  const filename = decodeURIComponent(
+    pathname.split('/').pop() || 'social-image.jpg',
+  );
+  const bytes = new Uint8Array(await response.arrayBuffer());
+
+  if (bytes.byteLength > FACEBOOK_IMAGE_MAX_BYTES) {
+    throw new SocialPublishError(
+      'The selected image is larger than Facebook accepts (10 MB).',
+    );
+  }
+
+  return { bytes, contentType, filename };
+}
+
+/** loadEntry — load and validate a social entry by id. */
+export async function loadEntry(
+  payload: Payload,
+  collection: SocialCollection,
+  id: string | number,
+): Promise<SocialEntry> {
+  const settings = await payload.findGlobal({
+    slug: 'settings',
+    depth: 0,
+    overrideAccess: true,
+  });
+  const routes = contentRoutes(settings);
+
+  if (collection === 'posts') {
+    const posts = await payload
+      .findByID({
+        collection: 'posts',
+        id,
+        draft: false,
+        depth: 2,
+        overrideAccess: false,
+      })
+      .catch(() => null);
+
+    if (!posts || posts._status !== 'published') {
+      throw new SocialPublishError(
+        'Publish the post before publishing it to social.',
+      );
+    }
+
+    return {
+      collection,
+      excerpt: cleanEmailText(lexicalToPlainText(posts.excerpt)),
+      id: posts.id,
+      image: posts.image,
+      imageLabel: 'Post image',
+      metaImage: posts.meta?.image,
+      noun: 'post',
+      path: sectionPath('posts', routes, encodeURIComponent(posts.slug)),
+      title: cleanEmailText(posts.title),
+    };
+  }
+
+  const project = await payload
+    .findByID({
+      collection: 'projects',
+      id,
+      draft: false,
+      depth: 2,
+      overrideAccess: false,
+    })
+    .catch(() => null);
+
+  if (!project || project._status !== 'published') {
+    throw new SocialPublishError(
+      'Publish the project before publishing it to social.',
+    );
+  }
+
+  return {
+    collection,
+    excerpt: cleanEmailText(lexicalToPlainText(project.summary)),
+    id: project.id,
+    image: project.image,
+    imageLabel: 'project image',
+    metaImage: project.meta?.image,
+    noun: 'project',
+    path: sectionPath('projects', routes, project.slug),
+    title: cleanEmailText(project.title),
+  };
+}
+
+/** saveSocialStatus. */
+async function saveSocialStatus({
+  channel,
+  collection,
+  id,
+  payload,
+  postId,
+  publishedAt,
+}: {
+  channel: SocialPublishChannel;
+  collection: SocialCollection;
+  id: string | number;
+  payload: Payload;
+  postId: string;
+  publishedAt: string;
+}): Promise<boolean> {
+  const data =
+    channel === 'facebook'
+      ? { facebookPostId: postId, facebookPublishedAt: publishedAt }
+      : channel === 'instagram'
+        ? { instagramPostId: postId, instagramPublishedAt: publishedAt }
+        : channel === 'linkedin'
+          ? { linkedinPostId: postId, linkedinPublishedAt: publishedAt }
+          : { googleProfilePostId: postId, googleProfilePublishedAt: publishedAt };
+
+  try {
+    await payload.update({
+      collection,
+      id,
+      data,
+      overrideAccess: true,
+      depth: 0,
+    });
+    return true;
+  } catch (error) {
+    payload.logger.error({
+      err: error,
+      msg: `${channel} post status could not be saved.`,
+    });
+    return false;
+  }
+}
+
+/** Publish a post or project to Facebook or Instagram and record the publish status in Payload. */
+export async function publishSocialEntry({
+  base,
+  channel,
+  entry,
+  payload,
+}: {
+  base: string;
+  channel: SocialPublishChannel;
+  entry: SocialEntry;
+  payload: Payload;
+}): Promise<SocialPublishResult> {
+  const social = await payload.findGlobal({
+    slug: 'social-integration',
+    depth: 0,
+    overrideAccess: true,
+    showHiddenFields: true,
+  });
+  const url = `${base}${entry.path}`;
+  const publicUrl = isPrivateUrl(url) ? '' : url;
+  const caption = socialCaption({
+    excerpt: entry.excerpt,
+    title: entry.title,
+    url: publicUrl,
+  });
+  const publishedAt = new Date().toISOString();
+  const settings = await payload.findGlobal({
+    slug: 'settings',
+    depth: 2,
+    overrideAccess: true,
+  });
+  const image = resolveEntryImage({
+    base,
+    image: entry.image,
+    metaImage: entry.metaImage,
+    settings,
+  });
+  const imageUrl = image.url;
+
+  if (channel === 'linkedin') {
+    const linkedin = social.linkedin;
+    const accessToken =
+      typeof linkedin?.accessToken === 'string' ? linkedin.accessToken.trim() : '';
+    const organizationId =
+      typeof linkedin?.accountId === 'string' ? linkedin.accountId.trim() : '';
+
+    if (linkedin?.enabled !== true || !accessToken || !organizationId) {
+      throw new SocialPublishError(
+        'Connect LinkedIn in the Social Integration settings before publishing.',
+      );
+    }
+
+    let mediaAssetUrn: string | undefined;
+    if (imageUrl && (!isPrivateUrl(imageUrl) || isPrivateUrl(base))) {
+      try {
+        const imageFile = await fetchImage(imageUrl, entry.imageLabel);
+        mediaAssetUrn = await uploadLinkedInImage({
+          accessToken,
+          bytes: imageFile.bytes,
+          contentType: imageFile.contentType,
+          organizationId,
+        });
+      } catch (err) {
+        if (err instanceof SocialPublishError) throw err;
+        // If image upload fails when a public link is available, fall back to
+        // an article share; otherwise surface the error.
+        if (!publicUrl) throw err;
+      }
+    }
+
+    const postId = await publishLinkedInPost({
+      accessToken,
+      linkUrl: publicUrl || undefined,
+      mediaAssetUrn,
+      organizationId,
+      text: caption,
+      title: entry.title,
+    });
+
+    let message = publicUrl
+      ? 'Published to LinkedIn.'
+      : `Published to LinkedIn. The ${entry.noun} link was left out because NEXT_PUBLIC_SERVER_URL is local.`;
+    const statusSaved = await saveSocialStatus({
+      channel,
+      collection: entry.collection,
+      id: entry.id,
+      payload,
+      postId,
+      publishedAt,
+    });
+
+    if (!statusSaved) {
+      message = `${message} The post is live, but its publish status could not be saved.`;
+    }
+
+    return {
+      message,
+      postId,
+      publishedAt,
+      ...(statusSaved ? {} : { warning: true }),
+    };
+  }
+
+  if (channel === 'googleProfile') {
+    const googleProfile = social.googleProfile;
+    const accountId =
+      typeof googleProfile?.accountId === 'string' ? googleProfile.accountId.trim() : '';
+    let accessToken =
+      typeof googleProfile?.accessToken === 'string' ? googleProfile.accessToken.trim() : '';
+    const refreshToken =
+      typeof googleProfile?.refreshToken === 'string' ? googleProfile.refreshToken.trim() : '';
+    const clientId =
+      typeof googleProfile?.clientId === 'string' ? googleProfile.clientId.trim() : '';
+    const clientSecret =
+      typeof googleProfile?.clientSecret === 'string' ? googleProfile.clientSecret.trim() : '';
+
+    if (googleProfile?.enabled !== true || !accountId || (!accessToken && !refreshToken)) {
+      throw new SocialPublishError(
+        'Connect Google Business Profile in the Social Integration settings before publishing.',
+      );
+    }
+
+    if (!accessToken && refreshToken) {
+      if (!clientId || !clientSecret) {
+        throw new SocialPublishError(
+          'Add your Google OAuth Client ID and Client Secret in Social Integration settings to refresh the token.',
+        );
+      }
+      accessToken = await refreshGoogleAccessToken({
+        clientId,
+        clientSecret,
+        refreshToken,
+      });
+    }
+
+    if (isPrivateUrl(imageUrl)) {
+      throw new SocialPublishError(
+        'Google Business Profile needs a publicly accessible image URL. Set NEXT_PUBLIC_SERVER_URL to the public site URL.',
+      );
+    }
+
+    const postId =
+      entry.collection === 'projects'
+        ? await uploadGoogleProfileMedia({
+            accessToken,
+            accountId,
+            description: caption,
+            imageUrl,
+          })
+        : await publishGoogleProfilePost({
+            accessToken,
+            accountId,
+            callToActionUrl: publicUrl || undefined,
+            imageUrl,
+            summary: caption,
+          });
+
+    let message =
+      entry.collection === 'projects'
+        ? 'Uploaded photo to Google Business Profile.'
+        : publicUrl
+          ? 'Published update to Google Business Profile.'
+          : `Published update to Google Business Profile. The ${entry.noun} link was left out because NEXT_PUBLIC_SERVER_URL is local.`;
+    const statusSaved = await saveSocialStatus({
+      channel,
+      collection: entry.collection,
+      id: entry.id,
+      payload,
+      postId,
+      publishedAt,
+    });
+
+    if (!statusSaved) {
+      message = `${message} The post is live, but its publish status could not be saved.`;
+    }
+
+    return {
+      message,
+      postId,
+      publishedAt,
+      ...(statusSaved ? {} : { warning: true }),
+    };
+  }
+
+  const socialChannel: SocialChannel = social.meta?.[channel];
+
+  if (
+    social.meta?.enabled !== true ||
+    socialChannel?.enabled !== true ||
+    typeof socialChannel.accessToken !== 'string' ||
+    !socialChannel.accessToken ||
+    typeof socialChannel.accountId !== 'string' ||
+    !socialChannel.accountId
+  ) {
+    throw new SocialPublishError(
+      `Connect ${channel === 'facebook' ? 'Facebook' : 'Instagram'} in the Social Integration settings before publishing.`,
+    );
+  }
+
+  if (channel === 'facebook') {
+    if (isPrivateUrl(imageUrl) && !isPrivateUrl(base)) {
+      throw new SocialPublishError(
+        'The resolved image is not publicly accessible. Publish with a public NEXT_PUBLIC_SERVER_URL or use a public image.',
+      );
+    }
+
+    const imageFile = await fetchImage(imageUrl, entry.imageLabel);
+    const postId = await publishFacebookPagePhoto({
+      accessToken: socialChannel.accessToken,
+      bytes: imageFile.bytes,
+      caption,
+      contentType: imageFile.contentType,
+      filename: imageFile.filename,
+      pageId: socialChannel.accountId,
+    });
+    let message = publicUrl
+      ? 'Published to Facebook with an image.'
+      : `Published to Facebook with an image. The ${entry.noun} link was left out because NEXT_PUBLIC_SERVER_URL is local.`;
+    const statusSaved = await saveSocialStatus({
+      channel,
+      collection: entry.collection,
+      id: entry.id,
+      payload,
+      postId,
+      publishedAt,
+    });
+
+    if (!statusSaved) {
+      message = `${message} The post is live, but its publish status could not be saved. Check the Page before retrying.`;
+    }
+
+    return {
+      message,
+      postId,
+      publishedAt,
+      ...(statusSaved ? {} : { warning: true }),
+    };
+  }
+
+  if (isPrivateUrl(imageUrl)) {
+    throw new SocialPublishError(
+      'Instagram needs a publicly accessible image URL. Set NEXT_PUBLIC_SERVER_URL to the public site URL.',
+    );
+  }
+
+  const isJpeg =
+    !image.mimeType ||
+    image.mimeType === 'image/jpeg' ||
+    image.mimeType === 'image/jpg';
+  const aspectRatio =
+    image.width && image.height ? image.width / image.height : null;
+  const aspectOk =
+    aspectRatio === null || (aspectRatio >= 0.8 && aspectRatio <= 1.91);
+  const sizeOk =
+    !image.filesize || image.filesize <= INSTAGRAM_IMAGE_MAX_BYTES;
+  const needsConversion =
+    (Boolean(image.mimeType) && image.mimeType !== 'image/jpeg') ||
+    !aspectOk ||
+    !sizeOk;
+
+  let instagramImageUrl = imageUrl;
+
+  if (needsConversion) {
+    if (image.id !== undefined && image.id !== null && !isPrivateUrl(base)) {
+      instagramImageUrl = `${base.replace(/\/+$/, '')}/api/socials/instagram-image?id=${encodeURIComponent(String(image.id))}`;
+    } else {
+      if (!isJpeg) {
+        throw new SocialPublishError(
+          `Instagram accepts JPEG images. Use a JPEG ${entry.imageLabel}, SEO, or Settings image.`,
+        );
+      }
+
+      if (!sizeOk) {
+        throw new SocialPublishError(
+          `Instagram accepts images up to 8 MB. Use a smaller ${entry.imageLabel}, SEO, or Settings image.`,
+        );
+      }
+
+      if (!aspectOk) {
+        throw new SocialPublishError(
+          `Instagram needs an image between 4:5 and 1.91:1. Use a different ${entry.imageLabel}, SEO, or Settings image.`,
+        );
+      }
+    }
+  }
+
+  const postId = await publishInstagramImage({
+    accessToken: socialChannel.accessToken,
+    caption,
+    imageUrl: instagramImageUrl,
+    instagramUserId: socialChannel.accountId,
+  });
+  const statusSaved = await saveSocialStatus({
+    channel,
+    collection: entry.collection,
+    id: entry.id,
+    payload,
+    postId,
+    publishedAt,
+  });
+
+  return {
+    message: statusSaved
+      ? 'Published to Instagram.'
+      : 'Published to Instagram. The post is live, but its publish status could not be saved. Check the account before retrying.',
+    postId,
+    publishedAt,
+    ...(statusSaved ? {} : { warning: true }),
+  };
+}
+
+/**
+ * Shared request handler for Post and Project social publishing. The
+ * `/api/posts/publish` route fixes the collection to `posts`; the
+ * generic `/api/socials/publish` route accepts `collection` in the body.
+ */
+export async function handleSocialPublishRequest({
+  collection: forcedCollection,
+  payload,
+  request,
+}: {
+  collection?: SocialCollection;
+  payload: Payload;
+  request: Request;
+}): Promise<Response> {
+  const base = getServerSideURL();
+
+  if (!base || request.headers.get('origin') !== base) {
+    return Response.json(
+      { message: 'Invalid request origin or site URL configuration.' },
+      { status: 403 },
+    );
+  }
+
+  const { user } = await payload.auth({ headers: request.headers });
+
+  if (!user) {
+    return Response.json({ message: 'Authentication required.' }, { status: 401 });
+  }
+
+  let body: { channel?: unknown; collection?: unknown; id?: unknown };
+  try {
+    body = await request.json();
+  } catch {
+    return Response.json({ message: 'Invalid publishing request.' }, { status: 400 });
+  }
+
+  const { channel, id } = body;
+  const collection = forcedCollection ?? body.collection;
+
+  if (
+    (typeof id !== 'string' && typeof id !== 'number') ||
+    !isSocialPublishChannel(channel) ||
+    !isSocialCollection(collection)
+  ) {
+    return Response.json({ message: 'Invalid publishing request.' }, { status: 400 });
+  }
+
+  try {
+    const entry = await loadEntry(payload, collection, id);
+    const result = await publishSocialEntry({
+      base,
+      channel,
+      entry,
+      payload,
+    });
+
+    return Response.json(result);
+  } catch (error) {
+    if (error instanceof SocialPublishError) {
+      return Response.json(
+        { message: error.message },
+        { status: error.status },
+      );
+    }
+
+    payload.logger.error({
+      err: error,
+      msg: `${forcedCollection ?? String(collection)} ${channel} publishing failed.`,
+    });
+
+    return Response.json(
+      {
+        message:
+          error instanceof Error
+            ? error.message
+            : 'Could not publish this entry to social.',
+      },
+      { status: 502 },
+    );
+  }
+}

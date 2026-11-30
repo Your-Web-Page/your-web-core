@@ -1,6 +1,6 @@
 {
   "name": "@yourweb/core",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Shared Payload backend for Your Web Page sites.",
   "type": "module",
   "exports": {
@@ -17,12 +17,12 @@
       "import": "./dist/index.js"
     },
     "./cache": {
-      "types": "./dist/cache.d.ts",
-      "import": "./dist/cache.js"
+      "types": "./dist/cache/cms-cache.d.ts",
+      "import": "./dist/cache/cms-cache.js"
     },
     "./routing": {
-      "types": "./dist/routing.d.ts",
-      "import": "./dist/routing.js"
+      "types": "./dist/routing/content-routes.d.ts",
+      "import": "./dist/routing/content-routes.js"
     },
     "./payload/rest": {
       "types": "./dist/payload/rest.d.ts",
@@ -35,26 +35,62 @@
     "./payload/admin": {
       "types": "./dist/payload/admin.d.ts",
       "import": "./dist/payload/admin.js"
+    },
+    "./payload/seed": {
+      "types": "./dist/payload/seed/index.d.ts",
+      "import": "./dist/payload/seed/index.js"
+    },
+    "./payload-types": {
+      "types": "./dist/payload-types.d.ts",
+      "import": "./dist/payload-types.js"
+    },
+    "./lib/*": {
+      "types": "./dist/lib/*.d.ts",
+      "import": "./dist/lib/*.js"
+    },
+    "./payload/*": {
+      "types": "./dist/payload/*.d.ts",
+      "import": "./dist/payload/*.js"
     }
   },
   "files": [
     "dist"
   ],
   "scripts": {
-    "build": "tsup",
+    "build": "tsc -p tsconfig.build.json",
     "prepack": "pnpm build",
     "typecheck": "tsc --noEmit",
     "test": "tsx --test test/*.test.ts"
   },
   "peerDependencies": {
+    "@payloadcms/email-nodemailer": "4.0.0-beta.10",
     "@payloadcms/next": "4.0.0-beta.10",
+    "@payloadcms/plugin-form-builder": "4.0.0-beta.10",
+    "@payloadcms/plugin-mcp": "4.0.0-beta.10",
+    "@payloadcms/plugin-search": "4.0.0-beta.10",
+    "@payloadcms/plugin-seo": "4.0.0-beta.10",
+    "@payloadcms/richtext-lexical": "4.0.0-beta.10",
+    "@payloadcms/storage-s3": "4.0.0-beta.10",
     "next": "^16.4.6",
     "payload": "4.0.0-beta.10",
     "react": "^19.3.1",
     "react-dom": "^19.3.1"
   },
+  "dependencies": {
+    "cn": "^0.5.2",
+    "feed": "6.0.0",
+    "handlebars": "^4.7.10",
+    "sitemap": "9.0.0"
+  },
   "devDependencies": {
+    "@payloadcms/email-nodemailer": "4.0.0-beta.10",
     "@payloadcms/next": "4.0.0-beta.10",
+    "@payloadcms/plugin-form-builder": "4.0.0-beta.10",
+    "@payloadcms/plugin-mcp": "4.0.0-beta.10",
+    "@payloadcms/plugin-search": "4.0.0-beta.10",
+    "@payloadcms/plugin-seo": "4.0.0-beta.10",
+    "@payloadcms/richtext-lexical": "4.0.0-beta.10",
+    "@payloadcms/storage-s3": "4.0.0-beta.10",
     "@types/node": "^20.19.43",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
@@ -62,7 +98,6 @@
     "payload": "4.0.0-beta.10",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "tsup": "^8.5.0",
     "tsx": "^4.23.15",
     "typescript": "5.9.3"
   }

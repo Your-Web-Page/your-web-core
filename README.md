@@ -2,17 +2,30 @@
 
 Shared Payload backend for Your Web Page sites.
 
-## Packages
+`@yourweb/core` owns the backend implementation: the Payload config factory,
+collections, globals, fields, plugins, access rules, CMS read layer, cache and
+revalidation plans, routing model, seed engine and content pack, forms, email,
+media, social publishing, SEO, schema and security helpers. A site supplies
+brand values, its admin panel and component paths, adapters, environment and
+any deliberate overrides.
+
+## Entry points
 
 - `@yourweb/core` — `createPayloadConfig()` and `defineSite()`.
 - `@yourweb/core/cache` — CMS cache hooks, tags and revalidation plans.
 - `@yourweb/core/routing` — configurable section route model.
-- `@yourweb/core/payload/rest` — generic Payload REST route handlers.
-- `@yourweb/core/payload/graphql` — generic Payload GraphQL handlers.
-- `@yourweb/core/payload/admin` — generic admin page and metadata factories. The admin layout stays in the site because Payload's `serverFunction` must be a server action compiled in the app.
+- `@yourweb/core/lib/*` — the backend libraries, including `cms`, `email`,
+  `forms`, `http`, `lexical`, `macros`, `maps`, `media`, `posts`, `preview`,
+  `schema`, `seo`, `site`, `socials` and `utils`.
+- `@yourweb/core/payload/*` — collections, globals, fields, plugins, endpoints,
+  admin route factories and the seed engine.
+- `@yourweb/core/payload/rest`, `/graphql`, `/admin` — generic Payload handlers.
+- `@yourweb/core/payload-types` — the generated schema types for the default
+  backend.
 
-Sites keep only thin files under `app/(payload)` that bind their config and
-generated import map to these factories.
+The admin layout, API route files and site-specific admin components stay in the
+site because Next and Payload require app-local files for server actions, route
+bindings and the import map.
 
 ## Development
 
@@ -20,47 +33,28 @@ generated import map to these factories.
 pnpm install
 pnpm typecheck
 pnpm test
+pnpm build
 ```
 
-## Using it from a site
+The build is `tsc` to ESM plus declarations in `dist/`. The package exports the
+whole tree, so a packed artifact is self-contained.
 
-Until the package is published, a site can link the workspace package:
-
-```json
-"@yourweb/core": "file:../your-web-core/packages/core"
-```
-
-with `dependenciesMeta.injected: true` so the package is copied into the site's
-store and resolves `next`, `payload` and React from the site (one module
-instance, not a duplicate).
-
-Injected dependencies are copied at install time. After changing core, refresh
-the site with:
-
-```bash
-pnpm install --force
-```
-
-## Building and packing
-
-`pnpm build` compiles the package to ESM plus `.d.ts` files in `dist/`. The
-package exports only `dist/`, so a packed artifact is self-contained:
+## Packing
 
 ```bash
 pnpm build
 cd packages/core && pnpm pack
 ```
 
-A site can install the resulting `yourweb-core-<version>.tgz` directly. The
-published-registry step is not configured yet: GitHub Packages requires the
-package scope to match the repository owner, so `@yourweb/core` cannot publish
-under `abdulmalik813`. Publish from an org named `yourweb`, rename the scope, or
-use npm with a token.
+A site can install `yourweb-core-<version>.tgz` directly. Registry publishing is
+not configured yet: GitHub Packages requires the package scope to match the
+repository owner, so `@yourweb/core` cannot publish under `abdulmalik813`.
+Publish from an org named `yourweb`, rename the scope, or use npm with a token.
 
 ## CI
 
-`.github/workflows/ci.yml` installs with a frozen lockfile, typechecks, tests
-and builds the package on every push to `main` and every pull request.
+`.github/workflows/ci.yml` installs with a frozen lockfile, typechecks, tests and
+builds the package on every push to `main` and every pull request.
 
 ## License
 

@@ -1,12 +1,13 @@
 /**
  * The Payload config factory shared by every site.
  *
- * The factory owns the assembly and the environment defaults. The site supplies
- * its schema, plugins, admin panel and adapters, so Phase 0 changes no behaviour.
+ * Core owns the backend implementation and exports the schema, plugins and
+ * helpers. The site binds its admin panel, adapters, environment and overrides.
  */
 import { buildConfig } from 'payload';
-import type { SiteDefinition } from './site';
-import { requireEnv } from './env';
+import type { SiteDefinition } from './site.js';
+import { requireEnv } from './env.js';
+import { registerPayloadConfig } from './payload/config-registry.js';
 
 /** Read the optional public site URL, trimming an empty value to undefined. */
 function configuredServerURL(): string | undefined {
@@ -19,7 +20,7 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
   const serverURL = site.serverURL ?? configuredServerURL();
   const origins = serverURL ? [serverURL] : [];
 
-  return buildConfig({
+  const config = buildConfig({
     admin: site.admin,
     serverURL,
     cors: site.cors ?? origins,
@@ -37,4 +38,7 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     onInit: site.onInit,
     typescript: site.typescript,
   });
+
+  registerPayloadConfig(config);
+  return config;
 }

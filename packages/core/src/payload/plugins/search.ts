@@ -1,0 +1,78 @@
+/** Module for search (payload/plugins/search.ts). */
+import { searchPlugin } from '@payloadcms/plugin-search';
+import type { Payload, PayloadRequest } from 'payload';
+import { categoryTitle } from '../../lib/cms/mappers.js';
+import { lexicalToPlainText } from '../../lib/lexical/text.js';
+
+/**
+ * The search index stores plain text, so resolve a category relationship to its
+ * title. `value` may be a populated document, an id or an ObjectId, depending
+ * on where the sync runs from.
+ */
+async function resolveCategory(
+  value: unknown,
+  payload: Payload,
+  req: PayloadRequest,
+  collection: 'post-categories' | 'faq-categories' = 'post-categories',
+): Promise<string> {
+  const title = categoryTitle(value);
+  if (title) return title;
+  if (typeof value !== 'object' || value === null) return '';
+
+  const record = value as { id?: unknown; toString?: () => string };
+  const id =
+    typeof record.id === 'string'
+      ? record.id
+      : typeof record.toString === 'function'
+        ? record.toString()
+        : '';
+  if (!id || id === '[object Object]') return '';
+
+  const parent = await payload
+    .findByID({
+      collection,
+      id,
+      depth: 0,
+      req,
+      overrideAccess: false,
+    })
+    .catch(() => null);
+  return parent ? String(parent.title) : '';
+}
+
+/** createSearchPlugin. */
+export function createSearchPlugin() {
+  return searchPlugin({
+    collections: ['pages', 'services', 'projects', 'posts', 'faqs'],
+    defaultPriorities: {
+      pages: 20,
+      services: 15,
+      projects: 12,
+      posts: 10,
+      faqs: 8,
+    },
+    beforeSync: async ({ collectionSlug, originalDoc, payload, req, searchDoc }) => ({
+      ...searchDoc,
+      category:
+        collectionSlug === 'posts'
+          ? await resolveCategory(originalDoc?.category, payload, req)
+          : collectionSlug === 'faqs'
+            ? await resolveCategory(originalDoc?.category, payload, req, 'faq-categories')
+            : categoryTitle(originalDoc?.category),
+      excerpt:
+        lexicalToPlainText(originalDoc?.excerpt) ||
+        lexicalToPlainText(originalDoc?.summary) ||
+        lexicalToPlainText(originalDoc?.short),
+      slug: originalDoc?.slug,
+    }),
+    searchOverrides: {
+      admin: { group: 'System' },
+      fields: ({ defaultFields }) => [
+        ...defaultFields,
+        { name: 'category', type: 'text' },
+        { name: 'excerpt', type: 'textarea' },
+        { name: 'slug', type: 'text' },
+      ],
+    },
+  });
+}

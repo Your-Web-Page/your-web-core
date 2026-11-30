@@ -14,7 +14,7 @@ import {
   sectionPath,
   sectionSitemapPath,
   type ContentRoutes,
-} from '../routing/content-routes';
+} from '../routing/content-routes.js';
 
 let cacheRefresh: Promise<void> | null = null;
 let cacheRefreshTimer: ReturnType<typeof setTimeout> | null = null;

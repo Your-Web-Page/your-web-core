@@ -1,12 +1,12 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { defineSite, type SiteDefinition } from '../src/site';
+import { defineSite, type SiteDefinition } from '../src/site.js';
 import {
   DEFAULT_CONTENT_ROUTES,
   sectionPath,
   sectionSitemapPath,
   validateSectionSlug,
-} from '../src/routing/content-routes';
+} from '../src/routing/content-routes.js';
 
 test('defineSite returns the site definition unchanged', () => {
   const site = { brand: 'Example' } as unknown as SiteDefinition;

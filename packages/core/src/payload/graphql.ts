@@ -9,7 +9,7 @@
  * ```
  */
 import { GRAPHQL_POST, REST_OPTIONS } from '@payloadcms/next/routes';
-import type { PayloadConfig } from './rest';
+import type { PayloadConfig } from './rest.js';
 
 /** Build the GraphQL route handlers for one site's config. */
 export function createPayloadGraphQLRoutes(config: PayloadConfig) {
