@@ -80,7 +80,11 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
 
   const config = buildConfig({
     ...(site.payloadConfig ?? {}),
-    admin: coreAdmin(site),
+    admin: coreAdmin({
+      brand: site.brand,
+      admin: site.admin,
+      useCoreAdminDefaults: site.useCoreAdminDefaults,
+    }),
     serverURL,
     cors: origins,
     csrf: site.csrf ?? origins,

@@ -91,10 +91,16 @@ public routes. Extension slugs are checked against the fully assembled schema at
 boot; a typo throws instead of silently indexing nothing.
 
 Core keeps its defaults first and appends your additions, so a custom collection
-can use core fields and hooks. `coreAdmin`, `coreCollections`, `coreGlobals`,
+can use core fields and hooks. `coreAdmin`, `coreAdminComponents`,
+`coreAdminComponentDefaults`, `coreCollections`, `coreGlobals`,
 `mergeCollectionSlugs`, `SiteAdminConfig`, `CorePluginExtensions` and
 `SeoUrlResolver` are exported from the package root. `seedPack`, MCP options,
 `editor`, `upload`, `jobs`, `typescript` and `email` can also be supplied when a
 site genuinely needs a different value.
+
+A site can add its own admin components around core's defaults. Set the
+`useCoreAdminDefaults` option to `false` when it provides a complete custom
+sidebar and does not want the shared View site, cache-clear or
+section-visibility links. Duplicate component paths are rendered once.
 
 See the repository README for the full release process. MIT.

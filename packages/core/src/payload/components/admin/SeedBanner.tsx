@@ -3,6 +3,7 @@
 /** Settings tools for seeding CMS data and clearing the site cache. */
 
 import { Button } from '@payloadcms/ui';
+import { useRouter } from 'next/navigation';
 import { useState } from 'react';
 
 /** Payload endpoint replies (`/api/seed`, `/api/core/revalidate-all`). */
@@ -23,6 +24,7 @@ type Status = {
  * cache tag so the public pages pick up the latest content.
  */
 export const SeedBanner = () => {
+  const router = useRouter();
   const [seeding, setSeeding] = useState(false);
   const [busting, setBusting] = useState(false);
   const [status, setStatus] = useState<Status | null>(null);
@@ -46,7 +48,7 @@ export const SeedBanner = () => {
       }
 
       setStatus({ text: data.message || 'Site content seeded.', type: 'success' });
-      window.location.reload();
+      router.refresh();
     } catch {
       setStatus({ text: 'Network error while running seed.', type: 'error' });
     } finally {
@@ -73,7 +75,7 @@ export const SeedBanner = () => {
         text: data.message || 'All cache tags cleared successfully!',
         type: 'success',
       });
-      window.location.reload();
+      router.refresh();
     } catch {
       setStatus({ text: 'Network error. Could not reach /api/core/revalidate-all.', type: 'error' });
     } finally {

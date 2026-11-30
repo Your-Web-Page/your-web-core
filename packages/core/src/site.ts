@@ -33,6 +33,12 @@ export interface SiteDefinition extends CorePluginExtensions {
   brand: string;
   /** Admin panel configuration, including the site's import map and components. */
   admin: SiteAdminConfig;
+  /**
+   * Append core's shared sidebar helpers (View site, cache-clear and
+   * section-visibility links). Defaults to true. Set false when a site supplies
+   * its own complete navigation or deliberately omits those controls.
+   */
+  useCoreAdminDefaults?: boolean;
   /** Extra collections appended to core's standard schema. */
   collections?: CollectionConfig[];
   /** Extra globals appended to core's standard globals. */

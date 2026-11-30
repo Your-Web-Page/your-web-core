@@ -85,6 +85,40 @@ test('coreAdmin derives the title suffix from the site brand and keeps overrides
   ]);
 });
 
+test('coreAdmin keeps shared sidebar components unique and supports opting out', () => {
+  const oldSiteDefaults = coreAdmin({
+    brand: 'Example',
+    admin: {
+      ...admin,
+      components: {
+        beforeNavLinks: [coreAdminComponents.viewSiteLink],
+        afterNavLinks: [...coreAdminComponentDefaults.afterNavLinks],
+      },
+    },
+  });
+  assert.deepEqual(oldSiteDefaults.components?.beforeNavLinks, [
+    coreAdminComponents.viewSiteLink,
+  ]);
+  assert.deepEqual(oldSiteDefaults.components?.afterNavLinks, [
+    ...coreAdminComponentDefaults.afterNavLinks,
+  ]);
+
+  const customChrome = coreAdmin({
+    brand: 'Example',
+    useCoreAdminDefaults: false,
+    admin: {
+      ...admin,
+      components: {
+        beforeNavLinks: ['@/admin/CustomNav#CustomNav'],
+      },
+    },
+  });
+  assert.deepEqual(customChrome.components?.beforeNavLinks, [
+    '@/admin/CustomNav#CustomNav',
+  ]);
+  assert.deepEqual(customChrome.components?.afterNavLinks, []);
+});
+
 test('mergeCollectionSlugs appends site additions once, in core-first order', () => {
   assert.deepEqual(mergeCollectionSlugs(['pages', 'posts'], ['press', 'pages']), [
     'pages',

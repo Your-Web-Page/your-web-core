@@ -9,6 +9,7 @@
  * section.
  */
 
+import { usePathname } from 'next/navigation';
 import { useEffect, useRef } from 'react';
 import {
   CONTENT_SECTION_KEYS,
@@ -71,6 +72,7 @@ function setText(element: Element | null | undefined, text: string): void {
 
 /** Hide or restore the nav and dashboard entries for disabled sections. */
 export function SectionsNavVisibility() {
+  const pathname = usePathname();
   const disabled = useRef(new Set<ContentSectionKey>());
   const labels = useRef<Record<ContentSectionKey, string>>({
     projects: SECTION_GROUP_ANCHORS.projects.label,
@@ -170,7 +172,7 @@ export function SectionsNavVisibility() {
       cancelled = true;
       observer.disconnect();
     };
-  }, []);
+  }, [pathname]);
 
   return null;
 }

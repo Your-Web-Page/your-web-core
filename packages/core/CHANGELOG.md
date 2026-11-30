@@ -1,5 +1,11 @@
 # @abdulmalik813/yourweb-core
 
+## 0.7.0
+
+### Minor Changes
+
+- Keep duplicate admin component paths out of the sidebar and add the `useCoreAdminDefaults: false` opt-out for sites that provide their own complete navigation. The moved SeedBanner and SectionsNavVisibility components keep their original router refresh and pathname behavior.
+
 ## 0.6.0
 
 ### Minor Changes

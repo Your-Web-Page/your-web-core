@@ -1,9 +1,10 @@
 /**
  * Payload admin sidebar link back to the public site.
  *
- * Registered in payload.config.ts as a `beforeNavLinks` component, directly
- * under the brand wordmark, so the site is one click away from every admin
- * screen. It opens in a new tab so the dashboard stays open.
+ * Core appends it to `beforeNavLinks` by default, directly under the site's
+ * brand wordmark, so the site is one click away from every admin screen. It
+ * opens in a new tab so the dashboard stays open. A site can set
+ * `useCoreAdminDefaults: false` to supply its own complete nav instead.
  */
 
 /** Sidebar link to the public site, styled like Payload's own nav links. */

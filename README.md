@@ -105,7 +105,7 @@ read by pnpm):
 Then install it with a token that has `read:packages`:
 
 ```bash
-NODE_AUTH_TOKEN=... pnpm add @abdulmalik813/yourweb-core@0.5.0
+NODE_AUTH_TOKEN=... pnpm add @abdulmalik813/yourweb-core@0.7.0
 ```
 
 In GitHub Actions, `actions/setup-node` with `registry-url:

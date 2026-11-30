@@ -65,7 +65,32 @@ export const coreTimezones: AdminConfig['timezones'] = {
   ],
 };
 
-/** Admin chrome every site gets unless it replaces the whole component list. */
+type AdminComponent = NonNullable<
+  NonNullable<AdminConfig['components']>['beforeNavLinks']
+>[number];
+
+/** Stable identity for a Payload component path, used to avoid duplicate sidebar links. */
+function componentKey(component: AdminComponent): string {
+  if (!component) return 'false';
+  return typeof component === 'string'
+    ? component
+    : `${component.path}#${component.exportName ?? 'default'}`;
+}
+
+/** Merge component groups in order, keeping the first occurrence of each path. */
+function mergeComponents(
+  ...groups: Array<readonly AdminComponent[] | undefined>
+): AdminComponent[] {
+  const seen = new Set<string>();
+  return groups.flatMap((group) => group ?? []).filter((component) => {
+    const key = componentKey(component);
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
+}
+
+/** Admin chrome every site gets unless `useCoreAdminDefaults` is false. */
 export const coreAdminComponentDefaults = {
   beforeNavLinks: [coreAdminComponents.viewSiteLink],
   afterNavLinks: [
@@ -85,15 +110,20 @@ export const coreLivePreview: AdminConfig['livePreview'] = {
 /**
  * Build the admin config from the site's panel and brand.
  *
- * Sites own their import map, icons and component paths; core fills the
- * brand-derived title, timezone choices and live-preview wiring.
+ * Sites own their import map, icons and brand components. Core fills the
+ * brand-derived title, timezone choices and live-preview wiring, and appends
+ * its shared sidebar helpers unless `useCoreAdminDefaults` is false. Duplicate
+ * component paths are kept once, so upgrading an older site cannot render two
+ * copies of the same link.
  */
 export function coreAdmin(site: {
   brand: string;
   admin: SiteAdminConfig;
+  useCoreAdminDefaults?: boolean;
 }): AdminConfig {
   const { timezones, livePreview, user, ...admin } = site.admin;
   const components = admin.components ?? {};
+  const defaults = site.useCoreAdminDefaults === false ? undefined : coreAdminComponentDefaults;
   return {
     ...admin,
     user: user ?? Users.slug,
@@ -107,14 +137,14 @@ export function coreAdmin(site: {
       ...components,
       // Site nav additions stay first so a brand wordmark remains above the
       // shared "View site" link. The other shared links come before site extras.
-      beforeNavLinks: [
-        ...(components.beforeNavLinks ?? []),
-        ...coreAdminComponentDefaults.beforeNavLinks,
-      ],
-      afterNavLinks: [
-        ...coreAdminComponentDefaults.afterNavLinks,
-        ...(components.afterNavLinks ?? []),
-      ],
+      beforeNavLinks: mergeComponents(
+        components.beforeNavLinks,
+        defaults?.beforeNavLinks,
+      ),
+      afterNavLinks: mergeComponents(
+        defaults?.afterNavLinks,
+        components.afterNavLinks,
+      ),
     },
   };
 }
