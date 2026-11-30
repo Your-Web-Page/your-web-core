@@ -5,6 +5,7 @@ import {
   getSocialBaseUrl,
   socialRequestOriginAllowed,
 } from '../../socials/oauth-route.js';
+import { revokeGoogleToken } from '../../socials/google-oauth.js';
 
 /** POST. */
 export async function POST(request: NextRequest): Promise<NextResponse> {
@@ -26,11 +27,27 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     showHiddenFields: true,
   });
 
+  const googleProfile = social.googleProfile;
+  const refreshToken =
+    typeof googleProfile?.refreshToken === 'string' ? googleProfile.refreshToken.trim() : '';
+  const accessToken =
+    typeof googleProfile?.accessToken === 'string' ? googleProfile.accessToken.trim() : '';
+
+  // Revoke before clearing the local copy. Clearing only our record leaves the
+  // app in the Google account's connected apps and lets the next consent
+  // silently reuse the same account, which looks like "disconnect did nothing".
+  const revoked = await revokeGoogleToken(refreshToken || accessToken);
+  if (!revoked && (refreshToken || accessToken)) {
+    payload.logger.warn({
+      msg: 'Google token revocation failed; the local connection was cleared anyway.',
+    });
+  }
+
   await payload.updateGlobal({
     slug: 'social-integration',
     data: {
       googleProfile: {
-        ...social.googleProfile,
+        ...googleProfile,
         accessToken: '',
         accountId: '',
         accountName: '',
@@ -42,5 +59,5 @@ export async function POST(request: NextRequest): Promise<NextResponse> {
     overrideAccess: true,
   });
 
-  return NextResponse.json({ ok: true });
+  return NextResponse.json({ ok: true, revoked });
 }

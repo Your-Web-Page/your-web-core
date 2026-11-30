@@ -17,6 +17,7 @@ import {
   useConfig,
   useForm,
   useFormFields,
+  useFormModified,
 } from '@payloadcms/ui';
 import { useEffect, useRef, useState } from 'react';
 
@@ -99,6 +100,8 @@ export interface OAuthConnectionPanelProps {
   withAccounts?: boolean;
   /** Extra form fields cleared on disconnect, e.g. a refresh token. */
   extraClearFields?: string[];
+  /** Hint shown under the buttons while connected, e.g. how to switch accounts. */
+  reconnectHint?: string;
 }
 
 /** OAuthConnectionPanel. */
@@ -113,9 +116,11 @@ export function OAuthConnectionPanel({
   verifyPath,
   withAccounts = false,
   extraClearFields = [],
+  reconnectHint,
 }: OAuthConnectionPanelProps) {
   const { config } = useConfig();
   const { dispatchFields, submit } = useForm();
+  const modified = useFormModified();
   const [actionError, setActionError] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
@@ -336,7 +341,15 @@ export function OAuthConnectionPanel({
         throw new Error('disconnect-failed');
       }
 
-      clearConnectionFields();
+      // The route has already cleared the stored connection. Reload when there
+      // is nothing else to lose so the panel, the account picker and every
+      // other panel read the persisted state instead of a stale form; keep the
+      // editor's unsaved edits otherwise and clear just the connection fields.
+      if (modified) {
+        clearConnectionFields();
+      } else {
+        window.location.reload();
+      }
     } catch (error) {
       setActionError(
         error instanceof Error && error.name === 'TimeoutError'
@@ -417,16 +430,26 @@ export function OAuthConnectionPanel({
         </div>
       ) : null}
 
-      <div style={{ marginTop: '14px' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px', marginTop: '14px' }}>
         {hasToken ? (
-          <Button
-            buttonStyle="destructive"
-            loading={disconnecting}
-            onClick={disconnect}
-            type="button"
-          >
-            Disconnect {label}
-          </Button>
+          <>
+            <Button
+              buttonStyle="secondary"
+              loading={connecting}
+              onClick={connect}
+              type="button"
+            >
+              Reconnect
+            </Button>
+            <Button
+              buttonStyle="destructive"
+              loading={disconnecting}
+              onClick={disconnect}
+              type="button"
+            >
+              Disconnect {label}
+            </Button>
+          </>
         ) : (
           <Button
             buttonStyle="secondary"
@@ -438,6 +461,12 @@ export function OAuthConnectionPanel({
           </Button>
         )}
       </div>
+
+      {hasToken && reconnectHint ? (
+        <div style={{ marginTop: '10px' }}>
+          <FieldDescription description={reconnectHint} path={`${fieldPrefix}.reconnect`} />
+        </div>
+      ) : null}
 
       {actionError ? (
         <div style={{ marginTop: '12px' }}>

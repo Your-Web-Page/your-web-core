@@ -1,5 +1,19 @@
 # @your-web-page/yourweb-core
 
+## 0.8.12
+
+### Patch Changes
+
+- Fix Google Business Profile connecting, disconnecting and publishing. The
+  consent screen now always asks which Google account to use (`select_account`),
+  so an editor is no longer stuck with the first email they signed in with; a
+  connected Google panel gains a Reconnect button so switching accounts does not
+  require disconnecting first; disconnecting revokes the grant at Google before
+  clearing the stored tokens, so the app really is removed from the account; and
+  an account with no Business Profile location now clears the connection and
+  explains what is missing instead of saving a channel that never appears in the
+  Publishing tab of Posts and Projects.
+
 ## 0.8.11
 
 ### Patch Changes

@@ -16,6 +16,7 @@ export function GoogleConnection() {
       extraClearFields={['googleProfile.refreshToken']}
       fieldPrefix="googleProfile"
       label="Google Business Profile"
+      reconnectHint="Reconnect to choose a different Google account. Google asks which account to use every time."
       verifyPath="/api/core/socials/google/refresh"
       withAccounts
     />

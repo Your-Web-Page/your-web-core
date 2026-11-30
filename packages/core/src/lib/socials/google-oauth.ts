@@ -3,6 +3,7 @@ import { randomBytes } from 'node:crypto';
 
 const GOOGLE_AUTH_URL = 'https://accounts.google.com/o/oauth2/v2/auth';
 const GOOGLE_TOKEN_URL = 'https://oauth2.googleapis.com/token';
+const GOOGLE_REVOKE_URL = 'https://oauth2.googleapis.com/revoke';
 const GOOGLE_ACCOUNTS_URL = 'https://mybusinessaccountmanagement.googleapis.com/v1/accounts';
 const GOOGLE_LOCATIONS_URL = 'https://mybusinessbusinessinformation.googleapis.com/v1';
 const GOOGLE_REQUEST_TIMEOUT_MS = 20_000;
@@ -54,13 +55,41 @@ export function buildGoogleAuthorizationUrl({
     access_type: 'offline',
     client_id: clientId,
     include_granted_scopes: 'true',
-    prompt: 'consent',
+    // `select_account` asks Google which account to use every time. Without it
+    // Google silently reuses the browser's signed-in account, so an editor who
+    // first connected one email can never connect a different one.
+    prompt: 'select_account consent',
     redirect_uri: callbackUrl,
     response_type: 'code',
     scope: GOOGLE_SCOPES.join(' '),
     state,
   }).toString();
   return url.toString();
+}
+
+/**
+ * Revoke a Google OAuth token, ending the grant the app holds.
+ *
+ * Clearing the stored tokens alone leaves the app in the account's connected
+ * apps and makes the next consent silently return the same account. Revoking
+ * the refresh token revokes the whole grant. Returns false when Google refused
+ * or could not be reached; a disconnect still clears the local connection.
+ */
+export async function revokeGoogleToken(token: string): Promise<boolean> {
+  if (!token) return false;
+
+  try {
+    const response = await fetch(GOOGLE_REVOKE_URL, {
+      cache: 'no-store',
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ token }).toString(),
+      signal: AbortSignal.timeout(GOOGLE_REQUEST_TIMEOUT_MS),
+    });
+    return response.ok;
+  } catch {
+    return false;
+  }
 }
 
 /** googleError. */

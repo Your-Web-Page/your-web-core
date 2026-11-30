@@ -338,6 +338,15 @@ function PublishingPanelFor({ mode }: { mode: PublishingMode }) {
         </div>
       ) : null}
 
+      {status && status.googleProfile?.enabled === true && !googleProfileConnected ? (
+        <div style={{ marginTop: '16px' }}>
+          <Banner type="warning">
+            Google Profile is enabled but not connected, so it is not offered here. Connect it
+            in the Social Integration settings, then publish this {noun} again.
+          </Banner>
+        </div>
+      ) : null}
+
       {!id ? (
         <div style={{ marginTop: '16px' }}>
           <Banner type="warning">

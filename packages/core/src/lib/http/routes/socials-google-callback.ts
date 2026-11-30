@@ -88,14 +88,43 @@ export async function GET(request: NextRequest): Promise<NextResponse> {
     const locations = await listGoogleLocations(accessToken);
     const selected = locations[0];
 
+    // An account without a location cannot publish, and saving empty tokens
+    // would report "connected" in the settings while Posts and Projects never
+    // offer Google. Clear any previous connection and say what is missing.
+    if (!selected) {
+      await payload.updateGlobal({
+        slug: 'social-integration',
+        data: {
+          googleProfile: {
+            ...googleProfile,
+            accessToken: '',
+            accountId: '',
+            accountName: '',
+            availableAccounts: [],
+            refreshToken: '',
+          },
+        },
+        depth: 0,
+        overrideAccess: true,
+      });
+
+      return clearSocialStateCookie(
+        socialSettingsRedirect(baseUrl, {
+          googleError:
+            'That Google account has no Business Profile location, so there is nothing to publish to. Use an account that manages a verified Business Profile, and enable the Business Profile APIs in the Google Cloud project.',
+        }),
+        stateCookie,
+      );
+    }
+
     await payload.updateGlobal({
       slug: 'social-integration',
       data: {
         googleProfile: {
           ...googleProfile,
           accessToken,
-          accountId: selected?.id ?? '',
-          accountName: selected?.name ?? '',
+          accountId: selected.id,
+          accountName: selected.name,
           availableAccounts: locations,
           refreshToken:
             refreshToken ||
