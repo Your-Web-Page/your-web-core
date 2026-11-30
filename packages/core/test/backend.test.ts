@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { NextRequest } from 'next/server';
-import { GET as coreApiGet, OPTIONS as coreApiOptions } from '../src/lib/http/api.js';
+import { GET as coreApiGet, POST as coreApiPost } from '../src/lib/http/api.js';
 import { getPayloadConfig, registerPayloadConfig } from '../src/payload/config-registry.js';
 import { resolveImageUrl, resolveMediaForDisplay } from '../src/lib/media/media.js';
 import { GET as searchGet } from '../src/lib/http/routes/search.js';
@@ -23,20 +23,13 @@ test('the universal custom API returns 404 for unknown paths', async () => {
   assert.equal(response.status, 404);
 });
 
-test('OPTIONS returns a preflight for known custom paths only', async () => {
-  const context = { params: Promise.resolve({ slug: ['search'] }) };
-  const response = await coreApiOptions(
-    new NextRequest('https://example.com/api/core/search', { method: 'OPTIONS' }),
-    context,
+test('the custom API registry returns 405 with the allowed method', async () => {
+  const response = await coreApiPost(
+    new NextRequest('https://example.com/api/core/search', { method: 'POST' }),
+    { params: Promise.resolve({ slug: ['search'] }) },
   );
-  assert.equal(response.status, 204);
+  assert.equal(response.status, 405);
   assert.equal(response.headers.get('Allow'), 'GET');
-
-  const missing = await coreApiOptions(
-    new NextRequest('https://example.com/api/core/not-a-route', { method: 'OPTIONS' }),
-    { params: Promise.resolve({ slug: ['not-a-route'] }) },
-  );
-  assert.equal(missing.status, 404);
 });
 
 test('one Payload catch-all exposes REST and GraphQL methods', async () => {
