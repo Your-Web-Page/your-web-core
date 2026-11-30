@@ -69,6 +69,12 @@ export function createSearchPlugin(
       slug: originalDoc?.slug,
     }),
     searchOverrides: {
+      // The index is internal and the public search route reads it with
+      // overrideAccess. Without this, Payload's own /api/search would expose
+      // every indexed document to anonymous REST callers.
+      access: {
+        read: ({ req }) => Boolean(req.user),
+      },
       admin: { group: 'System' },
       fields: ({ defaultFields }) => [
         ...defaultFields,

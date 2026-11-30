@@ -363,4 +363,12 @@ test('createPayloadConfig accepts typed site collections, globals and plugin cov
   assert.equal(config.defaultDepth, 4);
   assert.ok(collectionSlugs.includes('search'));
   assert.ok(collectionSlugs.includes('redirects'));
+
+  const search = config.collections.find((collection) => collection.slug === 'search');
+  const readSearch = search?.access?.read;
+  assert.equal(typeof readSearch, 'function');
+  const accessArgs = (user: unknown) =>
+    ({ req: { user, payload: { config: { baseAccess: undefined } } } }) as never;
+  assert.equal(await readSearch?.(accessArgs(null)), false);
+  assert.equal(await readSearch?.(accessArgs({ id: 'admin-1' })), true);
 });

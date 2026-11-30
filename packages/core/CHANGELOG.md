@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.8.1
+
+### Patch Changes
+
+- Restrict REST reads of the internal search index to authenticated admins. The public search endpoint keeps working through its server-side override, while anonymous calls to Payload's `/api/search` no longer expose indexed documents.
+
 ## 0.8.0
 
 ### Minor Changes
