@@ -38,7 +38,6 @@ export type PublicSearchDocument = {
 const CATEGORY_COLLECTIONS: Partial<Record<string, CollectionSlug>> = {
   faqs: 'faq-categories',
   projects: 'project-types',
-  posts: 'post-categories',
 };
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
@@ -131,12 +130,6 @@ async function normalizeSearchDocument(
   };
 }
 
-/**
- * Resolve a search-index row into a public document. Older seed rows may store
- * only the related document id, and FAQ rows index `question` rather than
- * `title`; both are normalized here so the public API never returns an id as a
- * slug or a result without a title.
- */
 /** Filter already-normalized results so stale index rows still search correctly. */
 export function filterPublicSearchDocuments(
   docs: PublicSearchDocument[],
@@ -163,6 +156,12 @@ export function filterPublicSearchDocuments(
   });
 }
 
+/**
+ * Resolve a search-index row into a public document. Older seed rows may store
+ * only the related document id, and FAQ rows index `question` rather than
+ * `title`; both are normalized here so the public API never returns an id as a
+ * slug or a result without a title.
+ */
 export async function resolveSearchDocument(
   item: SearchIndexItem,
   payload: PayloadReader,
@@ -197,9 +196,9 @@ export async function GET(request: NextRequest): Promise<Response> {
   const collection = searchParams.get('collection')?.trim() || 'posts';
   const category = searchParams.get('category')?.trim() || '';
 
-  const payload = await getPayloadClient();
-
   try {
+    const payload = await getPayloadClient();
+
     // A section can be switched off in Settings; when it is, nothing from
     // that collection should surface in search results.
     const settings = await payload
@@ -221,15 +220,17 @@ export async function GET(request: NextRequest): Promise<Response> {
         { 'meta.title': { contains: q } }, { 'meta.description': { contains: q } },
         { 'tags.tag': { contains: q } },
       ] });
-      if (category && category !== 'All') {
+      if (category && category.toLowerCase() !== 'all') {
         const matchedCategory = await payload.find({
           collection: 'post-categories',
-          where: { title: { equals: category } },
-          limit: 1,
+          limit: 200,
           depth: 0,
           overrideAccess: true,
         });
-        const categoryId = matchedCategory.docs[0]?.id;
+        const wanted = category.trim().toLowerCase();
+        const categoryId = matchedCategory.docs.find(
+          (doc) => String(doc.title ?? '').trim().toLowerCase() === wanted,
+        )?.id;
         if (!categoryId) {
           return NextResponse.json({ docs: [], totalDocs: 0, source: 'collection' });
         }
@@ -246,25 +247,20 @@ export async function GET(request: NextRequest): Promise<Response> {
       });
     }
 
-    const andConditions: Where[] = [];
-
-    if (collection) {
-      andConditions.push({
-        'doc.relationTo': {
-          equals: collection,
-        },
-      });
-    }
-
     // Search filters are applied after normalization: older index rows do
     // not contain FAQ questions or project types, so filtering the index
-    // directly would hide matching documents.
-    const where: Where = andConditions.length > 0 ? { and: andConditions } : {};
+    // directly would hide matching documents. Fetch the full index so a
+    // filtered result is never truncated by a fixed page size.
+    const where: Where = {
+      'doc.relationTo': {
+        equals: collection,
+      },
+    };
 
     const searchResults = await payload.find({
       collection: 'search',
       where,
-      limit: 100,
+      pagination: false,
       depth: 1,
       overrideAccess: true,
     });

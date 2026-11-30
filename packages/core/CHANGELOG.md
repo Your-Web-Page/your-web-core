@@ -1,5 +1,13 @@
 # @your-web-page/yourweb-core
 
+## 0.8.6
+
+### Patch Changes
+
+- Make post category filtering case-insensitive, filter the full non-post search
+  index instead of a fixed page, and move Payload initialization inside the
+  search error boundary.
+
 ## 0.8.5
 
 ### Patch Changes
