@@ -46,6 +46,17 @@ function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
 }
 
+function publicTags(value: unknown): string[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((tag) => {
+    if (typeof tag === 'string') return [tag];
+    if (tag && typeof tag === 'object' && typeof (tag as { tag?: unknown }).tag === 'string') {
+      return [(tag as { tag: string }).tag];
+    }
+    return [];
+  });
+}
+
 function relationId(value: unknown): string | number | null {
   if (typeof value === 'string' || typeof value === 'number') return value;
   if (!value || typeof value !== 'object') return null;
@@ -104,15 +115,16 @@ async function normalizeSearchDocument(
     text(item.excerpt)
   ).slice(0, 300);
 
+  const categoryValue =
+    source.category || (relationTo === 'projects' ? source.type : undefined);
+
   return {
     id: String(source.id ?? item.id),
     title,
     slug,
-    category: await categoryLabel(source.category, item, payload, relationTo),
+    category: await categoryLabel(categoryValue, item, payload, relationTo),
     excerpt,
-    tags: Array.isArray(source.tags)
-      ? source.tags.filter((tag): tag is string => typeof tag === 'string')
-      : [],
+    tags: publicTags(source.tags),
     publishDate: text(source.publishDate),
     readTime: 5,
     sections: [],

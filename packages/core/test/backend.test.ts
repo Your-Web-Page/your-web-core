@@ -95,6 +95,40 @@ test('search resolves a legacy FAQ index row into a linkable result', async () =
   ]);
 });
 
+test('search maps a project type and tag rows into the public shape', async () => {
+  const projectTypeId = '507f1f77bcf86cd799439012';
+  const payload = {
+    findByID: async ({ collection, id }: { collection: string; id: string }) => {
+      if (collection === 'project-types') {
+        assert.equal(id, projectTypeId);
+        return { id, title: 'Embroidery' };
+      }
+
+      assert.equal(collection, 'projects');
+      assert.equal(id, 'project-1');
+      return {
+        id,
+        _status: 'published',
+        title: 'Little Lady',
+        slug: 'little-lady',
+        type: projectTypeId,
+        tags: [{ tag: 'baby' }, { tag: 'embroidery' }],
+        summary: { root: { children: [{ type: 'text', text: 'A onesie.' }] } },
+      };
+    },
+  };
+
+  const result = await resolveSearchDocument(
+    { id: 'search-2', doc: { relationTo: 'projects', value: 'project-1' } },
+    payload as never,
+  );
+
+  assert.equal(result?.title, 'Little Lady');
+  assert.equal(result?.category, 'Embroidery');
+  assert.deepEqual(result?.tags, ['baby', 'embroidery']);
+  assert.equal(Object.hasOwn(result ?? {}, '_status'), false);
+});
+
 test('search omits drafts and rows with no usable title or slug', async () => {
   const payload = {
     findByID: async () => ({ id: 'draft-1', _status: 'draft', title: 'Draft', slug: 'draft' }),

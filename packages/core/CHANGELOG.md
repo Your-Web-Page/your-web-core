@@ -1,5 +1,12 @@
 # @your-web-page/yourweb-core
 
+## 0.8.4
+
+### Patch Changes
+
+- Resolve project types into public search category labels and preserve project
+  tag strings in the public result projection.
+
 ## 0.8.3
 
 ### Patch Changes

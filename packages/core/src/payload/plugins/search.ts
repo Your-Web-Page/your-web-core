@@ -14,7 +14,7 @@ async function resolveCategory(
   value: unknown,
   payload: Payload,
   req: PayloadRequest,
-  collection: 'post-categories' | 'faq-categories' = 'post-categories',
+  collection: 'post-categories' | 'faq-categories' | 'project-types' = 'post-categories',
 ): Promise<string> {
   const title = categoryTitle(value);
   if (title) return title;
@@ -64,7 +64,9 @@ export function createSearchPlugin(
           ? await resolveCategory(originalDoc?.category, payload, req)
           : collectionSlug === 'faqs'
             ? await resolveCategory(originalDoc?.category, payload, req, 'faq-categories')
-            : categoryTitle(originalDoc?.category),
+            : collectionSlug === 'projects'
+              ? await resolveCategory(originalDoc?.type, payload, req, 'project-types')
+              : categoryTitle(originalDoc?.category),
       excerpt:
         lexicalToPlainText(originalDoc?.excerpt) ||
         lexicalToPlainText(originalDoc?.summary) ||
