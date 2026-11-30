@@ -1,8 +1,17 @@
 {
   "name": "@yourweb/core",
-  "version": "0.2.2",
+  "version": "0.4.0",
   "description": "Shared Payload backend for Your Web Page sites.",
   "type": "module",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abdulmalik813/your-web-core.git",
+    "directory": "packages/core"
+  },
+  "publishConfig": {
+    "registry": "https://npm.pkg.github.com",
+    "access": "restricted"
+  },
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -68,10 +77,12 @@
     "@payloadcms/next": "4.0.0-beta.10",
     "@payloadcms/plugin-form-builder": "4.0.0-beta.10",
     "@payloadcms/plugin-mcp": "4.0.0-beta.10",
+    "@payloadcms/plugin-redirects": "4.0.0-beta.10",
     "@payloadcms/plugin-search": "4.0.0-beta.10",
     "@payloadcms/plugin-seo": "4.0.0-beta.10",
     "@payloadcms/richtext-lexical": "4.0.0-beta.10",
     "@payloadcms/storage-s3": "4.0.0-beta.10",
+    "@payloadcms/transformer-sharp": "4.0.0-beta.10",
     "next": "^16.4.6",
     "payload": "4.0.0-beta.10",
     "react": "^19.3.1",
@@ -89,10 +100,12 @@
     "@payloadcms/next": "4.0.0-beta.10",
     "@payloadcms/plugin-form-builder": "4.0.0-beta.10",
     "@payloadcms/plugin-mcp": "4.0.0-beta.10",
+    "@payloadcms/plugin-redirects": "4.0.0-beta.10",
     "@payloadcms/plugin-search": "4.0.0-beta.10",
     "@payloadcms/plugin-seo": "4.0.0-beta.10",
     "@payloadcms/richtext-lexical": "4.0.0-beta.10",
     "@payloadcms/storage-s3": "4.0.0-beta.10",
+    "@payloadcms/transformer-sharp": "4.0.0-beta.10",
     "@types/node": "^20.19.43",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",

@@ -4,10 +4,24 @@ Shared Payload backend for Your Web Page sites.
 
 `@yourweb/core` owns the backend implementation: the Payload config factory,
 collections, globals, fields, plugins, access rules, CMS read layer, cache and
-revalidation plans, routing model, seed engine and content pack, forms, email,
-media, social publishing, SEO, schema and security helpers. A site supplies
-brand values, its admin panel and component paths, adapters, environment and
-any deliberate overrides.
+revalidation plans, routing model, seed engine, forms, email, media, social
+publishing, SEO, schema and security helpers. A site supplies its brand, admin
+panel and component paths, database adapter, content pack, MCP copy and any
+deliberate additions.
+
+`createPayloadConfig(site)` now supplies the standard backend automatically:
+
+- all content, taxonomy, media and system collections and globals;
+- the storage, redirects, search, SEO, form-builder and MCP plugins;
+- Sharp media transforms, scheduled publishing and the ignored generated-types
+  location;
+- the sorted startup migrations and the authenticated seed endpoints when a
+  `seedPack` is present;
+- SMTP/Nodemailer email unless the site passes a different adapter.
+
+A site can append collections, globals or plugins, or override email, editor,
+upload, jobs, types and startup hooks. The current site definition is a useful
+reference for the small surface that remains site-owned.
 
 ## Entry points
 
@@ -46,6 +60,20 @@ pnpm build
 The build is `tsc` to ESM plus declarations in `dist/`. The package exports the
 whole tree, so a packed artifact is self-contained.
 
+## Versioning and releases
+
+Every user-visible change needs a changeset:
+
+```bash
+pnpm changeset          # choose patch, minor or major
+pnpm version-packages   # apply the version and changelog locally
+```
+
+`.github/workflows/release.yml` verifies the package, then uses
+`changesets/action` to open the version PR and publish the merged release to
+GitHub Packages. The workflow is configured for the `@yourweb` scope and
+`npm.pkg.github.com`, matching the repository plan.
+
 ## Packing
 
 ```bash
@@ -53,10 +81,15 @@ pnpm build
 cd packages/core && pnpm pack
 ```
 
-A site can install `yourweb-core-<version>.tgz` directly. Registry publishing is
-not configured yet: GitHub Packages requires the package scope to match the
-repository owner, so `@yourweb/core` cannot publish under `abdulmalik813`.
-Publish from an org named `yourweb`, rename the scope, or use npm with a token.
+A site can install `yourweb-core-<version>.tgz` directly, which is how
+`your-seamstress` consumes the package today.
+
+GitHub Packages requires the package scope to match the repository owner or
+organization. This repository is owned by `abdulmalik813`, so the configured
+`@yourweb` scope needs a `yourweb` organization with access to the repository
+before the release job can publish. Until then, keep vendoring the packed
+tarball; see `your-seamstress/vendor/README.md`. Renaming the scope is the
+alternative if the organization is not available.
 
 ## CI
 

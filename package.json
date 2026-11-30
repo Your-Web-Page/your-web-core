@@ -5,6 +5,13 @@
   "scripts": {
     "build": "pnpm --filter @yourweb/core build",
     "typecheck": "pnpm --filter @yourweb/core typecheck",
-    "test": "pnpm --filter @yourweb/core test"
+    "test": "pnpm --filter @yourweb/core test",
+    "changeset": "changeset",
+    "version-packages": "changeset version",
+    "release": "pnpm build && changeset publish"
+  },
+  "devDependencies": {
+    "@changesets/changelog-github": "^2.0.0",
+    "@changesets/cli": "^3.1.0"
   }
 }

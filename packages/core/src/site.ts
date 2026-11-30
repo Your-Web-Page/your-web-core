@@ -5,6 +5,7 @@
  * adapters, environment and any deliberate overrides to this definition.
  */
 import type { CollectionConfig, Config, GlobalConfig, Plugin } from 'payload';
+import type { SeedPack } from './payload/seed/index.js';
 
 /** Everything the core needs to build one site's Payload config. */
 export interface SiteDefinition {
@@ -12,17 +13,29 @@ export interface SiteDefinition {
   brand: string;
   /** Admin panel configuration, including the site's import map and components. */
   admin: NonNullable<Config['admin']>;
-  collections: CollectionConfig[];
-  globals: GlobalConfig[];
-  plugins: Plugin[];
+  /** Extra collections appended to core's standard schema. */
+  collections?: CollectionConfig[];
+  /** Extra globals appended to core's standard globals. */
+  globals?: GlobalConfig[];
+  /** Extra plugins appended after core's standard plugin stack. */
+  plugins?: Plugin[];
+  /** Site content pack used by the built-in seed endpoints. */
+  seedPack?: SeedPack;
+  /** Instructions and server label for the site's MCP endpoint. */
+  mcp?: {
+    contentGuide?: string;
+    serverName?: string;
+  };
   db: Config['db'];
-  email: Config['email'];
+  /** Defaults to core's SMTP/Nodemailer adapter when omitted. */
+  email?: Config['email'];
   /** Cross-origin origins allowed to call the API. */
   cors?: string[];
   /** Origins allowed to submit authenticated requests. */
   csrf?: string[];
   editor?: Config['editor'];
   endpoints?: Config['endpoints'];
+  /** Runs after core's own startup migrations. */
   onInit?: Config['onInit'];
   /** Defaults to `PAYLOAD_SECRET`. */
   secret?: string;

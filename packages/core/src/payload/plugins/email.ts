@@ -3,7 +3,7 @@ import { nodemailerAdapter } from '@payloadcms/email-nodemailer';
 import { requireEnv } from '../../lib/http/env.js';
 
 /** createEmailAdapter. */
-export async function createEmailAdapter() {
+export function createEmailAdapter() {
   const smtpConfigured = Boolean(process.env.SMTP_HOST);
 
   return nodemailerAdapter({
