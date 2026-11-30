@@ -18,6 +18,7 @@ import {
 } from '../src/payload/fields/slug';
 import { linkField } from '../src/payload/fields/link';
 import { urlField } from '../src/payload/fields/urlField';
+import { coreAdminComponents } from '../src/payload/components/paths';
 
 function firstHook(value: unknown): any {
   return Array.isArray(value) ? value[0] : value;
@@ -124,7 +125,7 @@ test('slugField exposes the shared admin control', () => {
   assert.equal(field.unique, true);
   assert.equal(field.index, true);
   assert.equal(field.admin?.position, 'sidebar');
-  assert.equal((field.admin?.components?.Field as any).path, '@/payload/components/SlugField#SlugField');
+  assert.equal((field.admin?.components?.Field as any).path, coreAdminComponents.slugField);
   assert.deepEqual((field.admin?.components?.Field as any).clientProps, {
     watchField: 'title',
     allowNested: false,

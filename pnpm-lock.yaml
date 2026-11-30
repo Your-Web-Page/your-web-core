@@ -60,6 +60,9 @@ importers:
       '@payloadcms/transformer-sharp':
         specifier: 4.0.0-beta.10
         version: 4.0.0-beta.10(@types/node@20.19.43)(payload@4.0.0-beta.10(graphql@16.15.0)(typescript@5.9.3))
+      '@payloadcms/ui':
+        specifier: 4.0.0-beta.10
+        version: 4.0.0-beta.10(@types/react@19.3.3)(monaco-editor@0.58.0)(payload@4.0.0-beta.10(graphql@16.15.0)(typescript@5.9.3))(react-dom@19.3.1(react@19.3.1))(react@19.3.1)(typescript@5.9.3)
       '@types/node':
         specifier: ^20.19.43
         version: 20.19.43

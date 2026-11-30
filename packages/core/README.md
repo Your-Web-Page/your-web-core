@@ -28,9 +28,11 @@ export default createPayloadConfig(
 
 `createPayloadConfig` supplies the standard collections, globals, plugins,
 uploads, jobs, generated-types path and startup migrations. It also supplies
-the admin title, default auth collection, timezone choices and live-preview
-wiring; sites add their import map, icons, admin components, database adapter,
-content pack, MCP copy and deliberate overrides.
+the admin title, default auth collection, timezone choices, live-preview wiring
+and the standard admin components; sites add their import map, icons,
+brand components, database adapter, content pack, MCP copy and deliberate
+overrides. Core appends its View site, cache-clear and section-visibility
+components to the sidebar, and a site can add its own entries around them.
 
 ## Add Payload features to a site
 

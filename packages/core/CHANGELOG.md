@@ -1,5 +1,11 @@
 # @abdulmalik813/yourweb-core
 
+## 0.6.0
+
+### Minor Changes
+
+- Move the shared Payload admin components into the package. Slug, publishing, social OAuth, HTML preview, seed/cache tools and the default sidebar links now resolve from `@abdulmalik813/yourweb-core/payload/components/*`, so a site keeps only its own brand components and configuration. Core also supplies the default View site, cache-clear and section-visibility sidebar entries.
+
 ## 0.5.0
 
 ### Minor Changes

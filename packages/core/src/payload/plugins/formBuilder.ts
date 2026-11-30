@@ -2,6 +2,7 @@
 import { formBuilderPlugin } from '@payloadcms/plugin-form-builder';
 import { APIError, type CollectionBeforeValidateHook, type Field } from 'payload';
 import { formEmailService } from '../../lib/email/FormEmailService.js';
+import { coreAdminComponents } from '../components/paths.js';
 import {
   formatValidationMessage,
   validateFormValues,
@@ -159,7 +160,7 @@ function extendEmailsField(field: MutableField): MutableField {
               type: 'ui',
               admin: {
                 components: {
-                  Field: '@/payload/components/admin/HtmlRenderer#HtmlRenderer',
+                  Field: coreAdminComponents.htmlRenderer,
                 },
               },
             },

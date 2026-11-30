@@ -8,6 +8,7 @@ import { isAuthenticated } from '../access.js';
 import { cmsCollectionCacheHooks } from '../../lib/cache/cms-cache.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
 import { makeSlugHook, slugField } from '../fields/slug.js';
+import { coreAdminComponents } from '../components/paths.js';
 import { postsEditor } from './posts/editor.js';
 import { stampPostAuthor, stampPublishDate } from './posts/hooks.js';
 import { macroRichText } from '../fields/macroEditor.js';
@@ -121,7 +122,7 @@ export const Post: CollectionConfig = {
               type: 'ui',
               admin: {
                 components: {
-                  Field: '@/payload/components/admin/PublishingPanel#PublishingPanel',
+                  Field: coreAdminComponents.publishingPanel,
                 },
               },
             },

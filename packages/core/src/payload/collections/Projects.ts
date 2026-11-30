@@ -4,6 +4,7 @@ import { isAuthenticated } from '../access.js';
 import { cmsCollectionCacheHooks } from '../../lib/cache/cms-cache.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
 import { slugField, makeSlugHook } from '../fields/slug.js';
+import { coreAdminComponents } from '../components/paths.js';
 import { macroEditor, macroRichText } from '../fields/macroEditor.js';
 import { collectionLabels } from '../../lib/site/collection-labels.js';
 import { isSectionEnabled } from '../../lib/site/section-flags.js';
@@ -109,7 +110,7 @@ export const Projects: CollectionConfig = {
               admin: {
                 components: {
                   Field:
-                    '@/payload/components/admin/PublishingPanel#ProjectPublishingPanel',
+                    coreAdminComponents.projectPublishingPanel,
                 },
               },
             },

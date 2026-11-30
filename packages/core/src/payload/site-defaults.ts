@@ -32,6 +32,7 @@ import { Media } from './collections/Media.js';
 import { FormUploads } from './collections/FormUploads.js';
 import { Subscribers } from './collections/Subscribers.js';
 import { Users } from './collections/Users.js';
+import { coreAdminComponents } from './components/paths.js';
 import { Navigation } from './globals/Navigation.js';
 import { Footer } from './globals/Footer.js';
 import { Settings } from './globals/Settings.js';
@@ -64,6 +65,15 @@ export const coreTimezones: AdminConfig['timezones'] = {
   ],
 };
 
+/** Admin chrome every site gets unless it replaces the whole component list. */
+export const coreAdminComponentDefaults = {
+  beforeNavLinks: [coreAdminComponents.viewSiteLink],
+  afterNavLinks: [
+    coreAdminComponents.clearAdminBarCache,
+    coreAdminComponents.sectionsNavVisibility,
+  ],
+} as const;
+
 /** The shared same-origin live-preview URL builder. */
 export const coreLivePreview: AdminConfig['livePreview'] = {
   url: ({ data, collectionConfig, globalConfig, req }) =>
@@ -83,6 +93,7 @@ export function coreAdmin(site: {
   admin: SiteAdminConfig;
 }): AdminConfig {
   const { timezones, livePreview, user, ...admin } = site.admin;
+  const components = admin.components ?? {};
   return {
     ...admin,
     user: user ?? Users.slug,
@@ -91,6 +102,19 @@ export function coreAdmin(site: {
     meta: {
       titleSuffix: `- ${site.brand} CMS`,
       ...site.admin.meta,
+    },
+    components: {
+      ...components,
+      // Site nav additions stay first so a brand wordmark remains above the
+      // shared "View site" link. The other shared links come before site extras.
+      beforeNavLinks: [
+        ...(components.beforeNavLinks ?? []),
+        ...coreAdminComponentDefaults.beforeNavLinks,
+      ],
+      afterNavLinks: [
+        ...coreAdminComponentDefaults.afterNavLinks,
+        ...(components.afterNavLinks ?? []),
+      ],
     },
   };
 }

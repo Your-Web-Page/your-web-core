@@ -8,10 +8,12 @@ export {
 } from './site.js';
 export {
   coreAdmin,
+  coreAdminComponentDefaults,
   coreCollections,
   coreGlobals,
   mergeCollectionSlugs,
 } from './payload/site-defaults.js';
+export { coreAdminComponents } from './payload/components/paths.js';
 export { generateSeoURL } from './payload/plugins/seo.js';
 export type {
   GenerateSeoUrlArgs,

@@ -6,10 +6,12 @@ import { generateSeoURL } from '../src/payload/plugins/seo.js';
 import {
   assertExtensionSlugs,
   coreAdmin,
+  coreAdminComponentDefaults,
   coreCollections,
   coreGlobals,
   mergeCollectionSlugs,
 } from '../src/payload/site-defaults.js';
+import { coreAdminComponents } from '../src/payload/components/paths.js';
 
 process.env.PAYLOAD_SECRET = 'test-secret';
 process.env.EMAIL_FROM = 'test@example.com';
@@ -30,6 +32,13 @@ const admin = {
 test('coreAdmin derives the title suffix from the site brand and keeps overrides', () => {
   const derived = coreAdmin({ brand: 'Example', admin });
   assert.equal(derived.meta?.titleSuffix, '- Example CMS');
+  assert.deepEqual(derived.components?.beforeNavLinks, [
+    coreAdminComponents.viewSiteLink,
+  ]);
+  assert.deepEqual(derived.components?.afterNavLinks, [
+    coreAdminComponents.clearAdminBarCache,
+    coreAdminComponents.sectionsNavVisibility,
+  ]);
   assert.equal(
     coreAdmin({ brand: 'Example', admin: { importMap: { baseDir: process.cwd() } } }).user,
     'users',
@@ -55,6 +64,25 @@ test('coreAdmin derives the title suffix from the site brand and keeps overrides
   });
   assert.equal(withOverrides.timezones?.defaultTimezone, 'UTC');
   assert.equal(withOverrides.livePreview, customPreview);
+
+  const withComponents = coreAdmin({
+    brand: 'Example',
+    admin: {
+      ...admin,
+      components: {
+        beforeNavLinks: ['@/admin/BrandNav#BrandNav'],
+        afterNavLinks: ['@/admin/ExtraLink#ExtraLink'],
+      },
+    },
+  });
+  assert.deepEqual(withComponents.components?.beforeNavLinks, [
+    '@/admin/BrandNav#BrandNav',
+    ...coreAdminComponentDefaults.beforeNavLinks,
+  ]);
+  assert.deepEqual(withComponents.components?.afterNavLinks, [
+    ...coreAdminComponentDefaults.afterNavLinks,
+    '@/admin/ExtraLink#ExtraLink',
+  ]);
 });
 
 test('mergeCollectionSlugs appends site additions once, in core-first order', () => {

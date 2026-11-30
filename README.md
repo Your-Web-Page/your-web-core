@@ -39,14 +39,18 @@ reference for the small surface that remains site-owned.
 - `@abdulmalik813/yourweb-core/payload/api` — one catch-all for Payload REST + GraphQL.
 - `@abdulmalik813/yourweb-core/payload/rest`, `/graphql`, `/admin` — individual Payload
   handlers and admin page/not-found factories.
+- `@abdulmalik813/yourweb-core/payload/components/*` — the shared admin components
+  referenced by the core schema; sites can reuse them or override the default
+  sidebar entries.
 - `@abdulmalik813/yourweb-core/payload-types` — the generated schema types for the default
   backend.
 
 Sites mount one `/api/core/[[...slug]]` binding for custom APIs and one
-`(payload)/api/[[...slug]]` binding for Payload. The admin layout, admin CSS and
-site-specific admin components stay in the site because Next and Payload require
-app-local files for server actions, route bindings and the import map — and the
-stylesheet is a site extension point.
+`(payload)/api/[[...slug]]` binding for Payload. Core owns the standard admin
+components under `payload/components/*`; the admin layout, admin CSS, import map
+and brand components stay in the site because Next and Payload require app-local
+files for server actions, route bindings and the import map — and the stylesheet
+and brand assets are the site's visual extension point.
 
 ## Development
 

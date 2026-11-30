@@ -1,6 +1,7 @@
 /** Module for social (payload/globals/Social.ts). */
 import type { GlobalConfig } from 'payload';
 import { SUBSCRIBER_EMAIL_TOKEN_HELP } from '../../lib/posts/template.js';
+import { coreAdminComponents } from '../components/paths.js';
 
 /** EmailData type. */
 type EmailData = {
@@ -236,7 +237,7 @@ export const Social: GlobalConfig = {
       type: 'ui',
       admin: {
         components: {
-          Field: '@/payload/components/admin/SocialOAuthNotice#SocialOAuthNotice',
+          Field: coreAdminComponents.socialOAuthNotice,
         },
       },
     },
@@ -303,7 +304,7 @@ export const Social: GlobalConfig = {
                       type: 'ui',
                       admin: {
                         components: {
-                          Field: '@/payload/components/admin/HtmlRenderer#EmailTemplateRenderer',
+                          Field: coreAdminComponents.emailTemplateRenderer,
                         },
                       },
                     },
@@ -349,7 +350,7 @@ export const Social: GlobalConfig = {
                   type: 'ui',
                   admin: {
                     components: {
-                      Field: '@/payload/components/admin/SocialMetaGuard#SocialMetaGuard',
+                      Field: coreAdminComponents.socialMetaGuard,
                     },
                   },
                 },
@@ -380,7 +381,7 @@ export const Social: GlobalConfig = {
                         condition: (_data, siblingData) => siblingData?.enabled === true,
                         components: {
                           Field:
-                            '@/payload/components/admin/SocialConnection#FacebookConnection',
+                            coreAdminComponents.facebookConnection,
                         },
                       },
                     },
@@ -449,7 +450,7 @@ export const Social: GlobalConfig = {
                         condition: (_data, siblingData) => siblingData?.enabled === true,
                         components: {
                           Field:
-                            '@/payload/components/admin/SocialConnection#InstagramConnection',
+                            coreAdminComponents.instagramConnection,
                         },
                       },
                     },
@@ -540,7 +541,7 @@ export const Social: GlobalConfig = {
                       siblingData?.enabled === true &&
                       Boolean(siblingData?.clientId?.trim() && siblingData?.clientSecret?.trim()),
                     components: {
-                      Field: '@/payload/components/admin/LinkedInConnection#LinkedInConnection',
+                      Field: coreAdminComponents.linkedInConnection,
                     },
                   },
                 },
@@ -627,7 +628,7 @@ export const Social: GlobalConfig = {
                       siblingData?.enabled === true &&
                       Boolean(siblingData?.clientId?.trim() && siblingData?.clientSecret?.trim()),
                     components: {
-                      Field: '@/payload/components/admin/GoogleConnection#GoogleConnection',
+                      Field: coreAdminComponents.googleConnection,
                     },
                   },
                 },

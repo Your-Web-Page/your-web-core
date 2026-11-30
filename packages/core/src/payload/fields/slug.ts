@@ -5,6 +5,7 @@ import {
   cleanSectionSlug,
   reservedSectionSlugs,
 } from '../../lib/routing/content-routes.js';
+import { coreAdminComponents } from '../components/paths.js';
 
 /** SingleTextField type. */
 type SingleTextField = Extract<TextField, { hasMany?: false }>;
@@ -133,7 +134,7 @@ export function slugField(watchField = 'title', overrides: Partial<SingleTextFie
       position: 'sidebar',
       components: {
         Field: {
-          path: '@/payload/components/SlugField#SlugField',
+          path: coreAdminComponents.slugField,
           clientProps: {
             watchField,
             allowNested,

@@ -12,6 +12,7 @@ import {
 import { syncCollectionLabels } from '../../lib/site/collection-labels.js';
 import { syncSectionFlags } from '../../lib/site/section-flags.js';
 import { urlField } from '../fields/urlField.js';
+import { coreAdminComponents } from '../components/paths.js';
 
 /** SectionKey type. */
 type SectionKey = ContentSectionKey;
@@ -249,7 +250,7 @@ export const Settings: GlobalConfig = {
               type: 'ui',
               admin: {
                 components: {
-                  Field: '@/components/payload/SeedBanner#SeedBanner',
+                  Field: coreAdminComponents.seedBanner,
                 },
               },
             },
