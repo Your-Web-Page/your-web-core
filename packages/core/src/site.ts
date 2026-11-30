@@ -37,11 +37,20 @@ export interface SiteDefinition extends CorePluginExtensions {
   collections?: CollectionConfig[];
   /** Extra globals appended to core's standard globals. */
   globals?: GlobalConfig[];
+  /**
+   * Schema plugins that run before core's plugin stack. Use this when a plugin
+   * adds a collection/global that should be registered for search, SEO or
+   * redirects; the core plugins need to see that schema first.
+   */
+  schemaPlugins?: Plugin[];
   /** Extra plugins appended after core's standard plugin stack. */
   plugins?: Plugin[];
   /** Extra blocks appended to the shared page and section landing-page layout. */
   blocks?: Block[];
-  /** Top-level Payload options such as localization, i18n or defaultDepth. */
+  /**
+   * Top-level Payload options such as localization, i18n or defaultDepth.
+   * Explicit SiteDefinition fields win over overlapping keys here.
+   */
   payloadConfig?: Partial<Config>;
   /** Add fields or collections after core and site collections are combined. */
   extendCollections?: (collections: CollectionConfig[]) => CollectionConfig[];

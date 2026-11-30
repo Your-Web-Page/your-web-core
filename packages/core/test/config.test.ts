@@ -115,6 +115,19 @@ test('extension slugs must point at real site collections and globals', () => {
   );
 });
 
+test('createPayloadConfig rejects an unknown extension slug at build time', async () => {
+  await assert.rejects(
+    async () =>
+      createPayloadConfig({
+        brand: 'Example',
+        admin,
+        db: {} as never,
+        searchCollections: ['pres'],
+      }),
+    /unknown collection "pres"/,
+  );
+});
+
 test('a site SEO URL resolver runs before core URL generation', async () => {
   const url = await generateSeoURL({
     collectionSlug: 'press',
@@ -177,6 +190,7 @@ test('createPayloadConfig accepts typed site collections, globals and plugin cov
       announcements: Array<string | undefined>;
       redirectTargets: string[];
       pressHooks: number;
+      pluginOwnedHooks: number;
       blocks: string[];
     };
   } = { current: null };
@@ -190,10 +204,20 @@ test('createPayloadConfig accepts typed site collections, globals and plugin cov
     for (const field of fields) visit(field);
     return slugs;
   };
-  const sitePlugin: Plugin = (incoming) => {
+  const schemaPlugin: Plugin = (incoming) => ({
+    ...incoming,
+    collections: [...(incoming.collections ?? []), pluginCollection],
+  });
+  const probePlugin: Plugin = (incoming) => {
     const incomingCollections = incoming.collections ?? [];
     const incomingGlobals = incoming.globals ?? [];
-    const pressCollection = incomingCollections.find((collection) => collection.slug === 'press');
+    const hookCount = (slug: string) =>
+      Object.values(
+        incomingCollections.find((collection) => collection.slug === slug)?.hooks ?? {},
+      ).reduce<number>(
+        (count, hooks) => count + (Array.isArray(hooks) ? hooks.length : 0),
+        0,
+      );
     capture.current = {
       pages: fieldNames(incomingCollections.find((collection) => collection.slug === 'pages')!),
       press: fieldNames(incomingCollections.find((collection) => collection.slug === 'press')!),
@@ -204,16 +228,11 @@ test('createPayloadConfig accepts typed site collections, globals and plugin cov
       redirectTargets: relationTargets(
         incomingCollections.find((collection) => collection.slug === 'redirects')?.fields ?? [],
       ),
-      pressHooks: Object.values(pressCollection?.hooks ?? {}).reduce<number>(
-        (count, hooks) => count + (Array.isArray(hooks) ? hooks.length : 0),
-        0,
-      ),
+      pressHooks: hookCount('press'),
+      pluginOwnedHooks: hookCount('plugin-owned'),
       blocks: blockSlugs(incomingCollections.find((collection) => collection.slug === 'pages')!.fields),
     };
-    return {
-      ...incoming,
-      collections: [...incomingCollections, pluginCollection],
-    };
+    return incoming;
   };
 
   const config = await createPayloadConfig({
@@ -223,10 +242,11 @@ test('createPayloadConfig accepts typed site collections, globals and plugin cov
     collections: [press],
     globals: [announcements],
     blocks: [siteBanner],
-    plugins: [sitePlugin],
+    schemaPlugins: [schemaPlugin],
+    plugins: [probePlugin],
     payloadConfig: { defaultDepth: 4 },
     redirectCollections: ['press'],
-    searchCollections: ['press'],
+    searchCollections: ['press', 'plugin-owned'],
     seoCollections: ['press'],
     seoGlobals: ['announcements'],
     resolveSeoURL: ({ origin, collectionSlug }) =>
@@ -276,6 +296,7 @@ test('createPayloadConfig accepts typed site collections, globals and plugin cov
   assert.ok(observed.press.includes('title'));
   assert.ok(observed.redirectTargets.includes('press'));
   assert.ok(observed.pressHooks > 0);
+  assert.ok(observed.pluginOwnedHooks > 0);
   assert.ok(observed.blocks.includes('siteBanner'));
   assert.equal(config.defaultDepth, 4);
   assert.ok(collectionSlugs.includes('search'));

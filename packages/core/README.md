@@ -50,6 +50,7 @@ export default createPayloadConfig(
     collections: [Press],
     globals: [Announcements],
     blocks: [SiteBanner],
+    schemaPlugins: [mySchemaPlugin()],
     plugins: [mySitePlugin()],
     endpoints: [myEndpoint],
     payloadConfig: { defaultDepth: 3 },
@@ -80,9 +81,11 @@ site can add a field to Pages, Posts or Settings without copying the whole
 definition. `blocks` appends site blocks to the page and section landing-page
 layout. `payloadConfig` is the typed pass-through for top-level Payload options
 such as `localization`, `i18n`, `defaultDepth` and `maxDepth`; explicit site
-definition fields still win where they overlap. `resolveSeoURL` is required when
-a site registers a custom SEO collection or global that does not use one of
-core's public routes. Extension slugs are checked against the final schema at
+definition fields win where they overlap. Use `schemaPlugins` for a plugin that
+adds a collection or global before core's search/SEO/redirect plugins run; use
+`plugins` for later transformations. `resolveSeoURL` is required when a site
+registers a custom SEO collection or global that does not use one of core's
+public routes. Extension slugs are checked against the fully assembled schema at
 boot; a typo throws instead of silently indexing nothing.
 
 Core keeps its defaults first and appends your additions, so a custom collection

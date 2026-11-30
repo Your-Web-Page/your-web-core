@@ -7,7 +7,7 @@
  * site-specific: its content pack, MCP copy and any deliberate additions.
  */
 import { buildConfig } from 'payload';
-import type { Block, CollectionConfig, GlobalConfig } from 'payload';
+import type { Block, CollectionConfig, GlobalConfig, Plugin } from 'payload';
 import type { SiteDefinition } from './site.js';
 import { requireEnv } from './env.js';
 import { registerPayloadConfig } from './payload/config-registry.js';
@@ -69,7 +69,14 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
       siteBlocks.length ? { ...global, fields: addSiteBlocks(global.fields, siteBlocks) } : global,
   );
 
-  assertExtensionSlugs(site, collections, globals);
+  const validateExtensions: Plugin = (assembled) => {
+    assertExtensionSlugs(
+      site,
+      assembled.collections ?? [],
+      assembled.globals ?? [],
+    );
+    return assembled;
+  };
 
   const config = buildConfig({
     ...(site.payloadConfig ?? {}),
@@ -83,6 +90,7 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     collections,
     globals,
     plugins: [
+      ...(site.schemaPlugins ?? []),
       ...corePlugins({
         mcp: site.mcp,
         redirectCollections: site.redirectCollections,
@@ -92,6 +100,7 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
         resolveSeoURL: site.resolveSeoURL,
       }),
       ...(site.plugins ?? []),
+      validateExtensions,
     ],
     jobs: site.jobs ?? coreJobs,
     editor: site.editor ?? macroEditor(),
