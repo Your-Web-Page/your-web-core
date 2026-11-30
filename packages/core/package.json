@@ -1,0 +1,42 @@
+{
+  "name": "@yourweb/core",
+  "version": "0.1.0",
+  "description": "Shared Payload backend for Your Web Page sites.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./config": "./src/config.ts",
+    "./site": "./src/site.ts",
+    "./cache": "./src/cache/cms-cache.ts",
+    "./routing": "./src/routing/content-routes.ts",
+    "./payload/rest": "./src/payload/rest.ts",
+    "./payload/graphql": "./src/payload/graphql.ts",
+    "./payload/admin": "./src/payload/admin.tsx"
+  },
+  "files": [
+    "src"
+  ],
+  "scripts": {
+    "typecheck": "tsc --noEmit",
+    "test": "tsx --test test/*.test.ts"
+  },
+  "peerDependencies": {
+    "@payloadcms/next": "4.0.0-beta.10",
+    "next": "^16.4.6",
+    "payload": "4.0.0-beta.10",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@payloadcms/next": "4.0.0-beta.10",
+    "@types/node": "^20.19.43",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "next": "16.4.6",
+    "payload": "4.0.0-beta.10",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "tsx": "^4.23.15",
+    "typescript": "5.9.3"
+  }
+}

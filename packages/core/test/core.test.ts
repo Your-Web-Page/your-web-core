@@ -1,0 +1,23 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { defineSite, type SiteDefinition } from '../src/site';
+import {
+  DEFAULT_CONTENT_ROUTES,
+  sectionPath,
+  sectionSitemapPath,
+  validateSectionSlug,
+} from '../src/routing/content-routes';
+
+test('defineSite returns the site definition unchanged', () => {
+  const site = { brand: 'Example' } as unknown as SiteDefinition;
+  assert.equal(defineSite(site), site);
+});
+
+test('the section route model is owned by core', () => {
+  const routes = DEFAULT_CONTENT_ROUTES;
+  assert.equal(sectionPath('projects', routes), '/projects');
+  assert.equal(sectionPath('posts', routes, 'a-post'), '/posts/a-post');
+  assert.equal(sectionSitemapPath('projects', routes), '/projects-sitemap.xml');
+  assert.equal(validateSectionSlug('portfolio'), true);
+  assert.match(String(validateSectionSlug('services')), /already used/);
+});
