@@ -1,4 +1,4 @@
-/** Public entry point for @yourweb/core. */
+/** Public entry point for @abdulmalik813/yourweb-core. */
 export { createPayloadConfig } from './config.js';
 export {
   defineSite,

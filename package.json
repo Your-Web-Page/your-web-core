@@ -3,9 +3,9 @@
   "private": true,
   "packageManager": "pnpm@11.21.0",
   "scripts": {
-    "build": "pnpm --filter @yourweb/core build",
-    "typecheck": "pnpm --filter @yourweb/core typecheck",
-    "test": "pnpm --filter @yourweb/core test",
+    "build": "pnpm --filter @abdulmalik813/yourweb-core build",
+    "typecheck": "pnpm --filter @abdulmalik813/yourweb-core typecheck",
+    "test": "pnpm --filter @abdulmalik813/yourweb-core test",
     "changeset": "changeset",
     "version-packages": "changeset version",
     "release": "pnpm build && changeset publish"

@@ -28,7 +28,7 @@ jobs:
         with:
           node-version: 24
           registry-url: https://npm.pkg.github.com
-          scope: '@yourweb'
+          scope: '@abdulmalik813'
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile

@@ -1,4 +1,4 @@
-# @yourweb/core
+# @abdulmalik813/yourweb-core
 
 ## 0.5.0
 

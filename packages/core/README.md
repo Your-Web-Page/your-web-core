@@ -1,4 +1,4 @@
-# @yourweb/core
+# @abdulmalik813/yourweb-core
 
 The shared Payload 4 backend for Your Web Page sites.
 
@@ -9,8 +9,8 @@ The shared Payload 4 backend for Your Web Page sites.
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { mongooseAdapter } from '@payloadcms/db-mongodb';
-import { createPayloadConfig, defineSite } from '@yourweb/core';
-import { requireEnv } from '@yourweb/core/lib/http/env';
+import { createPayloadConfig, defineSite } from '@abdulmalik813/yourweb-core';
+import { requireEnv } from '@abdulmalik813/yourweb-core/lib/http/env';
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 

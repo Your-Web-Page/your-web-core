@@ -2,7 +2,7 @@
 
 Shared Payload backend for Your Web Page sites.
 
-`@yourweb/core` owns the backend implementation: the Payload config factory,
+`@abdulmalik813/yourweb-core` owns the backend implementation: the Payload config factory,
 collections, globals, fields, plugins, access rules, CMS read layer, cache and
 revalidation plans, routing model, seed engine, forms, email, media, social
 publishing, SEO, schema and security helpers. A site supplies its brand, admin
@@ -25,21 +25,21 @@ reference for the small surface that remains site-owned.
 
 ## Entry points
 
-- `@yourweb/core` — `createPayloadConfig()` and `defineSite()`.
-- `@yourweb/core/cache` — CMS cache hooks, tags and revalidation plans.
-- `@yourweb/core/routing` — configurable section route model.
-- `@yourweb/core/lib/*` — the backend libraries, including `cms`, `email`,
+- `@abdulmalik813/yourweb-core` — `createPayloadConfig()` and `defineSite()`.
+- `@abdulmalik813/yourweb-core/cache` — CMS cache hooks, tags and revalidation plans.
+- `@abdulmalik813/yourweb-core/routing` — configurable section route model.
+- `@abdulmalik813/yourweb-core/lib/*` — the backend libraries, including `cms`, `email`,
   `forms`, `http`, `lexical`, `macros`, `maps`, `media`, `posts`, `preview`,
   `schema`, `seo`, `site`, `socials` and `utils`.
-- `@yourweb/core/lib/http/routes/*` — the Next route handlers for search,
+- `@abdulmalik813/yourweb-core/lib/http/routes/*` — the Next route handlers for search,
   admin session/document lookup, draft mode, post subscription and sending,
   social OAuth, social publishing, image conversion and cache invalidation.
-- `@yourweb/core/payload/*` — collections, globals, fields, plugins, endpoints,
+- `@abdulmalik813/yourweb-core/payload/*` — collections, globals, fields, plugins, endpoints,
   admin route factories and the seed engine.
-- `@yourweb/core/payload/api` — one catch-all for Payload REST + GraphQL.
-- `@yourweb/core/payload/rest`, `/graphql`, `/admin` — individual Payload
+- `@abdulmalik813/yourweb-core/payload/api` — one catch-all for Payload REST + GraphQL.
+- `@abdulmalik813/yourweb-core/payload/rest`, `/graphql`, `/admin` — individual Payload
   handlers and admin page/not-found factories.
-- `@yourweb/core/payload-types` — the generated schema types for the default
+- `@abdulmalik813/yourweb-core/payload-types` — the generated schema types for the default
   backend.
 
 Sites mount one `/api/core/[[...slug]]` binding for custom APIs and one
@@ -71,8 +71,12 @@ pnpm version-packages   # apply the version and changelog locally
 
 `.github/workflows/release.yml` verifies the package, then uses
 `changesets/action` to open the version PR and publish the merged release to
-GitHub Packages. The workflow is configured for the `@yourweb` scope and
-`npm.pkg.github.com`, matching the repository plan.
+GitHub Packages. The package scope is `@abdulmalik813`, matching the repository
+owner, and the registry is `npm.pkg.github.com`.
+
+`.github/workflows/publish-package.yml` publishes the current package version on
+a manual workflow run or a `v*` tag. It uses the workflow `GITHUB_TOKEN` with
+`packages: write`; no personal npm token is stored in the repository.
 
 ## Packing
 
@@ -81,15 +85,9 @@ pnpm build
 cd packages/core && pnpm pack
 ```
 
-A site can install `yourweb-core-<version>.tgz` directly, which is how
-`your-seamstress` consumes the package today.
-
-GitHub Packages requires the package scope to match the repository owner or
-organization. This repository is owned by `abdulmalik813`, so the configured
-`@yourweb` scope needs a `yourweb` organization with access to the repository
-before the release job can publish. Until then, keep vendoring the packed
-tarball; see `your-seamstress/vendor/README.md`. Renaming the scope is the
-alternative if the organization is not available.
+A site can install `yourweb-core-<version>.tgz` directly for offline or
+vendored builds. Sites with GitHub Packages access can instead depend on the
+published package version.
 
 ## CI
 
