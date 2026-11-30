@@ -94,6 +94,23 @@ test('media fallback candidates prefer the original and then largest variants', 
   ]);
 });
 
+test('legacy sizes documents still contribute fallback candidates', () => {
+  const legacy = {
+    filename: 'legacy.jpg',
+    original: { filename: 'legacy.jpg' },
+    sizes: {
+      large: { filename: 'legacy-1400x1867.jpg', width: 1400 },
+      small: { filename: 'legacy-600x800.jpg', width: 600 },
+    },
+    variants: null,
+  };
+
+  assert.deepEqual(mediaFallbackCandidates(legacy, 'legacy.jpg'), [
+    { filename: 'legacy-1400x1867.jpg', isOriginal: false },
+    { filename: 'legacy-600x800.jpg', isOriginal: false },
+  ]);
+});
+
 test('a missing variant falls back to the original image without caching it', async () => {
   const calls: string[] = [];
   const handler: MediaFileHandler = async (_req, args) => {
@@ -383,6 +400,47 @@ test('the failure path is bounded to retries plus one attempt per candidate', as
   assert.equal(calls, 6);
 });
 
+test('a substitute warning does not hide a later total failure for the same file', async () => {
+  let failAll = false;
+  const handler: MediaFileHandler = async (_req, args) => {
+    if (failAll) return new Response('busy', { status: 500 });
+    return args.params.filename === 'photo.jpg'
+      ? stored('original')
+      : new Response('missing', { status: 500 });
+  };
+  const { req, warnings } = mediaRequest();
+  const wrapped = withMediaFallback(handler, { retryDelaysMs: [] });
+
+  await wrapped(req, makeArgs('photo-300x400.jpg', { includeDoc: false, prefix: null }));
+  failAll = true;
+  await wrapped(req, makeArgs('photo-300x400.jpg', { includeDoc: false, prefix: null }));
+
+  assert.equal(warnings.length, 2);
+  assert.match(JSON.stringify(warnings[0]?.data), /photo\.jpg/);
+  assert.match(JSON.stringify(warnings[1]?.data), /"substitute":null/);
+});
+
+test('an aborted request is not retried', async () => {
+  let calls = 0;
+  const handler: MediaFileHandler = async () => {
+    calls += 1;
+    return new Response('busy', { status: 500 });
+  };
+  const controller = new AbortController();
+  const req = {
+    payload: {},
+    signal: controller.signal,
+  } as unknown as Parameters<MediaFileHandler>[0];
+  const wrapped = withMediaFallback(handler, { retryDelaysMs: [30, 30] });
+
+  const pending = wrapped(req, makeArgs('photo-1400x1867.jpg'));
+  setTimeout(() => controller.abort(), 5);
+  const response = await pending;
+
+  assert.equal(response?.status, 500);
+  assert.equal(calls, 1);
+});
+
 test('a substituted response warns once per file across requests', async () => {
   const handler: MediaFileHandler = async (_req, args) =>
     args.params.filename === 'photo.jpg'
@@ -391,8 +449,8 @@ test('a substituted response warns once per file across requests', async () => {
   const { req, warnings } = mediaRequest();
   const wrapped = withMediaFallback(handler, { retryDelaysMs: [] });
 
-  await wrapped(req, makeArgs('photo-900x1200.jpg', { includeDoc: false, prefix: null }));
-  await wrapped(req, makeArgs('photo-900x1200.jpg', { includeDoc: false, prefix: null }));
+  await wrapped(req, makeArgs('photo-600x800.jpg', { includeDoc: false, prefix: null }));
+  await wrapped(req, makeArgs('photo-600x800.jpg', { includeDoc: false, prefix: null }));
 
   assert.equal(warnings.length, 1);
   assert.equal(warnings[0]?.message, 'media read failed');

@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.8.11
+
+### Patch Changes
+
+- Keep pre-Payload-4 `sizes` entries in the media fallback candidates again, warn separately for a substitute and a total failure for the same file, and stop both retries and fallback once the client request is aborted.
+
 ## 0.8.10
 
 ### Patch Changes

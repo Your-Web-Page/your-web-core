@@ -68,6 +68,8 @@ type MediaVariant = {
 type MediaDocument = {
   filename?: unknown;
   original?: { filename?: unknown } | null;
+  /** Pre-Payload-4 documents store generated sizes here. */
+  sizes?: Record<string, MediaVariant> | null;
   variants?: Record<string, MediaVariant> | null;
 } | null;
 
@@ -169,6 +171,7 @@ async function withSameKeyRetries(
   for (const delay of delays) {
     if (!isRetryable(attempt) || signal?.aborted) break;
     await wait(delay > 0 ? delay + Math.random() * RETRY_JITTER_MS : 0, signal);
+    if (signal?.aborted) break;
 
     const next = await callHandler(handler, req, args);
     await discard(attempt.response);
@@ -204,7 +207,7 @@ function withoutCaching(response: Response): Response {
 
 /** Variant entries ordered from largest to smallest. */
 function variantFilenames(doc: MediaDocument): string[] {
-  return Object.values(doc?.variants ?? {})
+  return Object.values({ ...(doc?.sizes ?? {}), ...(doc?.variants ?? {}) })
     .map((entry) => ({ filename: filenameOf(entry), width: Number(entry?.width) || 0 }))
     .filter((entry): entry is { filename: string; width: number } => Boolean(entry.filename))
     .sort((a, b) => b.width - a.width)
@@ -310,7 +313,8 @@ function warnMediaFailure(
     .payload?.logger;
   if (!logger?.warn) return;
 
-  const key = `${String(details.collection)}:${String(details.filename)}`;
+  const outcome = details.substitute ? 'substitute' : 'failed';
+  const key = `${String(details.collection)}:${String(details.filename)}:${outcome}`;
   if (warnedFiles.has(key)) return;
   if (warnedFiles.size >= WARNED_FILES_LIMIT) warnedFiles.clear();
   warnedFiles.add(key);
@@ -335,6 +339,13 @@ export function withMediaFallback(
     const first = await withSameKeyRetries(handler, req, args, retryDelays);
     if (first.response && isUsable(first.response)) return first.response;
     if (args.params.operation === 'transform' || args.params.isOriginal) {
+      if (first.response) return first.response;
+      if (first.error) throw first.error;
+      return;
+    }
+
+    // The client is gone; another storage read cannot help anyone.
+    if ((req as { signal?: AbortSignal | null }).signal?.aborted) {
       if (first.response) return first.response;
       if (first.error) throw first.error;
       return;
