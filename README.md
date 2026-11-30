@@ -1,25 +1,50 @@
 # your-web-core
 
-Shared core code for Your Web Page projects.
+Shared Payload backend for Your Web Page sites.
 
-This repository is the home for code used by more than one of the Your Web Page
-sites, such as shared components, helpers and configuration.
+## Packages
 
-## Status
+- `@yourweb/core` — `createPayloadConfig()` and `defineSite()`.
+- `@yourweb/core/cache` — CMS cache hooks, tags and revalidation plans.
+- `@yourweb/core/routing` — configurable section route model.
+- `@yourweb/core/payload/rest` — generic Payload REST route handlers.
+- `@yourweb/core/payload/graphql` — generic Payload GraphQL handlers.
+- `@yourweb/core/payload/admin` — generic admin page, metadata and layout factories.
 
-Scaffold only: there is no application, build step or release process yet.
+Sites keep only thin files under `app/(payload)` that bind their config and
+generated import map to these factories.
 
-## Structure
+## Development
 
-- `README.md` — what this repository is for.
-- `package.json` — package metadata, marked `private` so it is never published to npm.
-- `.gitignore` — Node.js and editor ignore rules.
-- `LICENSE` — MIT.
+```bash
+pnpm install
+pnpm typecheck
+pnpm test
+```
 
-## Using it from another project
+## Using it from a site
 
-Nothing is consumed yet. When shared code lands here, add it under `src/` and
-point the consuming projects at this package.
+Until the package is published, a site can link the workspace package:
+
+```json
+"@yourweb/core": "file:../your-web-core/packages/core"
+```
+
+with `dependenciesMeta.injected: true` so the package is copied into the site's
+store and resolves `next`, `payload` and React from the site (one module
+instance, not a duplicate).
+
+Injected dependencies are copied at install time. After changing core, refresh
+the site with:
+
+```bash
+pnpm install --force
+```
+
+## CI
+
+`.github/workflows/ci.yml` installs with a frozen lockfile, typechecks and runs
+the test suite on every push to `main` and every pull request.
 
 ## License
 
