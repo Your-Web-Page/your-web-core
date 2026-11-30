@@ -4,7 +4,7 @@ import { NextRequest } from 'next/server';
 import { GET as coreApiGet, POST as coreApiPost } from '../src/lib/http/api.js';
 import { getPayloadConfig, registerPayloadConfig } from '../src/payload/config-registry.js';
 import { resolveImageUrl, resolveMediaForDisplay } from '../src/lib/media/media.js';
-import { GET as searchGet } from '../src/lib/http/routes/search.js';
+import { GET as searchGet, resolveSearchDocument } from '../src/lib/http/routes/search.js';
 import { GET as adminSessionGet } from '../src/lib/http/routes/admin-session.js';
 import { POST as subscribePost } from '../src/lib/http/routes/posts-subscribe.js';
 import { GET as instagramImageGet } from '../src/lib/http/routes/socials-instagram-image.js';
@@ -44,6 +44,50 @@ test('the active Payload config can be registered and resolved once', async () =
   const config = { collections: [], globals: [] };
   registerPayloadConfig(config as never);
   assert.equal(await getPayloadConfig(), config);
+});
+
+test('search resolves a legacy FAQ index row into a linkable result', async () => {
+  const payload = {
+    findByID: async ({ collection, id }: { collection: string; id: string }) => {
+      assert.equal(collection, 'faqs');
+      assert.equal(id, 'faq-1');
+      return {
+        id,
+        _status: 'published',
+        question: 'Do you ship outside Canada?',
+        keyId: 'shipping',
+        answer: {
+          root: {
+            children: [{ type: 'paragraph', children: [{ type: 'text', text: 'Yes.' }] }],
+          },
+        },
+      };
+    },
+  };
+
+  const result = await resolveSearchDocument(
+    { id: 'search-1', doc: { relationTo: 'faqs', value: 'faq-1' } },
+    payload as never,
+  );
+
+  assert.equal(result?.title, 'Do you ship outside Canada?');
+  assert.equal(result?.slug, 'shipping');
+  assert.equal(result?.excerpt, 'Yes.');
+});
+
+test('search omits drafts and rows with no usable title or slug', async () => {
+  const payload = {
+    findByID: async () => ({ id: 'draft-1', _status: 'draft', title: 'Draft', slug: 'draft' }),
+  };
+
+  assert.equal(
+    await resolveSearchDocument(
+      { id: 'search-1', doc: { relationTo: 'projects', value: 'draft-1' } },
+      payload as never,
+    ),
+    null,
+  );
+  assert.equal(await resolveSearchDocument({ id: 'search-2' }, payload as never), null);
 });
 
 test('media resolution prefers Payload 4 variants over the original', () => {

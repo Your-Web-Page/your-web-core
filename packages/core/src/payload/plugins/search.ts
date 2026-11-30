@@ -56,6 +56,9 @@ export function createSearchPlugin(
     },
     beforeSync: async ({ collectionSlug, originalDoc, payload, req, searchDoc }) => ({
       ...searchDoc,
+      // FAQs use `question`/`keyId` instead of `title`/`slug`; map them so the
+      // index has usable result labels and links.
+      title: searchDoc.title || originalDoc?.question || originalDoc?.title,
       category:
         collectionSlug === 'posts'
           ? await resolveCategory(originalDoc?.category, payload, req)
@@ -65,8 +68,9 @@ export function createSearchPlugin(
       excerpt:
         lexicalToPlainText(originalDoc?.excerpt) ||
         lexicalToPlainText(originalDoc?.summary) ||
-        lexicalToPlainText(originalDoc?.short),
-      slug: originalDoc?.slug,
+        lexicalToPlainText(originalDoc?.short) ||
+        lexicalToPlainText(originalDoc?.answer).slice(0, 300),
+      slug: originalDoc?.slug || originalDoc?.keyId,
     }),
     searchOverrides: {
       // The index is internal and the public search route reads it with

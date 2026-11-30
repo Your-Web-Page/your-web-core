@@ -1,13 +1,112 @@
 /** Handler for `api/core/search`, called by the universal API dispatcher. */
-import { type Where } from 'payload';
+import { type CollectionSlug, type Payload, type Where } from 'payload';
 import { getPayloadClient } from '../../cms/client.js';
 import { toPost } from '../../cms/mappers.js';
+import { lexicalToPlainText } from '../../lexical/text.js';
 import {
   CONTENT_SECTION_KEYS,
   contentRoutesWithDefaults,
   type ContentSectionKey,
 } from '../../routing/content-routes.js';
 import { type NextRequest, NextResponse } from 'next/server';
+
+type PayloadReader = Pick<Payload, 'findByID'>;
+
+/** One document returned by the search plugin's internal index. */
+export type SearchIndexItem = {
+  id: string | number;
+  title?: unknown;
+  slug?: unknown;
+  category?: unknown;
+  excerpt?: unknown;
+  doc?: { relationTo?: unknown; value?: unknown } | null;
+};
+
+/** A search result that can be linked to a public route. */
+export type PublicSearchDocument = Record<string, unknown> & {
+  id: string | number;
+  title: string;
+  slug: string;
+};
+
+function text(value: unknown): string {
+  return typeof value === 'string' ? value.trim() : '';
+}
+
+function relationId(value: unknown): string | number | null {
+  if (typeof value === 'string' || typeof value === 'number') return value;
+  if (!value || typeof value !== 'object') return null;
+
+  const id = (value as { id?: unknown }).id;
+  if (typeof id === 'string' || typeof id === 'number') return id;
+
+  const stringValue = String(value);
+  return stringValue && stringValue !== '[object Object]' ? stringValue : null;
+}
+
+function normalizeSearchDocument(
+  source: Record<string, unknown>,
+  item: SearchIndexItem,
+): PublicSearchDocument | null {
+  if (typeof source._status === 'string' && source._status !== 'published') return null;
+
+  const title = text(source.title) || text(source.question) || text(item.title);
+  const slug = text(source.slug) || text(source.keyId) || text(item.slug);
+  if (!title || !slug) return null;
+
+  const excerpt =
+    text(source.excerpt) ||
+    text(source.summary) ||
+    text(source.short) ||
+    lexicalToPlainText(source.answer).trim() ||
+    text(item.excerpt);
+
+  return {
+    ...source,
+    id: (source.id as string | number | undefined) ?? item.id,
+    title,
+    slug,
+    category: text(source.category) || text(item.category) || 'Guide',
+    excerpt,
+    tags: source.tags ?? [],
+    publishDate: source.publishDate ?? '',
+    readTime: source.readTime ?? 5,
+    sections: source.sections ?? [],
+  };
+}
+
+/**
+ * Resolve a search-index row into a public document. Older seed rows may store
+ * only the related document id, and FAQ rows index `question` rather than
+ * `title`; both are normalized here so the public API never returns an id as a
+ * slug or a result without a title.
+ */
+export async function resolveSearchDocument(
+  item: SearchIndexItem,
+  payload: PayloadReader,
+): Promise<PublicSearchDocument | null> {
+  const relationTo = text(item.doc?.relationTo);
+  const raw = item.doc?.value;
+  let source =
+    raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : null;
+
+  if (!source && relationTo) {
+    const id = relationId(raw);
+    if (id !== null) {
+      source = (await payload
+        .findByID({
+          collection: relationTo as CollectionSlug,
+          id,
+          depth: 0,
+          overrideAccess: true,
+          disableErrors: true,
+        })
+        .catch(() => null)) as Record<string, unknown> | null;
+    }
+  }
+
+  return source ? normalizeSearchDocument(source, item) : null;
+}
 
 /** GET. */
 export async function GET(request: NextRequest): Promise<Response> {
@@ -102,29 +201,19 @@ export async function GET(request: NextRequest): Promise<Response> {
       overrideAccess: true,
     });
 
-    const searchDocs = searchResults.docs.filter((item: any) => {
-      const relationTo = item.doc?.relationTo;
-      return !CONTENT_SECTION_KEYS.includes(relationTo) || !disabled.has(relationTo);
+    const searchDocs = (searchResults.docs as SearchIndexItem[]).filter((item) => {
+      const relationTo = text(item.doc?.relationTo);
+      return !CONTENT_SECTION_KEYS.includes(relationTo as ContentSectionKey) ||
+        !disabled.has(relationTo as ContentSectionKey);
     });
 
     if (searchDocs.length > 0) {
-      const docs = searchDocs
-        .map((item: any) => {
-          const populated = typeof item.doc?.value === 'object' ? item.doc.value : null;
-          if (populated) return populated;
-          return {
-            id: item.id,
-            title: item.title,
-            slug: item.slug || item.doc?.value || '',
-            category: item.category || 'Guide',
-            excerpt: item.excerpt || '',
-            tags: [],
-            publishDate: '',
-            readTime: 5,
-            sections: [],
-          };
-        })
-        .filter(Boolean);
+      const resolved = await Promise.all(
+        searchDocs.map((item) => resolveSearchDocument(item, payload)),
+      );
+      const docs = resolved.filter(
+        (item): item is PublicSearchDocument => item !== null,
+      );
 
       return NextResponse.json({
         docs,

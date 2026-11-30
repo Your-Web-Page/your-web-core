@@ -1,5 +1,13 @@
 # @your-web-page/yourweb-core
 
+## 0.8.2
+
+### Patch Changes
+
+- Resolve search-index rows that only store a related document id, map FAQ
+  `question`/`keyId` fields into search results, and omit drafts or rows without a
+  usable title and slug.
+
 ## 0.8.1
 
 ### Patch Changes
