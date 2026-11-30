@@ -1,5 +1,13 @@
 # @your-web-page/yourweb-core
 
+## 0.8.5
+
+### Patch Changes
+
+- Apply public search query and category filters after normalization so stale
+  project and FAQ index rows still match, and return a generic 500 response
+  without exposing internal error messages.
+
 ## 0.8.4
 
 ### Patch Changes

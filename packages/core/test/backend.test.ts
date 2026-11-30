@@ -4,7 +4,12 @@ import { NextRequest } from 'next/server';
 import { GET as coreApiGet, POST as coreApiPost } from '../src/lib/http/api.js';
 import { getPayloadConfig, registerPayloadConfig } from '../src/payload/config-registry.js';
 import { resolveImageUrl, resolveMediaForDisplay } from '../src/lib/media/media.js';
-import { GET as searchGet, resolveSearchDocument } from '../src/lib/http/routes/search.js';
+import {
+  filterPublicSearchDocuments,
+  GET as searchGet,
+  resolveSearchDocument,
+  type PublicSearchDocument,
+} from '../src/lib/http/routes/search.js';
 import { GET as adminSessionGet } from '../src/lib/http/routes/admin-session.js';
 import { POST as subscribePost } from '../src/lib/http/routes/posts-subscribe.js';
 import { GET as instagramImageGet } from '../src/lib/http/routes/socials-instagram-image.js';
@@ -127,6 +132,37 @@ test('search maps a project type and tag rows into the public shape', async () =
   assert.equal(result?.category, 'Embroidery');
   assert.deepEqual(result?.tags, ['baby', 'embroidery']);
   assert.equal(Object.hasOwn(result ?? {}, '_status'), false);
+});
+
+test('search filters stale non-post rows by query and normalized category', () => {
+  const result = (overrides: Partial<PublicSearchDocument>): PublicSearchDocument => ({
+    id: '1',
+    title: 'What items can you embroider?',
+    slug: 'what-can-be-embroidered',
+    category: 'Embroidery',
+    excerpt: 'Caps, hats and beanies.',
+    tags: ['Caps'],
+    publishDate: '',
+    readTime: 5,
+    sections: [],
+    ...overrides,
+  });
+  const docs = [
+    result({}),
+    result({
+      id: '2',
+      title: 'Little Lady',
+      slug: 'little-lady',
+      category: 'Embroidery',
+      tags: ['Baby'],
+    }),
+    result({ id: '3', title: 'Tailoring', slug: 'tailoring', category: 'Tailoring' }),
+  ];
+
+  assert.equal(filterPublicSearchDocuments(docs, 'what', 'all').length, 1);
+  assert.equal(filterPublicSearchDocuments(docs, 'LITTLE', '').length, 1);
+  assert.equal(filterPublicSearchDocuments(docs, '', 'embroidery').length, 2);
+  assert.equal(filterPublicSearchDocuments(docs, 'missing', '').length, 0);
 });
 
 test('search omits drafts and rows with no usable title or slug', async () => {

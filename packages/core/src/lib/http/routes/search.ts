@@ -137,6 +137,32 @@ async function normalizeSearchDocument(
  * `title`; both are normalized here so the public API never returns an id as a
  * slug or a result without a title.
  */
+/** Filter already-normalized results so stale index rows still search correctly. */
+export function filterPublicSearchDocuments(
+  docs: PublicSearchDocument[],
+  q: string,
+  category: string,
+): PublicSearchDocument[] {
+  const query = q.trim().toLowerCase();
+  const categoryFilter = category.trim().toLowerCase();
+
+  return docs.filter((doc) => {
+    if (
+      categoryFilter &&
+      categoryFilter !== 'all' &&
+      doc.category.toLowerCase() !== categoryFilter
+    ) {
+      return false;
+    }
+
+    if (!query) return true;
+    return [doc.title, doc.slug, doc.category, doc.excerpt, ...doc.tags]
+      .join('\n')
+      .toLowerCase()
+      .includes(query);
+  });
+}
+
 export async function resolveSearchDocument(
   item: SearchIndexItem,
   payload: PayloadReader,
@@ -230,23 +256,9 @@ export async function GET(request: NextRequest): Promise<Response> {
       });
     }
 
-    if (q) {
-      andConditions.push({
-        or: [
-          { title: { contains: q } },
-          { excerpt: { contains: q } },
-        ],
-      });
-    }
-
-    if (category && category !== 'All') {
-      andConditions.push({
-        category: {
-          equals: category,
-        },
-      });
-    }
-
+    // Search filters are applied after normalization: older index rows do
+    // not contain FAQ questions or project types, so filtering the index
+    // directly would hide matching documents.
     const where: Where = andConditions.length > 0 ? { and: andConditions } : {};
 
     const searchResults = await payload.find({
@@ -267,9 +279,10 @@ export async function GET(request: NextRequest): Promise<Response> {
       const resolved = await Promise.all(
         searchDocs.map((item) => resolveSearchDocument(item, payload)),
       );
-      const docs = resolved.filter(
+      const normalized = resolved.filter(
         (item): item is PublicSearchDocument => item !== null,
       );
+      const docs = filterPublicSearchDocuments(normalized, q, category);
 
       return NextResponse.json({
         docs,
@@ -280,9 +293,7 @@ export async function GET(request: NextRequest): Promise<Response> {
 
     return NextResponse.json({ docs: [], totalDocs: 0, source: 'payload-search-plugin' });
   } catch (error) {
-    return NextResponse.json(
-      { error: error instanceof Error ? error.message : 'Search failed' },
-      { status: 500 }
-    );
+    console.error('[api/search]', error);
+    return NextResponse.json({ error: 'Search failed' }, { status: 500 });
   }
 }
