@@ -3,6 +3,7 @@ import { searchPlugin } from '@payloadcms/plugin-search';
 import type { Payload, PayloadRequest } from 'payload';
 import { categoryTitle } from '../../lib/cms/mappers.js';
 import { lexicalToPlainText } from '../../lib/lexical/text.js';
+import { SEARCH_COLLECTION_SLUGS } from '../collection-slugs.js';
 
 /**
  * The search index stores plain text, so resolve a category relationship to its
@@ -43,7 +44,7 @@ async function resolveCategory(
 /** createSearchPlugin. */
 export function createSearchPlugin() {
   return searchPlugin({
-    collections: ['pages', 'services', 'projects', 'posts', 'faqs'],
+    collections: [...SEARCH_COLLECTION_SLUGS],
     defaultPriorities: {
       pages: 20,
       services: 15,

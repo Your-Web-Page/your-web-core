@@ -40,6 +40,7 @@ import { migrateContentSections } from '../lib/site/section-migrations.js';
 import { migrateSocialGlobalSlug } from '../lib/site/social-global-migration.js';
 import { syncCollectionLabels } from '../lib/site/collection-labels.js';
 import { syncSectionFlags } from '../lib/site/section-flags.js';
+import { REDIRECT_COLLECTION_SLUGS } from './collection-slugs.js';
 
 /**
  * Build the admin config from the site's panel and brand.
@@ -101,7 +102,7 @@ export function corePlugins(options: {
   return [
     createMediaStoragePlugin(),
     redirectsPlugin({
-      collections: ['pages', 'services', 'projects', 'posts'],
+      collections: [...REDIRECT_COLLECTION_SLUGS],
       overrides: { admin: { group: 'System' } },
     }),
     createSearchPlugin(),

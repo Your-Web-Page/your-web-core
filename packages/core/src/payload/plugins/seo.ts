@@ -11,6 +11,7 @@ import {
   type ContentSectionKey,
 } from '../../lib/routing/content-routes.js';
 import { SECTION_PAGE_GLOBALS } from '../globals/SectionPages.js';
+import { SEO_COLLECTION_SLUGS } from '../collection-slugs.js';
 
 /** Find the section whose landing-page global is being edited. */
 function sectionForGlobal(globalSlug?: string): ContentSectionKey | null {
@@ -48,7 +49,7 @@ async function getBrandName(req: PayloadRequest): Promise<string> {
 /** createSeoPlugin. */
 export function createSeoPlugin() {
   return seoPlugin({
-    collections: ['pages', 'services', 'projects', 'posts', 'testimonials', 'faqs'],
+    collections: [...SEO_COLLECTION_SLUGS],
     globals: ['settings', ...Object.values(SECTION_PAGE_GLOBALS)],
     uploadsCollection: 'media',
     tabbedUI: true,

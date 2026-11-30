@@ -1,5 +1,13 @@
 # @yourweb/core
 
+## 0.4.2
+
+### Patch Changes
+
+- Export `coreAdmin` and the core schema lists from the public entry point, make
+  the packaged README example runnable, and centralize the collection lists used
+  by redirects, search and SEO.
+
 ## 0.4.1
 
 ### Patch Changes
