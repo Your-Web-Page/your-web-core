@@ -1,5 +1,18 @@
 # @your-web-page/yourweb-core
 
+## 0.8.14
+
+### Patch Changes
+
+- Fix saving a different connected account and make the Google Profile publishing
+  section identical to the other channels. Choosing another business in the
+  account picker no longer marks its own value as the form's initial state, which
+  had left the form "unmodified" and kept Save disabled; the Google Profile
+  section now uses the same margins, the same "publish the latest changes"
+  guard, the same timestamp wording and the same confirmation label as Facebook,
+  Instagram and LinkedIn, and the enabled-but-not-connected warning covers every
+  channel instead of Google alone.
+
 ## 0.8.13
 
 ### Patch Changes

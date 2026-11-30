@@ -243,17 +243,19 @@ export function OAuthConnectionPanel({
   function selectAccount(nextId: string) {
     const account = accounts.find((candidate) => candidate.id === nextId);
 
+    // No initialValue here on purpose: Payload compares the form against it to
+    // decide whether Save is enabled. Passing the new value as the initial one
+    // leaves the form "unmodified", so picking another business could never be
+    // saved.
     dispatchFields({
       type: 'UPDATE',
       path: `${fieldPrefix}.accountId`,
       value: nextId,
-      initialValue: nextId,
     });
     dispatchFields({
       type: 'UPDATE',
       path: `${fieldPrefix}.accountName`,
       value: account?.name ?? '',
-      initialValue: account?.name ?? '',
     });
 
     if (account?.accessToken) {
@@ -261,7 +263,6 @@ export function OAuthConnectionPanel({
         type: 'UPDATE',
         path: `${fieldPrefix}.accessToken`,
         value: account.accessToken,
-        initialValue: account.accessToken,
       });
     }
   }

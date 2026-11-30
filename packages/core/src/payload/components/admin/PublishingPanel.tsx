@@ -138,6 +138,12 @@ function PublishingPanelFor({ mode }: { mode: PublishingMode }) {
   const instagramConnected = status?.instagram?.connected === true;
   const googleProfileConnected = status?.googleProfile?.connected === true;
   const linkedinConnected = status?.linkedin?.connected === true;
+  const disconnectedChannels = [
+    status?.facebook?.enabled === true && !facebookConnected ? 'Facebook' : '',
+    status?.instagram?.enabled === true && !instagramConnected ? 'Instagram' : '',
+    status?.linkedin?.enabled === true && !linkedinConnected ? 'LinkedIn' : '',
+    status?.googleProfile?.enabled === true && !googleProfileConnected ? 'Google Profile' : '',
+  ].filter(Boolean);
   const availableChannels = [
     !isProject && emailConfigured ? 'email subscribers' : '',
     facebookConnected ? 'Facebook' : '',
@@ -190,6 +196,13 @@ function PublishingPanelFor({ mode }: { mode: PublishingMode }) {
       setNotice({
         type: 'danger',
         text: 'Connect LinkedIn in the Social Integration settings before publishing.',
+      });
+      return;
+    }
+    if (channel === 'googleProfile' && !googleProfileConnected) {
+      setNotice({
+        type: 'danger',
+        text: 'Connect Google Profile in the Social Integration settings before publishing.',
       });
       return;
     }
@@ -338,11 +351,14 @@ function PublishingPanelFor({ mode }: { mode: PublishingMode }) {
         </div>
       ) : null}
 
-      {status && status.googleProfile?.enabled === true && !googleProfileConnected ? (
+      {status && disconnectedChannels.length ? (
         <div style={{ marginTop: '16px' }}>
           <Banner type="warning">
-            Google Profile is enabled but not connected, so it is not offered here. Connect it
-            in the Social Integration settings, then publish this {noun} again.
+            {joinChannels(disconnectedChannels)}{' '}
+            {disconnectedChannels.length === 1 ? 'is' : 'are'} enabled but not connected, so{' '}
+            {disconnectedChannels.length === 1 ? 'it is' : 'they are'} not offered here. Connect{' '}
+            {disconnectedChannels.length === 1 ? 'it' : 'them'} in the Social Integration settings,
+            then publish this {noun} again.
           </Banner>
         </div>
       ) : null}
@@ -460,17 +476,17 @@ function PublishingPanelFor({ mode }: { mode: PublishingMode }) {
         </section>
       ) : null}
       {googleProfileConnected ? (
-        <section className="publishing-panel__section">
+        <section style={{ marginTop: '22px' }}>
           <FieldLabel as="h3" label="Google Profile" />
           <Banner type={googleProfilePublishedAt ? 'success' : 'default'}>
             {googleProfilePublishedAt
-              ? `${isProject ? 'Last published to' : 'Last sent for'} Google Profile ${formatWhen(googleProfilePublishedAt)}`
+              ? `${isProject ? 'Last published to' : 'Last sent for'} Google Profile ${formatWhen(googleProfilePublishedAt)}.`
               : `Google Profile has not been ${isProject ? 'published' : 'sent'} yet.`}
           </Banner>
-          <div className="publishing-panel__actions">
+          <div style={{ marginTop: '10px' }}>
             <Button
               buttonStyle="secondary"
-              disabled={busyChannel !== null}
+              disabled={!canPublish || busyChannel !== null}
               loading={busyChannel === 'googleProfile'}
               onClick={() => requestPublish('googleProfile')}
               type="button"
@@ -495,8 +511,8 @@ function PublishingPanelFor({ mode }: { mode: PublishingMode }) {
         <div style={{ marginTop: '22px' }}>
           <Banner type="default">
             {isProject
-              ? 'No publishing channels are available. Connect Facebook or Instagram in the Social Integration settings.'
-              : 'No publishing channels are available. Configure email or connect Facebook or Instagram in the Social Integration settings.'}
+              ? 'No publishing channels are available. Connect Facebook, Instagram, LinkedIn or Google Profile in the Social Integration settings.'
+              : 'No publishing channels are available. Configure email or connect a social account in the Social Integration settings.'}
           </Banner>
         </div>
       ) : null}
@@ -553,7 +569,7 @@ function PublishingPanelFor({ mode }: { mode: PublishingMode }) {
         body={
           linkedinPublishedAt
             ? `This ${noun} was already published on ${formatWhen(linkedinPublishedAt)}. Publishing again creates a new LinkedIn post.`
-            : 'This creates a post on the connected LinkedIn profile.'
+            : 'This creates a post on the connected LinkedIn company page.'
         }
         confirmLabel={linkedinPublishedAt ? 'Publish again' : 'Publish to LinkedIn'}
         confirmingLabel="Publishing…"
@@ -567,9 +583,10 @@ function PublishingPanelFor({ mode }: { mode: PublishingMode }) {
         body={
           googleProfilePublishedAt
             ? `This ${noun} was already published on ${formatWhen(googleProfilePublishedAt)}. Publishing again creates another Google Business Profile update.`
-            : 'This creates a Google Business Profile update with the selected image.'
+            : 'This creates a post on the connected Google Business Profile using the selected image.'
         }
         confirmLabel={googleProfilePublishedAt ? 'Publish again' : 'Publish to Google Profile'}
+        confirmingLabel="Publishing…"
         cancelLabel="Cancel"
         onCancel={() => closeModal('publishing-googleProfile')}
         onConfirm={() => publish('googleProfile')}
