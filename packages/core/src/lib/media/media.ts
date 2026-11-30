@@ -1,7 +1,7 @@
 /**
  * Media utilities - image size selection & cache-busting.
  *
- * Payload generates these named sizes on upload (see Media.ts):
+ * Payload generates these named sizes on upload (see payload.config.ts):
  *   thumbnail  300w
  *   square     500x500
  *   small      600w
@@ -9,6 +9,10 @@
  *   large      1400w
  *   xlarge     1920w
  *   og         1200x630 (crop center)
+ *
+ * Payload 4 stores them under `variants`; only documents uploaded before that
+ * rename still carry `sizes`. Reading just one of the two fields silently falls
+ * back to the full-size original for every image, which is far slower to serve.
  */
 
 import { getServerSideURL } from '../http/get-url.js';
@@ -26,7 +30,29 @@ export interface PayloadMediaObject {
   focalX?: number | null;
   focalY?: number | null;
   updatedAt?: string | null;
-  sizes?: Partial<Record<PayloadImageSize, { url?: string | null; width?: number | null; height?: number | null } | null>>;
+  /** Generated derivatives, the Payload 4 field name. */
+  variants?: PayloadImageSizeMap | null;
+  /** The pre-Payload-4 field name for the same derivatives. */
+  sizes?: PayloadImageSizeMap | null;
+}
+
+/** One generated size as Payload stores it. */
+interface PayloadImageSizeData {
+  url?: string | null;
+  width?: number | null;
+  height?: number | null;
+}
+
+/** The generated sizes keyed by their configured name. */
+type PayloadImageSizeMap = Partial<Record<PayloadImageSize, PayloadImageSizeData | null>>;
+
+/** Read one generated size, preferring Payload 4's `variants` field. */
+export function mediaSize(
+  media: PayloadMediaObject | null | undefined,
+  size: PayloadImageSize,
+): PayloadImageSizeData | null {
+  if (!media) return null;
+  return media.variants?.[size] ?? media.sizes?.[size] ?? null;
 }
 
 /** Resolve the best URL for a given logical size, falling back to the original URL. */
@@ -36,7 +62,7 @@ export function resolveImageUrl(
 ): string | null {
   if (!media) return null;
   const base = getServerSideURL();
-  const sizeUrl = media.sizes?.[size]?.url;
+  const sizeUrl = mediaSize(media, size)?.url;
   const raw = sizeUrl ?? media.url;
   if (!raw) return null;
 
@@ -108,7 +134,7 @@ export function resolveMediaForDisplay(
   let height: number | undefined;
 
   for (const size of candidates) {
-    const sizeData = media.sizes?.[size];
+    const sizeData = mediaSize(media, size);
     if (sizeData?.url) {
       url = resolveImageUrl(media, size);
       width = sizeData.width ?? undefined;

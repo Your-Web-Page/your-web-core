@@ -43,22 +43,27 @@ function metaFields(
   };
 }
 
+/** Generated sizes this site displays, in the order Payload declares them. */
+const MEDIA_SIZES = ['thumbnail', 'square', 'small', 'medium', 'large', 'xlarge', 'og'] as const;
+
 /** mediaAsset. */
 function mediaAsset(value: unknown): MediaAsset | null {
   if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
   const media = value as Record<string, unknown>;
   if (typeof media.url !== 'string' || !media.url) return null;
-  const rawSizes = media.sizes;
+  // Payload 4 renamed generated sizes to `variants`; older documents still use
+  // `sizes`. Without either, every image is served at its full upload size.
+  const sizeRecords = isRecord(media.variants) ? media.variants : isRecord(media.sizes) ? media.sizes : null;
   const sizes: NonNullable<MediaAsset['sizes']> = {};
 
-  if (typeof rawSizes === 'object' && rawSizes !== null && !Array.isArray(rawSizes)) {
-    const sizeRecords = rawSizes as Record<string, unknown>;
-    for (const size of ['square', 'large', 'og'] as const) {
+  if (sizeRecords) {
+    for (const size of MEDIA_SIZES) {
       const variant = sizeRecords[size];
       if (typeof variant !== 'object' || variant === null || Array.isArray(variant)) continue;
       const fields = variant as Record<string, unknown>;
+      if (typeof fields.url !== 'string' || !fields.url) continue;
       sizes[size] = {
-        ...(typeof fields.url === 'string' ? { url: fields.url } : {}),
+        url: fields.url,
         ...(typeof fields.width === 'number' ? { width: fields.width } : {}),
         ...(typeof fields.height === 'number' ? { height: fields.height } : {}),
       };
@@ -76,6 +81,11 @@ function mediaAsset(value: unknown): MediaAsset | null {
     focalY: number(media.focalY),
     ...(Object.keys(sizes).length ? { sizes } : {}),
   };
+}
+
+/** Narrow a value to a plain object. */
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
 }
 
 /** Map a Payload `services` document into the frontend `Service` shape. */

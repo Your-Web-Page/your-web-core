@@ -217,19 +217,11 @@ export async function seedNavigationAndFooter(payload: Payload, macros?: MacroMa
             }
           : null,
         sectionItem('projects', SEED_CONTENT_ROUTES.projects.label),
-        visitNavItem
-          ? {
-              ...visitNavItem,
-              dropdownEnabled: true,
-              dropdownEyebrow: 'Visit Us',
-              dropdownHeading: 'Come by the shop in Charlottetown, PEI.',
-              dropdownCtaLabel: 'Visit Us',
-              children: present([
-                pageItem('about', 'About'),
-                pageItem('process', 'Our Process'),
-              ]),
-            }
-          : null,
+        // Visit, About and Our Process are top-level links: the shop address is
+        // the most-requested page, so burying it behind a dropdown hid it.
+        visitNavItem,
+        pageItem('about', 'About'),
+        pageItem('process', 'Our Process'),
         sectionItem('testimonials', SEED_CONTENT_ROUTES.testimonials.label),
         sectionItem('posts', SEED_CONTENT_ROUTES.posts.label),
         sectionItem('faqs', SEED_CONTENT_ROUTES.faqs.label),

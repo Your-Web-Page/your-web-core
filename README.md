@@ -17,6 +17,9 @@ any deliberate overrides.
 - `@yourweb/core/lib/*` — the backend libraries, including `cms`, `email`,
   `forms`, `http`, `lexical`, `macros`, `maps`, `media`, `posts`, `preview`,
   `schema`, `seo`, `site`, `socials` and `utils`.
+- `@yourweb/core/lib/http/routes/*` — the Next route handlers for search,
+  admin session/document lookup, draft mode, post subscription and sending,
+  social OAuth, social publishing, image conversion and cache invalidation.
 - `@yourweb/core/payload/*` — collections, globals, fields, plugins, endpoints,
   admin route factories and the seed engine.
 - `@yourweb/core/payload/rest`, `/graphql`, `/admin` — generic Payload handlers.

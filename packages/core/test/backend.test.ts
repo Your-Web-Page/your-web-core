@@ -1,0 +1,45 @@
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import { getPayloadConfig, registerPayloadConfig } from '../src/payload/config-registry.js';
+import { resolveImageUrl, resolveMediaForDisplay } from '../src/lib/media/media.js';
+import { GET as searchGet } from '../src/lib/http/routes/search.js';
+import { GET as adminSessionGet } from '../src/lib/http/routes/admin-session.js';
+import { POST as subscribePost } from '../src/lib/http/routes/posts-subscribe.js';
+import { GET as instagramImageGet } from '../src/lib/http/routes/socials-instagram-image.js';
+
+test('core exports the Next route handlers the site mounts', () => {
+  for (const handler of [searchGet, adminSessionGet, subscribePost, instagramImageGet]) {
+    assert.equal(typeof handler, 'function');
+  }
+});
+
+test('the active Payload config can be registered and resolved once', async () => {
+  const config = { collections: [], globals: [] };
+  registerPayloadConfig(config as never);
+  assert.equal(await getPayloadConfig(), config);
+});
+
+test('media resolution prefers Payload 4 variants over the original', () => {
+  const media = {
+    url: '/api/media/file/photo.jpg?prefix=media',
+    width: 4000,
+    height: 3000,
+    variants: {
+      medium: { url: '/api/media/file/photo-900x675.jpg', width: 900, height: 675 },
+    },
+  };
+
+  assert.equal(resolveImageUrl(media, 'medium'), '/api/media/file/photo-900x675.jpg');
+  assert.equal(resolveMediaForDisplay(media, 'card').src, '/api/media/file/photo-900x675.jpg');
+});
+
+test('media resolution falls back to legacy sizes and then the original', () => {
+  const legacy = {
+    url: '/api/media/file/legacy.jpg',
+    sizes: { medium: { url: '/api/media/file/legacy-900x600.jpg', width: 900, height: 600 } },
+  };
+  assert.equal(resolveMediaForDisplay(legacy, 'card').src, '/api/media/file/legacy-900x600.jpg');
+
+  const unsized = { url: '/api/media/file/unsized.jpg', width: 1200, height: 800 };
+  assert.equal(resolveMediaForDisplay(unsized, 'card').src, '/api/media/file/unsized.jpg');
+});

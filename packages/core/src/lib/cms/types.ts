@@ -11,7 +11,7 @@ export interface PostCategoryEntry {
 }
 
 /** MediaImageSize type. */
-export type MediaImageSize = 'square' | 'large' | 'og';
+export type MediaImageSize = 'thumbnail' | 'square' | 'small' | 'medium' | 'large' | 'xlarge' | 'og';
 
 /** MediaImageVariant interface. */
 export interface MediaImageVariant {
