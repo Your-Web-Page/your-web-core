@@ -1,5 +1,5 @@
 /**
- * The backend defaults every site inherits from `@abdulmalik813/yourweb-core`.
+ * The backend defaults every site inherits from `@your-web-page/yourweb-core`.
  *
  * A site supplies its brand, admin panel, database/email adapters and content
  * pack. This module supplies the schema, plugins, upload transforms, scheduled

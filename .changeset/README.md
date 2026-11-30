@@ -1,6 +1,6 @@
 # Changesets
 
-Add a changeset with every user-visible change to `@abdulmalik813/yourweb-core`:
+Add a changeset with every user-visible change to `@your-web-page/yourweb-core`:
 
 ```bash
 pnpm changeset

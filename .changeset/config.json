@@ -2,7 +2,7 @@
   "$schema": "https://unpkg.com/@changesets/config@4.1.0/schema.json",
   "changelog": [
     "@changesets/changelog-github",
-    { "repo": "abdulmalik813/your-web-core" }
+    { "repo": "Your-Web-Page/your-web-core" }
   ],
   "commit": false,
   "fixed": [],

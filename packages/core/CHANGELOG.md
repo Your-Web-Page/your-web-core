@@ -1,9 +1,10 @@
-# @abdulmalik813/yourweb-core
+# @your-web-page/yourweb-core
 
 ## 0.7.0
 
 ### Minor Changes
 
+- Publish the core under the `@your-web-page` scope now that the source repository belongs to the Your-Web-Page organization. Sites should install `@your-web-page/yourweb-core` and update their import map and package imports; the API is unchanged from the 0.7.0 changes below.
 - Keep duplicate admin component paths out of the sidebar and add the `useCoreAdminDefaults: false` opt-out for sites that provide their own complete navigation. The moved SeedBanner and SectionsNavVisibility components keep their original router refresh and pathname behavior.
 
 ## 0.6.0

@@ -2,7 +2,7 @@
 
 Shared Payload backend for Your Web Page sites.
 
-`@abdulmalik813/yourweb-core` owns the backend implementation: the Payload config factory,
+`@your-web-page/yourweb-core` owns the backend implementation: the Payload config factory,
 collections, globals, fields, plugins, access rules, CMS read layer, cache and
 revalidation plans, routing model, seed engine, forms, email, media, social
 publishing, SEO, schema and security helpers. A site supplies its brand, admin
@@ -25,24 +25,24 @@ reference for the small surface that remains site-owned.
 
 ## Entry points
 
-- `@abdulmalik813/yourweb-core` — `createPayloadConfig()` and `defineSite()`.
-- `@abdulmalik813/yourweb-core/cache` — CMS cache hooks, tags and revalidation plans.
-- `@abdulmalik813/yourweb-core/routing` — configurable section route model.
-- `@abdulmalik813/yourweb-core/lib/*` — the backend libraries, including `cms`, `email`,
+- `@your-web-page/yourweb-core` — `createPayloadConfig()` and `defineSite()`.
+- `@your-web-page/yourweb-core/cache` — CMS cache hooks, tags and revalidation plans.
+- `@your-web-page/yourweb-core/routing` — configurable section route model.
+- `@your-web-page/yourweb-core/lib/*` — the backend libraries, including `cms`, `email`,
   `forms`, `http`, `lexical`, `macros`, `maps`, `media`, `posts`, `preview`,
   `schema`, `seo`, `site`, `socials` and `utils`.
-- `@abdulmalik813/yourweb-core/lib/http/routes/*` — the Next route handlers for search,
+- `@your-web-page/yourweb-core/lib/http/routes/*` — the Next route handlers for search,
   admin session/document lookup, draft mode, post subscription and sending,
   social OAuth, social publishing, image conversion and cache invalidation.
-- `@abdulmalik813/yourweb-core/payload/*` — collections, globals, fields, plugins, endpoints,
+- `@your-web-page/yourweb-core/payload/*` — collections, globals, fields, plugins, endpoints,
   admin route factories and the seed engine.
-- `@abdulmalik813/yourweb-core/payload/api` — one catch-all for Payload REST + GraphQL.
-- `@abdulmalik813/yourweb-core/payload/rest`, `/graphql`, `/admin` — individual Payload
+- `@your-web-page/yourweb-core/payload/api` — one catch-all for Payload REST + GraphQL.
+- `@your-web-page/yourweb-core/payload/rest`, `/graphql`, `/admin` — individual Payload
   handlers and admin page/not-found factories.
-- `@abdulmalik813/yourweb-core/payload/components/*` — the shared admin components
+- `@your-web-page/yourweb-core/payload/components/*` — the shared admin components
   referenced by the core schema; sites can reuse them or override the default
   sidebar entries.
-- `@abdulmalik813/yourweb-core/payload-types` — the generated schema types for the default
+- `@your-web-page/yourweb-core/payload-types` — the generated schema types for the default
   backend.
 
 Sites mount one `/api/core/[[...slug]]` binding for custom APIs and one
@@ -75,14 +75,14 @@ pnpm version-packages   # apply the version and changelog locally
 
 `.github/workflows/release.yml` verifies the package, then uses
 `changesets/action` to open the version PR and publish the merged release to
-GitHub Packages. The package scope is `@abdulmalik813`, matching the repository
+GitHub Packages. The package scope is `@your-web-page`, matching the repository
 owner, and the registry is `npm.pkg.github.com`.
 
 `.github/workflows/publish-package.yml` publishes the current package version on
 a manual workflow run or a `v*` tag. It uses the workflow `GITHUB_TOKEN` with
 `packages: write`; no personal npm token is stored in the repository. The
 published package is
-[`@abdulmalik813/yourweb-core`](https://github.com/abdulmalik813/your-web-core/pkgs/npm/yourweb-core). The source repository now lives at [Your-Web-Page/your-web-core](https://github.com/Your-Web-Page/your-web-core).
+[`@your-web-page/yourweb-core`](https://github.com/Your-Web-Page/your-web-core/pkgs/npm/yourweb-core). The source repository now lives at [Your-Web-Page/your-web-core](https://github.com/Your-Web-Page/your-web-core).
 
 ## Packing
 
@@ -98,18 +98,18 @@ read by pnpm):
 
 ```ini
 # ~/.npmrc
-@abdulmalik813:registry=https://npm.pkg.github.com
+@your-web-page:registry=https://npm.pkg.github.com
 //npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
 ```
 
 Then install it with a token that has `read:packages`:
 
 ```bash
-NODE_AUTH_TOKEN=... pnpm add @abdulmalik813/yourweb-core@0.7.0
+NODE_AUTH_TOKEN=... pnpm add @your-web-page/yourweb-core@0.7.0
 ```
 
 In GitHub Actions, `actions/setup-node` with `registry-url:
-https://npm.pkg.github.com`, `scope: '@abdulmalik813'` and `NODE_AUTH_TOKEN:
+https://npm.pkg.github.com`, `scope: '@your-web-page'` and `NODE_AUTH_TOKEN:
 ${{ secrets.GITHUB_TOKEN }}` configures the same authentication; grant
 `packages: read`. Keep tokens out of the repository.
 

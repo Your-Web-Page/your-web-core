@@ -25,13 +25,13 @@ jobs:
         with:
           node-version: 24
           registry-url: https://npm.pkg.github.com
-          scope: '@abdulmalik813'
+          scope: '@your-web-page'
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-      - run: pnpm --filter @abdulmalik813/yourweb-core typecheck
-      - run: pnpm --filter @abdulmalik813/yourweb-core test
-      - run: pnpm --filter @abdulmalik813/yourweb-core build
+      - run: pnpm --filter @your-web-page/yourweb-core typecheck
+      - run: pnpm --filter @your-web-page/yourweb-core test
+      - run: pnpm --filter @your-web-page/yourweb-core build
 
       - name: Check whether the version is already published
         id: package
@@ -39,13 +39,13 @@ jobs:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version=$(node -p "require('./packages/core/package.json').version")
-          if npm view "@abdulmalik813/yourweb-core@$version" version >/dev/null 2>&1; then
+          if npm view "@your-web-page/yourweb-core@$version" version >/dev/null 2>&1; then
             echo "exists=true" >> "$GITHUB_OUTPUT"
           else
             echo "exists=false" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Publish @abdulmalik813/yourweb-core
+      - name: Publish @your-web-page/yourweb-core
         if: steps.package.outputs.exists != 'true'
         working-directory: packages/core
         run: npm publish --access public
@@ -62,7 +62,7 @@ jobs:
           cd "$consumer"
           npm init -y >/dev/null
           npm install --ignore-scripts --legacy-peer-deps --no-audit --no-fund \
-            "@abdulmalik813/yourweb-core@$version"
-          node --input-type=module -e "const m = await import('@abdulmalik813/yourweb-core/lib/http/env'); if (typeof m.requireEnv !== 'function') process.exit(1);"
-          node --input-type=module -e "const m = await import('@abdulmalik813/yourweb-core/payload/components/paths'); if (typeof m.coreAdminComponents?.slugField !== 'string') process.exit(1);"
-          node -p "require('./node_modules/@abdulmalik813/yourweb-core/package.json').version"
+            "@your-web-page/yourweb-core@$version"
+          node --input-type=module -e "const m = await import('@your-web-page/yourweb-core/lib/http/env'); if (typeof m.requireEnv !== 'function') process.exit(1);"
+          node --input-type=module -e "const m = await import('@your-web-page/yourweb-core/payload/components/paths'); if (typeof m.coreAdminComponents?.slugField !== 'string') process.exit(1);"
+          node -p "require('./node_modules/@your-web-page/yourweb-core/package.json').version"
