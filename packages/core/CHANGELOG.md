@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.8.7
+
+### Patch Changes
+
+- Keep the prerendered cache during `next build` and container startup, and serve the original or another stored size when a CMS media variant is missing from S3.
+
 ## 0.8.6
 
 ### Patch Changes

@@ -2,6 +2,32 @@
 import { s3Storage } from '@payloadcms/storage-s3';
 import type { Config, Plugin } from 'payload';
 import { requireEnv } from '../../lib/http/env.js';
+import { withMediaFallback } from '../../lib/media/serve-fallback.js';
+
+/** Add the missing-variant fallback around the storage adapter's file handler. */
+function withMediaFallbackHandler(config: Config): Config {
+  return {
+    ...config,
+    collections: (config.collections ?? []).map((collection) => {
+      if (collection.slug !== 'media' || !collection.upload || typeof collection.upload !== 'object') {
+        return collection;
+      }
+
+      const handlers = collection.upload.handlers;
+      if (!handlers?.length) return collection;
+
+      return {
+        ...collection,
+        upload: {
+          ...collection.upload,
+          handlers: handlers.map((handler, index) =>
+            index === handlers.length - 1 ? withMediaFallback(handler) : handler,
+          ),
+        },
+      };
+    }),
+  };
+}
 
 /** createMediaStoragePlugin. */
 export function createMediaStoragePlugin(): Plugin {
@@ -22,5 +48,5 @@ export function createMediaStoragePlugin(): Plugin {
     },
   }) as unknown as { init: (config: Config) => Config };
 
-  return (config) => storageAdapter.init(config);
+  return (config) => withMediaFallbackHandler(storageAdapter.init(config));
 }

@@ -19,6 +19,38 @@ import {
 let cacheRefresh: Promise<void> | null = null;
 let cacheRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 let cacheRefreshResolve: (() => void) | null = null;
+let cacheInvalidationSuppressionDepth = 0;
+
+const PRODUCTION_BUILD_PHASE = 'phase-production-build';
+
+/**
+ * Cache writes are meaningless while `next build` prerenders and Payload runs
+ * its startup migrations: there is no running server to refresh, and the
+ * generated route cache is already built from the migrated data. Those hooks
+ * otherwise print a warning per tag/path and then fail to connect to port 3001.
+ */
+export function isCmsCacheInvalidationSuppressed(): boolean {
+  return (
+    cacheInvalidationSuppressionDepth > 0 ||
+    process.env.NEXT_PHASE === PRODUCTION_BUILD_PHASE
+  );
+}
+
+/**
+ * Run startup migrations without clearing the cache that the build just made.
+ * The build runs the same idempotent migrations before prerendering, so a
+ * container boot must not invalidate the generated pages.
+ */
+export async function withCmsCacheInvalidationSuppressed<T>(
+  run: () => Promise<T>,
+): Promise<T> {
+  cacheInvalidationSuppressionDepth += 1;
+  try {
+    return await run();
+  } finally {
+    cacheInvalidationSuppressionDepth -= 1;
+  }
+}
 
 const EXPECTED_OUTSIDE_REQUEST = [
   "can't be called during render",
@@ -62,6 +94,7 @@ function sendCacheRefresh(secret: string): Promise<void> {
 
 /** Debounce and trigger an HTTP cache-refresh request to the running server. */
 function requestCacheRefresh(): Promise<void> {
+  if (isCmsCacheInvalidationSuppressed()) return Promise.resolve();
   if (cacheRefresh) return cacheRefresh;
 
   const secret = process.env.PAYLOAD_SECRET;
@@ -100,6 +133,8 @@ function requestCacheRefresh(): Promise<void> {
  * authenticated cache clear over HTTP.
  */
 function safelyRevalidate(run: () => void): void {
+  if (isCmsCacheInvalidationSuppressed()) return;
+
   try {
     run();
   } catch (error) {

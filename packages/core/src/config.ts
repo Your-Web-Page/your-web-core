@@ -11,6 +11,7 @@ import type { Block, CollectionConfig, GlobalConfig, Plugin } from 'payload';
 import type { SiteDefinition } from './site.js';
 import { requireEnv } from './env.js';
 import { registerPayloadConfig } from './payload/config-registry.js';
+import { withCmsCacheInvalidationSuppressed } from './lib/cache/cms-cache.js';
 import { getAllowedOrigins, getServerSideURL } from './lib/http/get-url.js';
 import { macroEditor } from './payload/fields/macroEditor.js';
 import { createEmailAdapter } from './payload/plugins/email.js';
@@ -111,12 +112,14 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     endpoints,
     upload: site.upload ?? coreUpload(),
     typescript: site.typescript ?? coreTypescript(),
-    onInit: siteOnInit
-      ? async (payload) => {
-          await coreOnInit(payload);
-          await siteOnInit(payload);
-        }
-      : coreOnInit,
+    onInit: async (payload) => {
+      // The build runs these migrations before it prerenders. A container boot
+      // must keep that prerendered cache instead of clearing it on every start.
+      await withCmsCacheInvalidationSuppressed(async () => {
+        await coreOnInit(payload);
+        if (siteOnInit) await siteOnInit(payload);
+      });
+    },
   });
 
   registerPayloadConfig(config);

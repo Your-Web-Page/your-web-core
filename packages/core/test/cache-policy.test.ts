@@ -5,6 +5,8 @@ import {
   cmsCollectionRevalidationPlan,
   cmsGlobalRevalidationPlan,
   cmsMacroRevalidationPlan,
+  isCmsCacheInvalidationSuppressed,
+  withCmsCacheInvalidationSuppressed,
 } from '../src/lib/cache/cms-cache';
 import {
   DEFAULT_CONTENT_ROUTES,
@@ -266,6 +268,28 @@ test('the full sitemap tag is present for every collection change', () => {
       cmsCollectionRevalidationPlan(slug, undefined, routes).tags.includes('site-sitemap'),
       `${slug} did not clear site-sitemap`,
     );
+  }
+});
+
+test('production builds and startup migrations never clear the built cache', async () => {
+  const previousPhase = process.env.NEXT_PHASE;
+
+  try {
+    delete process.env.NEXT_PHASE;
+    assert.equal(isCmsCacheInvalidationSuppressed(), false);
+
+    let suppressedDuringStartup = false;
+    await withCmsCacheInvalidationSuppressed(async () => {
+      suppressedDuringStartup = isCmsCacheInvalidationSuppressed();
+    });
+    assert.equal(suppressedDuringStartup, true);
+    assert.equal(isCmsCacheInvalidationSuppressed(), false);
+
+    process.env.NEXT_PHASE = 'phase-production-build';
+    assert.equal(isCmsCacheInvalidationSuppressed(), true);
+  } finally {
+    if (previousPhase === undefined) delete process.env.NEXT_PHASE;
+    else process.env.NEXT_PHASE = previousPhase;
   }
 });
 
