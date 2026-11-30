@@ -1,5 +1,4 @@
-/** Core implementation for api/draft/disable. Mounted by the site's thin Next route binding. */
-/** Module for route (app/api/draft/disable/route.ts). */
+/** Handler for `api/core/draft/disable`, called by the universal API dispatcher. */
 import { draftMode } from 'next/headers';
 import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';

@@ -1,5 +1,4 @@
-/** Core implementation for api/posts/send. Mounted by the site's thin Next route binding. */
-/** Module for route (app/api/posts/send/route.ts). */
+/** Handler for `api/core/posts/send`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
 import { getServerSideURL } from '../../http/get-url.js';
 import { PostMailer } from '../../posts/PostMailer.js';

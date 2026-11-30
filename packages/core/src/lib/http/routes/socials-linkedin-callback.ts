@@ -1,5 +1,4 @@
-/** Core implementation for api/socials/linkedin/callback. Mounted by the site's thin Next route binding. */
-/** Module for LinkedIn OAuth callback route (app/api/socials/linkedin/callback/route.ts). */
+/** Handler for `api/core/socials/linkedin/callback`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
 import { type NextRequest, NextResponse } from 'next/server';
 import {

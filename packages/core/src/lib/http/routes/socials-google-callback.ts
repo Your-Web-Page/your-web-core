@@ -1,5 +1,4 @@
-/** Core implementation for api/socials/google/callback. Mounted by the site's thin Next route binding. */
-/** Module for Google Business Profile OAuth callback route (app/api/socials/google/callback/route.ts). */
+/** Handler for `api/core/socials/google/callback`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
 import { type NextRequest, NextResponse } from 'next/server';
 import {

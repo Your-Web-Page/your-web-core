@@ -1,5 +1,4 @@
-/** Core implementation for api/admin/resolve-document. Mounted by the site's thin Next route binding. */
-/** Module for route (app/api/admin/resolve-document/route.ts). */
+/** Handler for `api/core/admin/resolve-document`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
 import { headers } from 'next/headers';
 import { type NextRequest, NextResponse } from 'next/server';

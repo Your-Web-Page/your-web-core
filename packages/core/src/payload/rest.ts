@@ -1,7 +1,8 @@
 /**
  * Generic Payload REST handlers.
  *
- * A site mounts them in `app/(payload)/api/[...slug]/route.ts`:
+ * A site mounts the combined REST + GraphQL set through
+ * `createPayloadApiHandlers` in `app/(payload)/api/[[...slug]]/route.ts`:
  *
  * ```ts
  * const routes = createPayloadRestRoutes(config);

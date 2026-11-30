@@ -76,7 +76,7 @@ export class PostMailer {
         if (current.status !== 'subscribed') continue;
 
         const unsubscribeUrl = `${this.base}/unsubscribe?token=${encodeURIComponent(current.unsubscribeToken)}`;
-        const oneClickUrl = `${this.base}/api/posts/unsubscribe?token=${encodeURIComponent(current.unsubscribeToken)}`;
+        const oneClickUrl = `${this.base}/api/core/posts/unsubscribe?token=${encodeURIComponent(current.unsubscribeToken)}`;
 
         try {
           await this.payload.sendEmail({

@@ -1,5 +1,4 @@
-/** Core implementation for api/admin/session. Mounted by the site's thin Next route binding. */
-/** Module for route (app/api/admin/session/route.ts). */
+/** Handler for `api/core/admin/session`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
 import { type NextRequest, NextResponse } from 'next/server';
 import { getPreviewSecret } from '../../preview/live-preview.js';
@@ -35,7 +34,7 @@ export async function GET(request: NextRequest): Promise<Response> {
   // instead of nesting /preview twice.
   const previewPath = toPreviewPath(path);
 
-  const previewHref = `/api/draft/enable?${new URLSearchParams({
+  const previewHref = `/api/core/draft/enable?${new URLSearchParams({
     path: previewPath,
     previewSecret: getPreviewSecret(),
   }).toString()}`;

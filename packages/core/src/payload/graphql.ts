@@ -1,7 +1,8 @@
 /**
  * Generic Payload GraphQL handlers.
  *
- * A site mounts them in `app/(payload)/api/graphql/route.ts`:
+ * A site normally mounts the combined REST + GraphQL set through
+ * `createPayloadApiHandlers`; standalone mounts still work:
  *
  * ```ts
  * const routes = createPayloadGraphQLRoutes(config);

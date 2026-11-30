@@ -22,13 +22,17 @@ any deliberate overrides.
   social OAuth, social publishing, image conversion and cache invalidation.
 - `@yourweb/core/payload/*` — collections, globals, fields, plugins, endpoints,
   admin route factories and the seed engine.
-- `@yourweb/core/payload/rest`, `/graphql`, `/admin` — generic Payload handlers.
+- `@yourweb/core/payload/api` — one catch-all for Payload REST + GraphQL.
+- `@yourweb/core/payload/rest`, `/graphql`, `/admin` — individual Payload
+  handlers and admin page/not-found factories.
 - `@yourweb/core/payload-types` — the generated schema types for the default
   backend.
 
-The admin layout, API route files and site-specific admin components stay in the
-site because Next and Payload require app-local files for server actions, route
-bindings and the import map.
+Sites mount one `/api/core/[[...slug]]` binding for custom APIs and one
+`(payload)/api/[[...slug]]` binding for Payload. The admin layout, admin CSS and
+site-specific admin components stay in the site because Next and Payload require
+app-local files for server actions, route bindings and the import map — and the
+stylesheet is a site extension point.
 
 ## Development
 

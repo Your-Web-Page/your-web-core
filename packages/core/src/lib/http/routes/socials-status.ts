@@ -1,5 +1,4 @@
-/** Core implementation for api/socials/status. Mounted by the site's thin Next route binding. */
-/** Module for route (app/api/socials/status/route.ts). */
+/** Handler for `api/core/socials/status`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
 import { type NextRequest, NextResponse } from 'next/server';
 import { buildSocialStatus } from '../../socials/status.js';

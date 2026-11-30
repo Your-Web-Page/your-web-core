@@ -52,7 +52,7 @@ export function toSocialChannelStatus(
 }
 
 /**
- * Build the status payload shared by `GET /api/socials/status` and the MCP
+ * Build the status payload shared by `GET /api/core/socials/status` and the MCP
  * `socialStatus` resource. Google can publish with a refresh token after its
  * one-hour access token expires, so either token counts as connected.
  */

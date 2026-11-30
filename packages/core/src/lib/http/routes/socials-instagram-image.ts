@@ -1,4 +1,4 @@
-/** Core implementation for api/socials/instagram-image. Mounted by the site's thin Next route binding. */
+/** Handler for `api/core/socials/instagram-image`, called by the universal API dispatcher. */
 /**
  * Public image proxy that converts a Payload media asset into an Instagram-compliant
  * JPEG (auto-oriented, bounded to 1440px, and padded if outside Instagram's 4:5..1.91:1
@@ -61,7 +61,7 @@ export async function toInstagramJpeg(input: Uint8Array | Buffer): Promise<Buffe
     .toBuffer();
 }
 
-/** GET /api/socials/instagram-image?id=<mediaId> */
+/** GET /api/core/socials/instagram-image?id=<mediaId> */
 export async function GET(request: Request): Promise<Response> {
   const { searchParams } = new URL(request.url);
   const id = searchParams.get('id')?.trim();

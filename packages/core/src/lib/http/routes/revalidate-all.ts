@@ -1,11 +1,10 @@
-/** Core implementation for api/revalidate-all. Mounted by the site's thin Next route binding. */
-/** Module for route (app/api/revalidate-all/route.ts). */
+/** Handler for `api/core/revalidate-all`, called by the universal API dispatcher. */
 import { NextRequest, NextResponse } from 'next/server';
 import { getPayloadClient } from '../../cms/client.js';
 import { revalidateAllCmsCaches } from '../../cache/cms-cache.js';
 
 /**
- * POST /api/revalidate-all
+ * POST /api/core/revalidate-all
  *
  * Busts every Next.js cache tag used by the CMS:
  *  - All collection tags (collection-{slug})

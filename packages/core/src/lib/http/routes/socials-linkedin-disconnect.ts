@@ -1,5 +1,4 @@
-/** Core implementation for api/socials/linkedin/disconnect. Mounted by the site's thin Next route binding. */
-/** Module for LinkedIn disconnect route (app/api/socials/linkedin/disconnect/route.ts). */
+/** Handler for `api/core/socials/linkedin/disconnect`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
 import { type NextRequest, NextResponse } from 'next/server';
 import {

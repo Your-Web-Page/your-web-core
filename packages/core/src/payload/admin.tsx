@@ -12,7 +12,7 @@
  * The admin *layout* stays in the site: its `serverFunction` must be a server
  * action compiled in the app, so a package cannot create it.
  */
-import { generatePageMetadata, RootPage } from '@payloadcms/next/views';
+import { generatePageMetadata, NotFoundPage, RootPage } from '@payloadcms/next/views';
 import type { Metadata } from 'next';
 import type { ImportMap, SanitizedConfig } from 'payload';
 
@@ -42,5 +42,12 @@ export function createPayloadAdminPage({ config, importMap }: PayloadAdminMount)
 export function createPayloadAdminMetadata({ config }: Pick<PayloadAdminMount, 'config'>) {
   return function generateMetadata({ params, searchParams }: AdminPageArgs): Promise<Metadata> {
     return generatePageMetadata({ config, params, searchParams });
+  };
+}
+
+/** Render Payload's admin not-found page. */
+export function createPayloadAdminNotFound({ config, importMap }: PayloadAdminMount) {
+  return function PayloadAdminNotFound({ params, searchParams }: AdminPageArgs) {
+    return NotFoundPage({ config, params, searchParams, importMap });
   };
 }

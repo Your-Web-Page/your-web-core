@@ -615,7 +615,7 @@ export async function publishSocialEntry({
 
   if (needsConversion) {
     if (image.id !== undefined && image.id !== null && !isPrivateUrl(base)) {
-      instagramImageUrl = `${base.replace(/\/+$/, '')}/api/socials/instagram-image?id=${encodeURIComponent(String(image.id))}`;
+      instagramImageUrl = `${base.replace(/\/+$/, '')}/api/core/socials/instagram-image?id=${encodeURIComponent(String(image.id))}`;
     } else {
       if (!isJpeg) {
         throw new SocialPublishError(
@@ -664,8 +664,8 @@ export async function publishSocialEntry({
 
 /**
  * Shared request handler for Post and Project social publishing. The
- * `/api/posts/publish` route fixes the collection to `posts`; the
- * generic `/api/socials/publish` route accepts `collection` in the body.
+ * `/api/core/posts/publish` route fixes the collection to `posts`; the
+ * generic `/api/core/socials/publish` route accepts `collection` in the body.
  */
 export async function handleSocialPublishRequest({
   collection: forcedCollection,

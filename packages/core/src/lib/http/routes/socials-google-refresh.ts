@@ -1,5 +1,4 @@
-/** Core implementation for api/socials/google/refresh. Mounted by the site's thin Next route binding. */
-/** Module for Google Business Profile verification route (app/api/socials/google/refresh/route.ts). */
+/** Handler for `api/core/socials/google/refresh`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
 import { type NextRequest, NextResponse } from 'next/server';
 import {

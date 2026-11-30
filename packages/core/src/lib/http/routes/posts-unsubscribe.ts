@@ -1,5 +1,4 @@
-/** Core implementation for api/posts/unsubscribe. Mounted by the site's thin Next route binding. */
-/** Module for route (app/api/posts/unsubscribe/route.ts). */
+/** Handler for `api/core/posts/unsubscribe`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
 
 /** POST. */

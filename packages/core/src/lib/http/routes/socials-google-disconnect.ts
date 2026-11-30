@@ -1,5 +1,4 @@
-/** Core implementation for api/socials/google/disconnect. Mounted by the site's thin Next route binding. */
-/** Module for Google Business Profile disconnect route (app/api/socials/google/disconnect/route.ts). */
+/** Handler for `api/core/socials/google/disconnect`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
 import { type NextRequest, NextResponse } from 'next/server';
 import {

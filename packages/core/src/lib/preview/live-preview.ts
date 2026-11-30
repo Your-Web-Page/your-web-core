@@ -129,7 +129,7 @@ export const livePreviewUrl = async (args: LivePreviewUrlArgs = {}): Promise<str
   });
 
   // Relative to the admin origin, so preview opens with the same session.
-  return `/api/draft/enable?${params.toString()}`;
+  return `/api/core/draft/enable?${params.toString()}`;
 };
 
 /** Responsive viewport breakpoints shown in Payload's live-preview toolbar. */

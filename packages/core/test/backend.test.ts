@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { NextRequest } from 'next/server';
+import { GET as coreApiGet, OPTIONS as coreApiOptions } from '../src/lib/http/api.js';
 import { getPayloadConfig, registerPayloadConfig } from '../src/payload/config-registry.js';
 import { resolveImageUrl, resolveMediaForDisplay } from '../src/lib/media/media.js';
 import { GET as searchGet } from '../src/lib/http/routes/search.js';
@@ -10,6 +12,38 @@ import { GET as instagramImageGet } from '../src/lib/http/routes/socials-instagr
 test('core exports the Next route handlers the site mounts', () => {
   for (const handler of [searchGet, adminSessionGet, subscribePost, instagramImageGet]) {
     assert.equal(typeof handler, 'function');
+  }
+});
+
+test('the universal custom API returns 404 for unknown paths', async () => {
+  const response = await coreApiGet(
+    new NextRequest('https://example.com/api/core/not-a-route'),
+    { params: Promise.resolve({ slug: ['not-a-route'] }) },
+  );
+  assert.equal(response.status, 404);
+});
+
+test('OPTIONS returns a preflight for known custom paths only', async () => {
+  const context = { params: Promise.resolve({ slug: ['search'] }) };
+  const response = await coreApiOptions(
+    new NextRequest('https://example.com/api/core/search', { method: 'OPTIONS' }),
+    context,
+  );
+  assert.equal(response.status, 204);
+  assert.equal(response.headers.get('Allow'), 'GET');
+
+  const missing = await coreApiOptions(
+    new NextRequest('https://example.com/api/core/not-a-route', { method: 'OPTIONS' }),
+    { params: Promise.resolve({ slug: ['not-a-route'] }) },
+  );
+  assert.equal(missing.status, 404);
+});
+
+test('one Payload catch-all exposes REST and GraphQL methods', async () => {
+  const { createPayloadApiHandlers } = await import('../src/payload/api.js');
+  const routes = createPayloadApiHandlers(Promise.resolve({ collections: [], globals: [] } as never));
+  for (const method of ['GET', 'POST', 'DELETE', 'PATCH', 'PUT', 'OPTIONS']) {
+    assert.equal(typeof routes[method as keyof typeof routes], 'function');
   }
 });
 

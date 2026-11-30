@@ -1,5 +1,4 @@
-/** Core implementation for api/posts/subscribe. Mounted by the site's thin Next route binding. */
-/** Module for route (app/api/posts/subscribe/route.ts). */
+/** Handler for `api/core/posts/subscribe`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
 import { randomBytes } from 'node:crypto';
 import { isValidEmail } from '../../http/validation.js';

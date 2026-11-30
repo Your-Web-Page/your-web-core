@@ -1,5 +1,4 @@
-/** Core implementation for api/draft/enable. Mounted by the site's thin Next route binding. */
-/** Module for route (app/api/draft/enable/route.ts). */
+/** Handler for `api/core/draft/enable`, called by the universal API dispatcher. */
 
 import { getPayloadClient } from '../../cms/client.js';
 import { draftMode } from 'next/headers';

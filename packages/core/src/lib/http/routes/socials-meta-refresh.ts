@@ -1,5 +1,4 @@
-/** Core implementation for api/socials/meta/[platform]/refresh. Mounted by the site's thin Next route binding. */
-/** Module for route (app/api/socials/meta/[platform]/refresh/route.ts). */
+/** Handler for `api/core/socials/meta/[platform]/refresh`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
 import { type NextRequest, NextResponse } from 'next/server';
 import {

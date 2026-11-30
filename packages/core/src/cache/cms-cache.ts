@@ -37,7 +37,7 @@ function sendCacheRefresh(secret: string): Promise<void> {
 
   return new Promise<void>((resolve, reject) => {
     const request = httpRequest(
-      `${base}/api/revalidate-all`,
+      `${base}/api/core/revalidate-all`,
       {
         method: 'POST',
         headers: { Authorization: `Bearer ${secret}` },
@@ -370,7 +370,7 @@ export function revalidateCmsGlobal(slug: string): void {
 
 /**
  * Clear every Next.js cache tag and layout path used by the CMS.
- * Shared by `/api/revalidate-all` and the `/api/seed` endpoint.
+ * Shared by `/api/core/revalidate-all` and the `/api/seed` endpoint.
  */
 export function revalidateAllCmsCaches(payload: Payload): {
   collections: string[];

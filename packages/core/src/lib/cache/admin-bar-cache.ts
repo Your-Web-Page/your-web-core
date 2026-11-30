@@ -1,6 +1,6 @@
 /**
  * Remembers browsers that answered "no Payload session" so public pages stop
- * calling /api/admin/session on every navigation. The flag is written by the
+ * calling /api/core/admin/session on every navigation. The flag is written by the
  * toolbar probe and cleared from the admin sidebar (ClearAdminBarCache) once an
  * authenticated user loads the CMS.
  */

@@ -1,5 +1,4 @@
-/** Core implementation for api/search. Mounted by the site's thin Next route binding. */
-/** Module for route (app/api/search/route.ts). */
+/** Handler for `api/core/search`, called by the universal API dispatcher. */
 import { type Where } from 'payload';
 import { getPayloadClient } from '../../cms/client.js';
 import { toPost } from '../../cms/mappers.js';
