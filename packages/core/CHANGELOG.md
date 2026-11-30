@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.8.0
+
+### Minor Changes
+
+- [`00b9577`](https://github.com/Your-Web-Page/your-web-core/commit/00b95772359c3c3fd2cf8877b94adbfa15a45925) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Move the OAuth callback paths under `/api/core/socials/*` and remove the dependency on legacy `/api/socials/*` rewrites. Sites must update their Google, LinkedIn, and Meta authorized redirect URIs to the new paths.
+
 ## 0.7.0
 
 ### Minor Changes
