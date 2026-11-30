@@ -1,3 +1,4 @@
+# Manual publish/recovery path. Normal releases publish through release.yml.
 name: Publish package
 
 on:
