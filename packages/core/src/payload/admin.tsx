@@ -8,12 +8,13 @@
  * export const generateMetadata = createPayloadAdminMetadata({ config });
  * export default createPayloadAdminPage({ config, importMap });
  * ```
+ *
+ * The admin *layout* stays in the site: its `serverFunction` must be a server
+ * action compiled in the app, so a package cannot create it.
  */
-import { handleServerFunctions, RootLayout } from '@payloadcms/next/layouts';
 import { generatePageMetadata, RootPage } from '@payloadcms/next/views';
 import type { Metadata } from 'next';
-import type { ImportMap, SanitizedConfig, ServerFunctionClient } from 'payload';
-import React from 'react';
+import type { ImportMap, SanitizedConfig } from 'payload';
 
 /** What every admin mount needs from the site. */
 export interface PayloadAdminMount {
@@ -41,25 +42,5 @@ export function createPayloadAdminPage({ config, importMap }: PayloadAdminMount)
 export function createPayloadAdminMetadata({ config }: Pick<PayloadAdminMount, 'config'>) {
   return function generateMetadata({ params, searchParams }: AdminPageArgs): Promise<Metadata> {
     return generatePageMetadata({ config, params, searchParams });
-  };
-}
-
-/** Render Payload's admin shell, including its server-function bridge. */
-export function createPayloadAdminLayout({ config, importMap }: PayloadAdminMount) {
-  const serverFunction: ServerFunctionClient = async function (args) {
-    'use server';
-    return handleServerFunctions({
-      ...args,
-      config,
-      importMap,
-    });
-  };
-
-  return function PayloadAdminLayout({ children }: { children: React.ReactNode }) {
-    return (
-      <RootLayout config={config} importMap={importMap} serverFunction={serverFunction}>
-        {children}
-      </RootLayout>
-    );
   };
 }

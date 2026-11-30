@@ -9,7 +9,7 @@ Shared Payload backend for Your Web Page sites.
 - `@yourweb/core/routing` — configurable section route model.
 - `@yourweb/core/payload/rest` — generic Payload REST route handlers.
 - `@yourweb/core/payload/graphql` — generic Payload GraphQL handlers.
-- `@yourweb/core/payload/admin` — generic admin page, metadata and layout factories.
+- `@yourweb/core/payload/admin` — generic admin page and metadata factories. The admin layout stays in the site because Payload's `serverFunction` must be a server action compiled in the app.
 
 Sites keep only thin files under `app/(payload)` that bind their config and
 generated import map to these factories.
