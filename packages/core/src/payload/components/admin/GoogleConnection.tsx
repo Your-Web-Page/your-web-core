@@ -10,7 +10,7 @@ export function GoogleConnection() {
     <OAuthConnectionPanel
       accountHint="The Google Business Profile location used when publishing."
       callbackHint="Add this exact URL to the authorised redirect URIs of your Google Cloud OAuth client."
-      callbackPath="/api/socials/google/callback"
+      callbackPath="/api/core/socials/google/callback"
       connectPath="/api/core/socials/google/connect"
       disconnectPath="/api/core/socials/google/disconnect"
       extraClearFields={['googleProfile.refreshToken']}

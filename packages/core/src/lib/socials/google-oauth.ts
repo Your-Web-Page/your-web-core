@@ -27,11 +27,11 @@ export function googleStateCookieName(): string {
 }
 
 export function googleStateCookiePath(): string {
-  return '/api/socials/google';
+  return '/api/core/socials/google';
 }
 
 export function googleCallbackUrl(baseUrl: string): string {
-  return `${baseUrl.replace(/\/+$/, '')}/api/socials/google/callback`;
+  return `${baseUrl.replace(/\/+$/, '')}/api/core/socials/google/callback`;
 }
 
 /** Generate a cryptographically random URL-safe OAuth state token. */

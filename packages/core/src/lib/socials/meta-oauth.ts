@@ -75,7 +75,7 @@ export function createMetaOAuthState(): string {
 
 /** Build the OAuth callback URL for a Meta platform under the given site base URL. */
 export function metaCallbackUrl(baseUrl: string, platform: MetaPlatform): string {
-  return `${baseUrl.replace(/\/+$/, '')}/api/socials/meta/${platform}/callback`;
+  return `${baseUrl.replace(/\/+$/, '')}/api/core/socials/meta/${platform}/callback`;
 }
 
 /** Return the HTTP cookie name used to store the OAuth state token for a platform. */
@@ -85,7 +85,7 @@ export function metaStateCookieName(platform: MetaPlatform): string {
 
 /** Return the HTTP cookie path scope for a platform's OAuth state cookie. */
 export function metaStateCookiePath(platform: MetaPlatform): string {
-  return `/api/socials/meta/${platform}`;
+  return `/api/core/socials/meta/${platform}`;
 }
 
 /** Build the Facebook Login OAuth authorization URL with the required scopes for the platform. */

@@ -22,11 +22,11 @@ export function linkedinStateCookieName(): string {
 }
 
 export function linkedinStateCookiePath(): string {
-  return '/api/socials/linkedin';
+  return '/api/core/socials/linkedin';
 }
 
 export function linkedinCallbackUrl(baseUrl: string): string {
-  return `${baseUrl.replace(/\/+$/, '')}/api/socials/linkedin/callback`;
+  return `${baseUrl.replace(/\/+$/, '')}/api/core/socials/linkedin/callback`;
 }
 
 /** Generate a cryptographically random URL-safe OAuth state token. */

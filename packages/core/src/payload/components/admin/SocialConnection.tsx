@@ -20,7 +20,7 @@ function ConnectionPanel({ platform }: { platform: Platform }) {
     <OAuthConnectionPanel
       accountHint={`The ${label} account used when publishing.`}
       callbackHint="Add this exact URL to the Meta app's valid OAuth redirect URIs."
-      callbackPath={`/api/socials/meta/${platform}/callback`}
+      callbackPath={`/api/core/socials/meta/${platform}/callback`}
       connectPath={`/api/core/socials/meta/${platform}/connect`}
       disconnectPath={`/api/core/socials/meta/${platform}/disconnect`}
       fieldPrefix={`meta.${platform}`}

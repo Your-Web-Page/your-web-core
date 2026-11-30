@@ -10,7 +10,7 @@ export function LinkedInConnection() {
     <OAuthConnectionPanel
       accountHint="The LinkedIn company page used when publishing."
       callbackHint="Add this exact URL to your LinkedIn app's Authorized Redirect URLs."
-      callbackPath="/api/socials/linkedin/callback"
+      callbackPath="/api/core/socials/linkedin/callback"
       connectPath="/api/core/socials/linkedin/connect"
       disconnectPath="/api/core/socials/linkedin/disconnect"
       fieldPrefix="linkedin"
