@@ -88,8 +88,26 @@ cd packages/core && pnpm pack
 ```
 
 A site can install `yourweb-core-<version>.tgz` directly for offline or
-vendored builds. Sites with GitHub Packages access can instead depend on the
-published package version.
+vendored builds. To consume the published package, authenticate to GitHub
+Packages in the user-level npm config (project-level token interpolation is not
+read by pnpm):
+
+```ini
+# ~/.npmrc
+@abdulmalik813:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${NODE_AUTH_TOKEN}
+```
+
+Then install it with a token that has `read:packages`:
+
+```bash
+NODE_AUTH_TOKEN=... pnpm add @abdulmalik813/yourweb-core@0.5.0
+```
+
+In GitHub Actions, `actions/setup-node` with `registry-url:
+https://npm.pkg.github.com`, `scope: '@abdulmalik813'` and `NODE_AUTH_TOKEN:
+${{ secrets.GITHUB_TOKEN }}` configures the same authentication; grant
+`packages: read`. Keep tokens out of the repository.
 
 ## CI
 

@@ -51,10 +51,16 @@ jobs:
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
-      - name: Verify the hosted tarball downloads
+      - name: Verify a clean registry install and deep import
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           version=$(node -p "require('./packages/core/package.json').version")
-          npm pack "@abdulmalik813/yourweb-core@$version" --pack-destination "$RUNNER_TEMP"
-          test -f "$RUNNER_TEMP/abdulmalik813-yourweb-core-$version.tgz"
+          consumer="$RUNNER_TEMP/core-consumer"
+          mkdir -p "$consumer"
+          cd "$consumer"
+          npm init -y >/dev/null
+          npm install --ignore-scripts --legacy-peer-deps --no-audit --no-fund \
+            "@abdulmalik813/yourweb-core@$version"
+          node --input-type=module -e "const m = await import('@abdulmalik813/yourweb-core/lib/http/env'); if (typeof m.requireEnv !== 'function') process.exit(1);"
+          node -p "require('./node_modules/@abdulmalik813/yourweb-core/package.json').version"
