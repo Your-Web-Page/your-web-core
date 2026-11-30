@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.8.8
+
+### Patch Changes
+
+- Resolve the media document for unprefixed file requests so missing image variants still fall back to a stored copy when the browser loads them through `_next/image`, and continue fallback when the storage handler throws.
+
 ## 0.8.7
 
 ### Patch Changes

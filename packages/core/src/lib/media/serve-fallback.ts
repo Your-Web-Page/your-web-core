@@ -7,7 +7,7 @@
  * broken image. The media route keeps the requested variant first, then serves
  * the original or another generated size that actually exists.
  */
-import type { UploadConfig } from 'payload';
+import type { UploadConfig, Where } from 'payload';
 
 /** One handler from Payload's upload collection configuration. */
 export type MediaFileHandler = NonNullable<UploadConfig['handlers']>[number];
@@ -36,14 +36,23 @@ function filenameOf(value: unknown): string | null {
   return typeof filename === 'string' && filename ? filename : null;
 }
 
-/** Run one handler call and normalize a void result to null. */
+type HandlerAttempt = {
+  error: unknown;
+  response: Response | null;
+};
+
+/** Run one handler call without letting a thrown storage error stop the fallback. */
 async function callHandler(
   handler: MediaFileHandler,
   req: Parameters<MediaFileHandler>[0],
   args: Parameters<MediaFileHandler>[1],
-): Promise<Response | null> {
-  const result = await handler(req, args);
-  return result instanceof Response ? result : null;
+): Promise<HandlerAttempt> {
+  try {
+    const result = await handler(req, args);
+    return { error: null, response: result instanceof Response ? result : null };
+  } catch (error) {
+    return { error, response: null };
+  }
 }
 
 /** A response that can be sent without hitting the fallback chain. */
@@ -93,6 +102,61 @@ export function mediaFallbackCandidates(
 }
 
 /**
+ * Find the upload document for a file request.
+ *
+ * Payload only attaches `doc` when the file route has an access constraint or
+ * a prefix query. Browser image requests use neither, so the fallback has to
+ * look the document up by the primary, original or variant filename. Access is
+ * still evaluated for the current request; the lookup never widens visibility.
+ */
+async function resolveMediaDocument(
+  req: Parameters<MediaFileHandler>[0],
+  args: Parameters<MediaFileHandler>[1],
+): Promise<MediaDocument> {
+  if (args.doc && typeof args.doc === 'object') return args.doc as MediaDocument;
+
+  const { collection: slug, filename, prefix } = args.params;
+  if (!slug || !filename) return null;
+
+  const payload = req.payload as unknown as {
+    collections?: Record<
+      string,
+      { config?: { upload?: { variants?: Array<{ name?: string }> | null } } }
+    >;
+    find?: (query: Record<string, unknown>) => Promise<{ docs?: unknown[] }>;
+  };
+  const variants = payload.collections?.[slug]?.config?.upload?.variants ?? [];
+  const filenameConditions: Where[] = [
+    { filename: { equals: filename } },
+    { 'original.filename': { equals: filename } },
+  ];
+  for (const variant of variants) {
+    if (variant?.name) {
+      filenameConditions.push({
+        [`variants.${variant.name}.filename`]: { equals: filename },
+      });
+    }
+  }
+
+  const constraints: Where[] = [{ or: filenameConditions }];
+  if (typeof prefix === 'string' && prefix) {
+    constraints.push({ prefix: { equals: prefix } });
+  }
+
+  const result = await payload.find?.({
+    collection: slug,
+    depth: 0,
+    limit: 1,
+    overrideAccess: false,
+    pagination: false,
+    req,
+    where: constraints.length > 1 ? { and: constraints } : constraints[0],
+  });
+  const found = result?.docs?.[0];
+  return found && typeof found === 'object' ? (found as MediaDocument) : null;
+}
+
+/**
  * Wrap the storage adapter's file handler with a variant fallback.
  * Transform requests must keep their exact source and are never redirected.
  */
@@ -102,17 +166,27 @@ export function withMediaFallback(handler: MediaFileHandler): MediaFileHandler {
     args: Parameters<MediaFileHandler>[1],
   ): Promise<Response | void> => {
     const requested = args.params.filename;
-    const first = await callHandler(handler, req, args);
-    if (!first) return;
-    if (isUsable(first) || args.params.operation === 'transform' || args.params.isOriginal) {
-      return first;
+    const firstAttempt = await callHandler(handler, req, args);
+    const first = firstAttempt.response;
+    if (first && isUsable(first)) return first;
+    if (args.params.operation === 'transform' || args.params.isOriginal) {
+      if (first) return first;
+      if (firstAttempt.error) throw firstAttempt.error;
+      return;
+    }
+
+    let doc: MediaDocument = null;
+    try {
+      doc = await resolveMediaDocument(req, args);
+    } catch {
+      // A failed lookup must not turn a successful fallback into a new error.
     }
 
     // Three attempts recover the common cases (missing variant, older upload
     // with only one stored size) without multiplying an S3 outage into a burst.
-    const candidates = mediaFallbackCandidates(args.doc as MediaDocument, requested).slice(0, 3);
+    const candidates = mediaFallbackCandidates(doc, requested).slice(0, 3);
     for (const candidate of candidates) {
-      const fallback = await callHandler(handler, req, {
+      const fallbackAttempt = await callHandler(handler, req, {
         ...args,
         headers: new Headers(args.headers),
         params: {
@@ -121,14 +195,15 @@ export function withMediaFallback(handler: MediaFileHandler): MediaFileHandler {
           isOriginal: candidate.isOriginal,
         },
       });
-      if (fallback && isUsable(fallback)) {
+      if (fallbackAttempt.response && isUsable(fallbackAttempt.response)) {
         await discard(first);
-        return fallback;
+        return fallbackAttempt.response;
       }
-      await discard(fallback);
+      await discard(fallbackAttempt.response);
     }
 
-    return first;
+    if (first) return first;
+    if (firstAttempt.error) throw firstAttempt.error;
   };
 
   return wrapped as MediaFileHandler;

@@ -17,9 +17,13 @@ const doc = {
   sizes: null,
 };
 
-function makeArgs(filename: string, isOriginal = false) {
+function makeArgs(
+  filename: string,
+  isOriginal = false,
+  includeDoc = true,
+): Parameters<MediaFileHandler>[1] {
   return {
-    doc,
+    doc: includeDoc ? doc : undefined,
     headers: new Headers(),
     params: {
       collection: 'media',
@@ -28,7 +32,30 @@ function makeArgs(filename: string, isOriginal = false) {
       operation: 'read' as const,
       prefix: 'media',
     },
-  };
+  } as unknown as Parameters<MediaFileHandler>[1];
+}
+
+function mediaRequest(foundDoc: unknown = doc) {
+  const findCalls: Record<string, unknown>[] = [];
+  const req = {
+    payload: {
+      collections: {
+        media: {
+          config: {
+            upload: {
+              variants: [{ name: 'large' }, { name: 'medium' }, { name: 'thumbnail' }],
+            },
+          },
+        },
+      },
+      find: async (query: Record<string, unknown>) => {
+        findCalls.push(query);
+        return { docs: foundDoc ? [foundDoc] : [] };
+      },
+    },
+  } as unknown as Parameters<MediaFileHandler>[0];
+
+  return { findCalls, req };
 }
 
 test('media fallback candidates prefer the original and then largest variants', () => {
@@ -95,6 +122,56 @@ test('a transient S3 failure recovers through the original image', async () => {
   assert.equal(response?.status, 200);
   assert.equal(await response?.text(), 'image');
   assert.equal(attempts, 2);
+});
+
+test('a request without a document looks up the media by variant filename first', async () => {
+  const calls: string[] = [];
+  const handler: MediaFileHandler = async (_req, args) => {
+    calls.push(args.params.filename);
+    return args.params.filename === 'photo.jpg'
+      ? new Response('original', { status: 200 })
+      : new Response('missing', { status: 500 });
+  };
+  const { findCalls, req } = mediaRequest();
+
+  const response = await withMediaFallback(handler)(
+    req,
+    makeArgs('photo-1400x1867.jpg', false, false),
+  );
+
+  assert.equal(response?.status, 200);
+  assert.equal(await response?.text(), 'original');
+  assert.deepEqual(calls, ['photo-1400x1867.jpg', 'photo.jpg']);
+  assert.equal(findCalls.length, 1);
+  assert.equal(findCalls[0]?.overrideAccess, false);
+  assert.match(JSON.stringify(findCalls[0]?.where), /variants\.large\.filename/);
+});
+
+test('a document lookup without a visible media doc keeps the original failure', async () => {
+  const { req } = mediaRequest(null);
+  const handler: MediaFileHandler = async () => new Response('missing', { status: 500 });
+
+  const response = await withMediaFallback(handler)(
+    req,
+    makeArgs('photo-1400x1867.jpg', false, false),
+  );
+
+  assert.equal(response?.status, 500);
+});
+
+test('a thrown storage error still falls back to the original image', async () => {
+  const handler: MediaFileHandler = async (_req, args) => {
+    if (args.params.filename === 'photo.jpg') return new Response('original', { status: 200 });
+    throw new Error('S3 request failed');
+  };
+
+  const response = await withMediaFallback(handler)(
+    {} as Parameters<MediaFileHandler>[0],
+    makeArgs('photo-1400x1867.jpg'),
+  );
+
+  assert.equal(response?.status, 200);
+  assert.equal(await response?.text(), 'original');
 });
 
 test('a working variant is returned without an extra request', async () => {
