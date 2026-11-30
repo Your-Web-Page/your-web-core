@@ -1,16 +1,37 @@
 /**
- * Serve a stored image when the requested generated variant is missing.
+ * Serve a stored image when the requested representation cannot be read.
  *
- * Payload's S3 adapter answers a missing object with a 500 (S3 returns 403 for
- * a missing key when the credentials cannot list the bucket). Older uploads can
- * therefore list a variant that was never written, and the browser gets a
- * broken image. The media route keeps the requested variant first, then serves
- * the original or another generated size that actually exists.
+ * The S3-compatible bucket intermittently answers a read for an existing object
+ * with 403 (which Payload's adapter turns into a 500), especially when a page
+ * asks for many images at once. The first response to that is a bounded retry
+ * of the same object with a small jittered backoff, which recovers the
+ * transient case without changing which image is served. Only when the retries
+ * keep failing does the wrapper try another stored representation, and any
+ * substitute is marked uncacheable so a CDN cannot pin different bytes under
+ * the requested variant's URL.
  */
 import type { UploadConfig, Where } from 'payload';
 
 /** One handler from Payload's upload collection configuration. */
 export type MediaFileHandler = NonNullable<UploadConfig['handlers']>[number];
+
+/** Bounded retry schedule for the requested representation. */
+const DEFAULT_RETRY_DELAYS_MS = [120, 350, 900] as const;
+
+/** Jitter stops a burst of page images from retrying in lockstep. */
+const RETRY_JITTER_MS = 100;
+
+/** Other stored representations tried after the requested one keeps failing. */
+const MAX_FALLBACK_REPRESENTATIONS = 3;
+
+/** HTTP statuses that describe a transient storage failure. */
+const RETRYABLE_STATUSES = new Set([408, 425, 429, 500, 502, 503, 504]);
+
+/** Tuning for tests; production uses the defaults. */
+export interface MediaFallbackOptions {
+  /** Delays between same-key attempts. An empty list disables retries. */
+  retryDelaysMs?: readonly number[];
+}
 
 type MediaVariant = {
   filename?: unknown;
@@ -41,7 +62,7 @@ type HandlerAttempt = {
   response: Response | null;
 };
 
-/** Run one handler call without letting a thrown storage error stop the fallback. */
+/** Run one handler call without letting a thrown storage error stop the retry. */
 async function callHandler(
   handler: MediaFileHandler,
   req: Parameters<MediaFileHandler>[0],
@@ -70,6 +91,77 @@ async function discard(response: Response | null): Promise<void> {
   }
 }
 
+/** Wait between attempts, returning early when the request is aborted. */
+function wait(ms: number, signal: AbortSignal | null | undefined): Promise<void> {
+  if (ms <= 0) return Promise.resolve();
+  return new Promise((resolve) => {
+    const finish = () => {
+      clearTimeout(timer);
+      signal?.removeEventListener('abort', finish);
+      resolve();
+    };
+    const timer = setTimeout(finish, ms);
+    signal?.addEventListener('abort', finish, { once: true });
+  });
+}
+
+/** Whether another attempt with the same object could succeed. */
+function isRetryable(attempt: HandlerAttempt): boolean {
+  if (attempt.response) return RETRYABLE_STATUSES.has(attempt.response.status);
+  return attempt.error !== null;
+}
+
+/**
+ * Request one object, retrying only that object.
+ *
+ * Retrying the same key is what recovers a transient 403: substituting a
+ * different image would mask a momentary storage hiccup as wrong content.
+ */
+async function withSameKeyRetries(
+  handler: MediaFileHandler,
+  req: Parameters<MediaFileHandler>[0],
+  args: Parameters<MediaFileHandler>[1],
+  delays: readonly number[],
+): Promise<HandlerAttempt> {
+  const signal = (req as { signal?: AbortSignal | null }).signal;
+  let attempt = await callHandler(handler, req, args);
+
+  for (const delay of delays) {
+    if (!isRetryable(attempt) || signal?.aborted) break;
+    await wait(delay > 0 ? delay + Math.random() * RETRY_JITTER_MS : 0, signal);
+
+    const next = await callHandler(handler, req, args);
+    await discard(attempt.response);
+    attempt = next;
+    if (isUsable(next.response)) break;
+  }
+
+  return attempt;
+}
+
+/**
+ * Keep a substitute representation out of every cache.
+ *
+ * Cloudflare caches `/api/media/file/*.jpg` by extension for four hours, so a
+ * transient failure that was answered with the original image would otherwise
+ * stay pinned under the variant's URL long after the bucket recovered. The
+ * substitute also carries the wrong size for the URL, so its validators are
+ * dropped along with the cache policy.
+ */
+function withoutCaching(response: Response): Response {
+  const headers = new Headers(response.headers);
+  headers.set('Cache-Control', 'no-store, max-age=0');
+  headers.set('CDN-Cache-Control', 'no-store');
+  for (const name of ['age', 'etag', 'expires', 'last-modified']) {
+    headers.delete(name);
+  }
+  return new Response(response.body, {
+    headers,
+    status: response.status,
+    statusText: response.statusText,
+  });
+}
+
 /** Variant entries ordered from largest to smallest. */
 function variantFilenames(doc: MediaDocument): string[] {
   const entries = { ...(doc?.sizes ?? {}), ...(doc?.variants ?? {}) };
@@ -94,6 +186,7 @@ export function mediaFallbackCandidates(
     candidates.push({ filename, isOriginal });
   };
 
+  // The original keeps the true aspect ratio, so it is the safest substitute.
   add(filenameOf(doc?.original), true);
   add(typeof doc?.filename === 'string' ? doc.filename : null, false);
   for (const filename of variantFilenames(doc)) add(filename, false);
@@ -104,10 +197,11 @@ export function mediaFallbackCandidates(
 /**
  * Find the upload document for a file request.
  *
- * Payload only attaches `doc` when the file route has an access constraint or
- * a prefix query. Browser image requests use neither, so the fallback has to
- * look the document up by the primary, original or variant filename. Access is
- * still evaluated for the current request; the lookup never widens visibility.
+ * The storage adapter resolves the same document to build the object prefix,
+ * but it does not return it. The wrapper needs the sibling filenames, so it
+ * repeats the adapter's lookup with the same access rules and hidden fields.
+ * Access is evaluated for the current request; the lookup never widens
+ * visibility.
  */
 async function resolveMediaDocument(
   req: Parameters<MediaFileHandler>[0],
@@ -121,11 +215,17 @@ async function resolveMediaDocument(
   const payload = req.payload as unknown as {
     collections?: Record<
       string,
-      { config?: { upload?: { variants?: Array<{ name?: string }> | null } } }
+      {
+        config?: {
+          fields?: Array<{ name?: unknown }>;
+          upload?: { variants?: Array<{ name?: string }> | null };
+        };
+      }
     >;
     find?: (query: Record<string, unknown>) => Promise<{ docs?: unknown[] }>;
   };
-  const variants = payload.collections?.[slug]?.config?.upload?.variants ?? [];
+  const collection = payload.collections?.[slug];
+  const variants = collection?.config?.upload?.variants ?? [];
   const filenameConditions: Where[] = [
     { filename: { equals: filename } },
     { 'original.filename': { equals: filename } },
@@ -138,18 +238,26 @@ async function resolveMediaDocument(
     }
   }
 
+  // Querying a `prefix` field the collection does not persist throws, so the
+  // query param may only narrow the lookup when that field exists.
+  const hasPrefixField = (collection?.config?.fields ?? []).some(
+    (field) => field && typeof field === 'object' && field.name === 'prefix',
+  );
+
   const constraints: Where[] = [{ or: filenameConditions }];
-  if (typeof prefix === 'string' && prefix) {
+  if (typeof prefix === 'string' && prefix && hasPrefixField) {
     constraints.push({ prefix: { equals: prefix } });
   }
 
   const result = await payload.find?.({
     collection: slug,
     depth: 0,
+    draft: true,
     limit: 1,
     overrideAccess: false,
     pagination: false,
     req,
+    showHiddenFields: true,
     where: constraints.length > 1 ? { and: constraints } : constraints[0],
   });
   const found = result?.docs?.[0];
@@ -157,21 +265,25 @@ async function resolveMediaDocument(
 }
 
 /**
- * Wrap the storage adapter's file handler with a variant fallback.
+ * Wrap the storage adapter's file handler with retries and a variant fallback.
  * Transform requests must keep their exact source and are never redirected.
  */
-export function withMediaFallback(handler: MediaFileHandler): MediaFileHandler {
+export function withMediaFallback(
+  handler: MediaFileHandler,
+  options: MediaFallbackOptions = {},
+): MediaFileHandler {
+  const retryDelays = options.retryDelaysMs ?? DEFAULT_RETRY_DELAYS_MS;
+
   const wrapped = async (
     req: Parameters<MediaFileHandler>[0],
     args: Parameters<MediaFileHandler>[1],
   ): Promise<Response | void> => {
     const requested = args.params.filename;
-    const firstAttempt = await callHandler(handler, req, args);
-    const first = firstAttempt.response;
-    if (first && isUsable(first)) return first;
+    const first = await withSameKeyRetries(handler, req, args, retryDelays);
+    if (first.response && isUsable(first.response)) return first.response;
     if (args.params.operation === 'transform' || args.params.isOriginal) {
-      if (first) return first;
-      if (firstAttempt.error) throw firstAttempt.error;
+      if (first.response) return first.response;
+      if (first.error) throw first.error;
       return;
     }
 
@@ -182,11 +294,12 @@ export function withMediaFallback(handler: MediaFileHandler): MediaFileHandler {
       // A failed lookup must not turn a successful fallback into a new error.
     }
 
-    // Three attempts recover the common cases (missing variant, older upload
-    // with only one stored size) without multiplying an S3 outage into a burst.
-    const candidates = mediaFallbackCandidates(doc, requested).slice(0, 3);
+    const candidates = mediaFallbackCandidates(doc, requested).slice(
+      0,
+      MAX_FALLBACK_REPRESENTATIONS,
+    );
     for (const candidate of candidates) {
-      const fallbackAttempt = await callHandler(handler, req, {
+      const attempt = await callHandler(handler, req, {
         ...args,
         headers: new Headers(args.headers),
         params: {
@@ -195,15 +308,15 @@ export function withMediaFallback(handler: MediaFileHandler): MediaFileHandler {
           isOriginal: candidate.isOriginal,
         },
       });
-      if (fallbackAttempt.response && isUsable(fallbackAttempt.response)) {
-        await discard(first);
-        return fallbackAttempt.response;
+      if (attempt.response && isUsable(attempt.response)) {
+        await discard(first.response);
+        return withoutCaching(attempt.response);
       }
-      await discard(fallbackAttempt.response);
+      await discard(attempt.response);
     }
 
-    if (first) return first;
-    if (firstAttempt.error) throw firstAttempt.error;
+    if (first.response) return first.response;
+    if (first.error) throw first.error;
   };
 
   return wrapped as MediaFileHandler;

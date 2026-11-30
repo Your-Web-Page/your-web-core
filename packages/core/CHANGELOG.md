@@ -1,5 +1,13 @@
 # @your-web-page/yourweb-core
 
+## 0.8.9
+
+### Patch Changes
+
+- Retry a failed media read on the same object with a bounded, jittered backoff before substituting another image. The S3 provider intermittently returns 403 for objects that do exist when a page requests many images at once, and the adapter turns that into a 500; the retry recovers the transient case without serving the wrong image.
+- Mark a substituted media response `no-store`, drop its validators, and keep it out of `CDN-Cache-Control` so Cloudflare cannot pin a different size or crop under the requested variant URL for four hours.
+- Match the storage adapter's upload lookup (`draft`, hidden fields, and the persisted-prefix guard) when collecting fallback filenames, so an unprefixed `_next/image` request resolves the same document the adapter uses.
+
 ## 0.8.8
 
 ### Patch Changes

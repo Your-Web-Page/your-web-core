@@ -17,11 +17,23 @@ const doc = {
   sizes: null,
 };
 
+/** Production-like storage response with the CDN cache policy Payload leaves intact. */
+function stored(body: string): Response {
+  return new Response(body, {
+    headers: { 'Cache-Control': 'max-age=14400' },
+    status: 200,
+  });
+}
+
 function makeArgs(
   filename: string,
-  isOriginal = false,
-  includeDoc = true,
+  {
+    includeDoc = true,
+    isOriginal = false,
+    prefix = 'media',
+  }: { includeDoc?: boolean; isOriginal?: boolean; prefix?: string | null } = {},
 ): Parameters<MediaFileHandler>[1] {
+  const resolvedPrefix = prefix === null ? undefined : prefix;
   return {
     doc: includeDoc ? doc : undefined,
     headers: new Headers(),
@@ -30,18 +42,23 @@ function makeArgs(
       filename,
       isOriginal,
       operation: 'read' as const,
-      prefix: 'media',
+      prefix: resolvedPrefix,
     },
   } as unknown as Parameters<MediaFileHandler>[1];
 }
 
-function mediaRequest(foundDoc: unknown = doc) {
+function mediaRequest(
+  foundDoc: unknown = doc,
+  { hasPrefixField = true }: { hasPrefixField?: boolean } = {},
+) {
   const findCalls: Record<string, unknown>[] = [];
   const req = {
+    signal: null,
     payload: {
       collections: {
         media: {
           config: {
+            fields: hasPrefixField ? [{ name: 'prefix' }, { name: 'filename' }] : [{ name: 'filename' }],
             upload: {
               variants: [{ name: 'large' }, { name: 'medium' }, { name: 'thumbnail' }],
             },
@@ -71,16 +88,16 @@ test('media fallback candidates prefer the original and then largest variants', 
   ]);
 });
 
-test('a missing variant falls back to the original image', async () => {
+test('a missing variant falls back to the original image without caching it', async () => {
   const calls: string[] = [];
   const handler: MediaFileHandler = async (_req, args) => {
     calls.push(args.params.filename);
     return args.params.filename === 'photo.jpg'
-      ? new Response('original', { status: 200 })
+      ? stored('original')
       : new Response('missing', { status: 500 });
   };
 
-  const response = await withMediaFallback(handler)(
+  const response = await withMediaFallback(handler, { retryDelaysMs: [] })(
     {} as Parameters<MediaFileHandler>[0],
     makeArgs('photo-1400x1867.jpg'),
   );
@@ -88,15 +105,18 @@ test('a missing variant falls back to the original image', async () => {
   assert.equal(response?.status, 200);
   assert.equal(await response?.text(), 'original');
   assert.deepEqual(calls, ['photo-1400x1867.jpg', 'photo.jpg']);
+  assert.equal(response?.headers.get('cache-control'), 'no-store, max-age=0');
+  assert.equal(response?.headers.get('cdn-cache-control'), 'no-store');
+  assert.doesNotMatch(String(response?.headers.get('cache-control')), /14400/);
 });
 
 test('a missing original falls through to the largest stored variant', async () => {
   const handler: MediaFileHandler = async (_req, args) =>
     args.params.filename === 'photo-900x1200.jpg'
-      ? new Response('medium', { status: 200 })
+      ? stored('medium')
       : new Response('missing', { status: 500 });
 
-  const response = await withMediaFallback(handler)(
+  const response = await withMediaFallback(handler, { retryDelaysMs: [] })(
     {} as Parameters<MediaFileHandler>[0],
     makeArgs('photo-1400x1867.jpg'),
   );
@@ -105,23 +125,50 @@ test('a missing original falls through to the largest stored variant', async () 
   assert.equal(await response?.text(), 'medium');
 });
 
-test('a transient S3 failure recovers through the original image', async () => {
+test('a transient failure recovers by retrying the same key and keeps its cache policy', async () => {
   let attempts = 0;
+  const calls: string[] = [];
   const handler: MediaFileHandler = async (_req, args) => {
+    calls.push(args.params.filename);
     attempts += 1;
-    return args.params.filename === 'photo.jpg'
-      ? new Response('image', { status: 200 })
-      : new Response('rate limited', { status: 500 });
+    return attempts < 3 ? new Response('busy', { status: 500 }) : stored('real variant');
   };
 
-  const response = await withMediaFallback(handler)(
+  const response = await withMediaFallback(handler, { retryDelaysMs: [0, 0] })(
     {} as Parameters<MediaFileHandler>[0],
     makeArgs('photo-1400x1867.jpg'),
   );
 
   assert.equal(response?.status, 200);
-  assert.equal(await response?.text(), 'image');
-  assert.equal(attempts, 2);
+  assert.equal(await response?.text(), 'real variant');
+  assert.equal(attempts, 3);
+  assert.deepEqual(calls, ['photo-1400x1867.jpg', 'photo-1400x1867.jpg', 'photo-1400x1867.jpg']);
+  assert.equal(response?.headers.get('cache-control'), 'max-age=14400');
+});
+
+test('retries are bounded and only then fall back to a stored copy', async () => {
+  const calls: string[] = [];
+  const handler: MediaFileHandler = async (_req, args) => {
+    calls.push(args.params.filename);
+    return args.params.filename === 'photo.jpg'
+      ? stored('original')
+      : new Response('busy', { status: 500 });
+  };
+
+  const response = await withMediaFallback(handler, { retryDelaysMs: [0, 0] })(
+    {} as Parameters<MediaFileHandler>[0],
+    makeArgs('photo-1400x1867.jpg'),
+  );
+
+  assert.equal(response?.status, 200);
+  assert.equal(await response?.text(), 'original');
+  assert.deepEqual(calls, [
+    'photo-1400x1867.jpg',
+    'photo-1400x1867.jpg',
+    'photo-1400x1867.jpg',
+    'photo.jpg',
+  ]);
+  assert.equal(response?.headers.get('cache-control'), 'no-store, max-age=0');
 });
 
 test('a request without a document looks up the media by variant filename first', async () => {
@@ -129,31 +176,57 @@ test('a request without a document looks up the media by variant filename first'
   const handler: MediaFileHandler = async (_req, args) => {
     calls.push(args.params.filename);
     return args.params.filename === 'photo.jpg'
-      ? new Response('original', { status: 200 })
+      ? stored('original')
       : new Response('missing', { status: 500 });
   };
   const { findCalls, req } = mediaRequest();
 
-  const response = await withMediaFallback(handler)(
+  const response = await withMediaFallback(handler, { retryDelaysMs: [] })(
     req,
-    makeArgs('photo-1400x1867.jpg', false, false),
+    makeArgs('photo-1400x1867.jpg', { includeDoc: false, prefix: null }),
   );
 
   assert.equal(response?.status, 200);
   assert.equal(await response?.text(), 'original');
   assert.deepEqual(calls, ['photo-1400x1867.jpg', 'photo.jpg']);
   assert.equal(findCalls.length, 1);
-  assert.equal(findCalls[0]?.overrideAccess, false);
-  assert.match(JSON.stringify(findCalls[0]?.where), /variants\.large\.filename/);
+  const query = findCalls[0];
+  assert.equal(query?.overrideAccess, false);
+  assert.equal(query?.draft, true);
+  assert.equal(query?.showHiddenFields, true);
+  assert.match(JSON.stringify(query?.where), /variants\.large\.filename/);
+  // The actual `_next/image` shape has no prefix query, so nothing narrows the lookup.
+  assert.doesNotMatch(JSON.stringify(query?.where), /"prefix"/);
+});
+
+test('a prefix query only narrows the lookup when the collection persists that field', async () => {
+  const handler: MediaFileHandler = async (_req, args) =>
+    args.params.filename === 'photo.jpg'
+      ? stored('original')
+      : new Response('missing', { status: 500 });
+
+  const withField = mediaRequest();
+  await withMediaFallback(handler, { retryDelaysMs: [] })(
+    withField.req,
+    makeArgs('photo-1400x1867.jpg', { includeDoc: false }),
+  );
+  assert.match(JSON.stringify(withField.findCalls[0]?.where), /"prefix"/);
+
+  const withoutField = mediaRequest(doc, { hasPrefixField: false });
+  await withMediaFallback(handler, { retryDelaysMs: [] })(
+    withoutField.req,
+    makeArgs('photo-1400x1867.jpg', { includeDoc: false }),
+  );
+  assert.doesNotMatch(JSON.stringify(withoutField.findCalls[0]?.where), /"prefix"/);
 });
 
 test('a document lookup without a visible media doc keeps the original failure', async () => {
   const { req } = mediaRequest(null);
   const handler: MediaFileHandler = async () => new Response('missing', { status: 500 });
 
-  const response = await withMediaFallback(handler)(
+  const response = await withMediaFallback(handler, { retryDelaysMs: [] })(
     req,
-    makeArgs('photo-1400x1867.jpg', false, false),
+    makeArgs('photo-1400x1867.jpg', { includeDoc: false }),
   );
 
   assert.equal(response?.status, 500);
@@ -161,11 +234,11 @@ test('a document lookup without a visible media doc keeps the original failure',
 
 test('a thrown storage error still falls back to the original image', async () => {
   const handler: MediaFileHandler = async (_req, args) => {
-    if (args.params.filename === 'photo.jpg') return new Response('original', { status: 200 });
+    if (args.params.filename === 'photo.jpg') return stored('original');
     throw new Error('S3 request failed');
   };
 
-  const response = await withMediaFallback(handler)(
+  const response = await withMediaFallback(handler, { retryDelaysMs: [] })(
     {} as Parameters<MediaFileHandler>[0],
     makeArgs('photo-1400x1867.jpg'),
   );
@@ -178,34 +251,69 @@ test('a working variant is returned without an extra request', async () => {
   let attempts = 0;
   const handler: MediaFileHandler = async () => {
     attempts += 1;
-    return new Response('image', { status: 200 });
+    return stored('image');
   };
 
-  await withMediaFallback(handler)(
-    {} as Parameters<MediaFileHandler>[0],
-    makeArgs('photo-1400x1867.jpg'),
-  );
+  const response = await withMediaFallback(handler)({} as Parameters<MediaFileHandler>[0], makeArgs('photo-1400x1867.jpg'));
 
   assert.equal(attempts, 1);
+  assert.equal(response?.headers.get('cache-control'), 'max-age=14400');
 });
 
-test('transform and explicit original requests never fall back', async () => {
+test('transform requests retry the same source but never fall back', async () => {
+  const calls: string[] = [];
   let attempts = 0;
-  const handler: MediaFileHandler = async () => {
+  const handler: MediaFileHandler = async (_req, args) => {
+    calls.push(args.params.filename);
     attempts += 1;
+    return attempts < 3 ? new Response('busy', { status: 500 }) : stored('source');
+  };
+
+  const args = makeArgs('photo-1400x1867.jpg');
+  args.params.operation = 'transform' as typeof args.params.operation;
+  const response = await withMediaFallback(handler, { retryDelaysMs: [0, 0] })(
+    {} as Parameters<MediaFileHandler>[0],
+    args,
+  );
+
+  assert.equal(response?.status, 200);
+  assert.deepEqual(calls, ['photo-1400x1867.jpg', 'photo-1400x1867.jpg', 'photo-1400x1867.jpg']);
+});
+
+test('a failing transform request never substitutes another image', async () => {
+  const calls: string[] = [];
+  const handler: MediaFileHandler = async (_req, args) => {
+    calls.push(args.params.filename);
     return new Response('missing', { status: 500 });
   };
 
-  const transformArgs = makeArgs('photo-1400x1867.jpg');
-  transformArgs.params.operation = 'transform' as typeof transformArgs.params.operation;
-  await withMediaFallback(handler)(
+  const args = makeArgs('photo-1400x1867.jpg');
+  args.params.operation = 'transform' as typeof args.params.operation;
+  const response = await withMediaFallback(handler, { retryDelaysMs: [0, 0] })(
     {} as Parameters<MediaFileHandler>[0],
-    transformArgs,
-  );
-  await withMediaFallback(handler)(
-    {} as Parameters<MediaFileHandler>[0],
-    makeArgs('photo.jpg', true),
+    args,
   );
 
-  assert.equal(attempts, 2);
+  assert.equal(response?.status, 500);
+  assert.deepEqual(calls, [
+    'photo-1400x1867.jpg',
+    'photo-1400x1867.jpg',
+    'photo-1400x1867.jpg',
+  ]);
+});
+
+test('an explicit original request never falls back', async () => {
+  const calls: string[] = [];
+  const handler: MediaFileHandler = async (_req, args) => {
+    calls.push(args.params.filename);
+    return new Response('missing', { status: 500 });
+  };
+
+  const response = await withMediaFallback(handler, { retryDelaysMs: [] })(
+    {} as Parameters<MediaFileHandler>[0],
+    makeArgs('photo.jpg', { isOriginal: true }),
+  );
+
+  assert.equal(response?.status, 500);
+  assert.deepEqual(calls, ['photo.jpg']);
 });
