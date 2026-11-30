@@ -47,8 +47,14 @@ test('the active Payload config can be registered and resolved once', async () =
 });
 
 test('search resolves a legacy FAQ index row into a linkable result', async () => {
+  const categoryId = '507f1f77bcf86cd799439011';
   const payload = {
     findByID: async ({ collection, id }: { collection: string; id: string }) => {
+      if (collection === 'faq-categories') {
+        assert.equal(id, categoryId);
+        return { id, title: 'Embroidery' };
+      }
+
       assert.equal(collection, 'faqs');
       assert.equal(id, 'faq-1');
       return {
@@ -56,6 +62,8 @@ test('search resolves a legacy FAQ index row into a linkable result', async () =
         _status: 'published',
         question: 'Do you ship outside Canada?',
         keyId: 'shipping',
+        category: categoryId,
+        createdBy: 'internal-user',
         answer: {
           root: {
             children: [{ type: 'paragraph', children: [{ type: 'text', text: 'Yes.' }] }],
@@ -73,6 +81,18 @@ test('search resolves a legacy FAQ index row into a linkable result', async () =
   assert.equal(result?.title, 'Do you ship outside Canada?');
   assert.equal(result?.slug, 'shipping');
   assert.equal(result?.excerpt, 'Yes.');
+  assert.equal(result?.category, 'Embroidery');
+  assert.deepEqual(Object.keys(result ?? {}).sort(), [
+    'category',
+    'excerpt',
+    'id',
+    'publishDate',
+    'readTime',
+    'sections',
+    'slug',
+    'tags',
+    'title',
+  ]);
 });
 
 test('search omits drafts and rows with no usable title or slug', async () => {

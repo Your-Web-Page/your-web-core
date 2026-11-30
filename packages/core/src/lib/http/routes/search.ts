@@ -1,7 +1,7 @@
 /** Handler for `api/core/search`, called by the universal API dispatcher. */
 import { type CollectionSlug, type Payload, type Where } from 'payload';
 import { getPayloadClient } from '../../cms/client.js';
-import { toPost } from '../../cms/mappers.js';
+import { categoryTitle, toPost } from '../../cms/mappers.js';
 import { lexicalToPlainText } from '../../lexical/text.js';
 import {
   CONTENT_SECTION_KEYS,
@@ -23,11 +23,24 @@ export type SearchIndexItem = {
 };
 
 /** A search result that can be linked to a public route. */
-export type PublicSearchDocument = Record<string, unknown> & {
-  id: string | number;
+export type PublicSearchDocument = {
+  id: string;
   title: string;
   slug: string;
+  category: string;
+  excerpt: string;
+  tags: string[];
+  publishDate: string;
+  readTime: number;
+  sections: unknown[];
 };
+
+const CATEGORY_COLLECTIONS: Partial<Record<string, CollectionSlug>> = {
+  faqs: 'faq-categories',
+  projects: 'project-types',
+  posts: 'post-categories',
+};
+const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
 function text(value: unknown): string {
   return typeof value === 'string' ? value.trim() : '';
@@ -44,34 +57,65 @@ function relationId(value: unknown): string | number | null {
   return stringValue && stringValue !== '[object Object]' ? stringValue : null;
 }
 
-function normalizeSearchDocument(
+async function categoryLabel(
+  value: unknown,
+  item: SearchIndexItem,
+  payload: PayloadReader,
+  relationTo: string,
+): Promise<string> {
+  const populated = categoryTitle(value);
+  if (populated) return populated;
+
+  const candidate = text(value) || text(item.category);
+  if (!candidate || !OBJECT_ID.test(candidate)) return candidate;
+
+  const collection = CATEGORY_COLLECTIONS[relationTo];
+  if (!collection) return '';
+
+  const category = (await payload
+    .findByID({
+      collection,
+      id: candidate,
+      depth: 0,
+      overrideAccess: true,
+      disableErrors: true,
+    })
+    .catch(() => null)) as { title?: unknown } | null;
+  return text(category?.title);
+}
+
+async function normalizeSearchDocument(
   source: Record<string, unknown>,
   item: SearchIndexItem,
-): PublicSearchDocument | null {
+  payload: PayloadReader,
+  relationTo: string,
+): Promise<PublicSearchDocument | null> {
   if (typeof source._status === 'string' && source._status !== 'published') return null;
 
   const title = text(source.title) || text(source.question) || text(item.title);
   const slug = text(source.slug) || text(source.keyId) || text(item.slug);
   if (!title || !slug) return null;
 
-  const excerpt =
+  const excerpt = (
     text(source.excerpt) ||
     text(source.summary) ||
     text(source.short) ||
     lexicalToPlainText(source.answer).trim() ||
-    text(item.excerpt);
+    text(item.excerpt)
+  ).slice(0, 300);
 
   return {
-    ...source,
-    id: (source.id as string | number | undefined) ?? item.id,
+    id: String(source.id ?? item.id),
     title,
     slug,
-    category: text(source.category) || text(item.category) || 'Guide',
+    category: await categoryLabel(source.category, item, payload, relationTo),
     excerpt,
-    tags: source.tags ?? [],
-    publishDate: source.publishDate ?? '',
-    readTime: source.readTime ?? 5,
-    sections: source.sections ?? [],
+    tags: Array.isArray(source.tags)
+      ? source.tags.filter((tag): tag is string => typeof tag === 'string')
+      : [],
+    publishDate: text(source.publishDate),
+    readTime: 5,
+    sections: [],
   };
 }
 
@@ -105,7 +149,7 @@ export async function resolveSearchDocument(
     }
   }
 
-  return source ? normalizeSearchDocument(source, item) : null;
+  return source ? normalizeSearchDocument(source, item, payload, relationTo) : null;
 }
 
 /** GET. */

@@ -1,5 +1,13 @@
 # @your-web-page/yourweb-core
 
+## 0.8.3
+
+### Patch Changes
+
+- Return a strict public projection for non-post search results, resolve FAQ and
+  project category labels, and stop exposing internal Payload fields through the
+  public search endpoint.
+
 ## 0.8.2
 
 ### Patch Changes
