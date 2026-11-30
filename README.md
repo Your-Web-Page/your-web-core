@@ -82,7 +82,7 @@ owner, and the registry is `npm.pkg.github.com`.
 a manual workflow run or a `v*` tag. It uses the workflow `GITHUB_TOKEN` with
 `packages: write`; no personal npm token is stored in the repository. The
 published package is
-[`@abdulmalik813/yourweb-core`](https://github.com/abdulmalik813/your-web-core/pkgs/npm/yourweb-core).
+[`@abdulmalik813/yourweb-core`](https://github.com/abdulmalik813/your-web-core/pkgs/npm/yourweb-core). The source repository now lives at [Your-Web-Page/your-web-core](https://github.com/Your-Web-Page/your-web-core).
 
 ## Packing
 

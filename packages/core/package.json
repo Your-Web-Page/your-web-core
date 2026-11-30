@@ -5,7 +5,7 @@
   "type": "module",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/abdulmalik813/your-web-core.git",
+    "url": "git+https://github.com/Your-Web-Page/your-web-core.git",
     "directory": "packages/core"
   },
   "publishConfig": {
