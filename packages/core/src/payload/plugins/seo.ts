@@ -47,10 +47,12 @@ async function getBrandName(req: PayloadRequest): Promise<string> {
 }
 
 /** createSeoPlugin. */
-export function createSeoPlugin() {
+export function createSeoPlugin(
+  options: { collections?: readonly string[]; globals?: readonly string[] } = {},
+) {
   return seoPlugin({
-    collections: [...SEO_COLLECTION_SLUGS],
-    globals: ['settings', ...Object.values(SECTION_PAGE_GLOBALS)],
+    collections: [...(options.collections ?? SEO_COLLECTION_SLUGS)],
+    globals: [...(options.globals ?? ['settings', ...Object.values(SECTION_PAGE_GLOBALS)])],
     uploadsCollection: 'media',
     tabbedUI: true,
     generateTitle: async ({ doc, globalSlug, req }) => {

@@ -7,18 +7,31 @@
 import type { CollectionConfig, Config, GlobalConfig, Plugin } from 'payload';
 import type { SeedPack } from './payload/seed/index.js';
 
+/** Admin settings where core can supply the auth collection default. */
+export type SiteAdminConfig = Omit<NonNullable<Config['admin']>, 'user'> & {
+  user?: string;
+};
+
 /** Everything the core needs to build one site's Payload config. */
 export interface SiteDefinition {
   /** Brand name, used for admin defaults and future log labels. */
   brand: string;
   /** Admin panel configuration, including the site's import map and components. */
-  admin: NonNullable<Config['admin']>;
+  admin: SiteAdminConfig;
   /** Extra collections appended to core's standard schema. */
   collections?: CollectionConfig[];
   /** Extra globals appended to core's standard globals. */
   globals?: GlobalConfig[];
   /** Extra plugins appended after core's standard plugin stack. */
   plugins?: Plugin[];
+  /** Extra collection slugs that should support redirects. */
+  redirectCollections?: string[];
+  /** Extra collection slugs that should be indexed by search. */
+  searchCollections?: string[];
+  /** Extra collection slugs that should receive SEO fields. */
+  seoCollections?: string[];
+  /** Extra global slugs that should receive SEO fields. */
+  seoGlobals?: string[];
   /** Site content pack used by the built-in seed endpoints. */
   seedPack?: SeedPack;
   /** Instructions and server label for the site's MCP endpoint. */

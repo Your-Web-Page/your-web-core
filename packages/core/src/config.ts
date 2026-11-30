@@ -51,7 +51,16 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     email: site.email ?? createEmailAdapter(),
     collections: [...coreCollections, ...(site.collections ?? [])],
     globals: [...coreGlobals, ...(site.globals ?? [])],
-    plugins: [...corePlugins({ mcp: site.mcp }), ...(site.plugins ?? [])],
+    plugins: [
+      ...corePlugins({
+        mcp: site.mcp,
+        redirectCollections: site.redirectCollections,
+        searchCollections: site.searchCollections,
+        seoCollections: site.seoCollections,
+        seoGlobals: site.seoGlobals,
+      }),
+      ...(site.plugins ?? []),
+    ],
     jobs: site.jobs ?? coreJobs,
     editor: site.editor ?? macroEditor(),
     endpoints,

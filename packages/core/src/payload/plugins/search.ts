@@ -42,9 +42,11 @@ async function resolveCategory(
 }
 
 /** createSearchPlugin. */
-export function createSearchPlugin() {
+export function createSearchPlugin(
+  options: { collections?: readonly string[] } = {},
+) {
   return searchPlugin({
-    collections: [...SEARCH_COLLECTION_SLUGS],
+    collections: [...(options.collections ?? SEARCH_COLLECTION_SLUGS)],
     defaultPriorities: {
       pages: 20,
       services: 15,

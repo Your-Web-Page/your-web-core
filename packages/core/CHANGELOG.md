@@ -1,5 +1,11 @@
 # @yourweb/core
 
+## 0.5.0
+
+### Minor Changes
+
+- Core now supplies the admin auth collection, Canadian timezone choices and live-preview wiring by default. Sites can keep adding Payload features and register extra collection/global slugs for redirects, search and SEO.
+
 ## 0.4.2
 
 ### Patch Changes

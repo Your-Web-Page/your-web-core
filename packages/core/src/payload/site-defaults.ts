@@ -35,25 +35,58 @@ import { Navigation } from './globals/Navigation.js';
 import { Footer } from './globals/Footer.js';
 import { Settings } from './globals/Settings.js';
 import { Social } from './globals/Social.js';
-import { SECTION_PAGES } from './globals/SectionPages.js';
+import { SECTION_PAGE_GLOBALS, SECTION_PAGES } from './globals/SectionPages.js';
 import { migrateContentSections } from '../lib/site/section-migrations.js';
 import { migrateSocialGlobalSlug } from '../lib/site/social-global-migration.js';
 import { syncCollectionLabels } from '../lib/site/collection-labels.js';
 import { syncSectionFlags } from '../lib/site/section-flags.js';
-import { REDIRECT_COLLECTION_SLUGS } from './collection-slugs.js';
+import { livePreviewBreakpoints, livePreviewUrl } from '../lib/preview/live-preview.js';
+import {
+  REDIRECT_COLLECTION_SLUGS,
+  SEARCH_COLLECTION_SLUGS,
+  SEO_COLLECTION_SLUGS,
+} from './collection-slugs.js';
+
+type AdminConfig = NonNullable<Config['admin']>;
+
+/** The timezone choices shared by the Canadian sites. */
+export const coreTimezones: AdminConfig['timezones'] = {
+  defaultTimezone: 'America/Halifax',
+  supportedTimezones: [
+    { label: 'Atlantic (Halifax)', value: 'America/Halifax' },
+    { label: 'Newfoundland (St. John’s)', value: 'America/St_Johns' },
+    { label: 'Eastern (Toronto)', value: 'America/Toronto' },
+    { label: 'Central (Winnipeg)', value: 'America/Winnipeg' },
+    { label: 'Mountain (Edmonton)', value: 'America/Edmonton' },
+    { label: 'Pacific (Vancouver)', value: 'America/Vancouver' },
+    { label: 'UTC', value: 'UTC' },
+  ],
+};
+
+/** The shared same-origin live-preview URL builder. */
+export const coreLivePreview: AdminConfig['livePreview'] = {
+  url: ({ data, collectionConfig, globalConfig, req }) =>
+    livePreviewUrl({ data, collectionConfig, globalConfig, payload: req.payload }),
+  breakpoints: livePreviewBreakpoints,
+  openByDefault: true,
+};
 
 /**
  * Build the admin config from the site's panel and brand.
  *
- * Sites still own their import map, component paths and preview URL; core
- * fills the brand-derived defaults so a new site does not repeat them.
+ * Sites own their import map, icons and component paths; core fills the
+ * brand-derived title, timezone choices and live-preview wiring.
  */
 export function coreAdmin(site: {
   brand: string;
-  admin: NonNullable<Config['admin']>;
-}): NonNullable<Config['admin']> {
+  admin: Omit<AdminConfig, 'user'> & { user?: string };
+}): AdminConfig {
+  const { timezones, livePreview, user, ...admin } = site.admin;
   return {
-    ...site.admin,
+    ...admin,
+    user: user ?? Users.slug,
+    timezones: timezones ?? coreTimezones,
+    livePreview: livePreview ?? coreLivePreview,
     meta: {
       titleSuffix: `- ${site.brand} CMS`,
       ...site.admin.meta,
@@ -95,18 +128,52 @@ export interface CoreMcpOptions {
   serverName?: string;
 }
 
+/** Extra collection/global coverage a site can add to the core plugins. */
+export interface CorePluginExtensions {
+  /** Additional collection slugs with public detail URLs and redirects. */
+  redirectCollections?: readonly string[];
+  /** Additional collection slugs indexed by search. */
+  searchCollections?: readonly string[];
+  /** Additional collection slugs with SEO fields. */
+  seoCollections?: readonly string[];
+  /** Additional global slugs with SEO fields. */
+  seoGlobals?: readonly string[];
+}
+
+/** Merge a core list with site additions without duplicates. */
+export function mergeCollectionSlugs(
+  defaults: readonly string[],
+  additions: readonly string[] = [],
+): string[] {
+  return [...new Set([...defaults, ...additions])];
+}
+
 /** Build the default plugin stack in the order the admin expects. */
-export function corePlugins(options: {
-  mcp?: CoreMcpOptions;
-} = {}): Plugin[] {
+export function corePlugins(
+  options: { mcp?: CoreMcpOptions } & CorePluginExtensions = {},
+): Plugin[] {
   return [
     createMediaStoragePlugin(),
     redirectsPlugin({
-      collections: [...REDIRECT_COLLECTION_SLUGS],
+      collections: mergeCollectionSlugs(
+        REDIRECT_COLLECTION_SLUGS,
+        options.redirectCollections,
+      ),
       overrides: { admin: { group: 'System' } },
     }),
-    createSearchPlugin(),
-    createSeoPlugin(),
+    createSearchPlugin({
+      collections: mergeCollectionSlugs(
+        SEARCH_COLLECTION_SLUGS,
+        options.searchCollections,
+      ),
+    }),
+    createSeoPlugin({
+      collections: mergeCollectionSlugs(SEO_COLLECTION_SLUGS, options.seoCollections),
+      globals: mergeCollectionSlugs(
+        ['settings', ...Object.values(SECTION_PAGE_GLOBALS)],
+        options.seoGlobals,
+      ),
+    }),
     createFormBuilderPlugin(),
     createMcpPlugin(options.mcp),
   ];
