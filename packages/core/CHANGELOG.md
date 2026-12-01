@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.13.1
+
+### Patch Changes
+
+- [`f0f7416`](https://github.com/Your-Web-Page/your-web-core/commit/f0f7416ab1f94eca9e6d77a93e2f607c18dbaf7a) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Keep existing page slugs valid under the generated singular-slug contract. Pages may still use CMS-owned paths such as `home`, `about`, `privacy` and `sitemap`; only group child collections use the stricter section reserved list.
+
 ## 0.13.0
 
 ### Minor Changes
