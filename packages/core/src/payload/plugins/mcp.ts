@@ -9,6 +9,7 @@ import {
   publishSocialEntry,
 } from '../../lib/socials/publish-request.js';
 import { buildSocialStatus } from '../../lib/socials/status.js';
+import { getSiteCollectionDefinitions } from '../site-collection-registry.js';
 
 /**
  * Instructions MCP clients read before writing content. Kept in one place so the
@@ -33,6 +34,11 @@ interface McpPluginOptions {
 /** createMcpPlugin. *//** createMcpPlugin. */
 export function createMcpPlugin(options: McpPluginOptions = {}) {
   const contentGuide = options.contentGuide ?? DEFAULT_CONTENT_GUIDE;
+  const publishableCollections = [
+    'posts',
+    'projects',
+    ...getSiteCollectionDefinitions().map((definition) => definition.slug),
+  ];
   return mcpPlugin({
     mcp: {
       serverOptions: {
@@ -527,7 +533,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
 
       publishToSocial: defineTool({
         description:
-          'Publish a post or project to Facebook, Instagram, LinkedIn, or Google Business Profile. The entry must already be published (not a draft). The image fallback chain is: entry image → entry SEO image → Settings SEO image → /og-default.jpg. For projects on Google Business Profile, the image is added to the business photos rather than creating a Local Post. Saves the platform postId and timestamp on the document.',
+          'Publish a post, project or registered site collection entry to Facebook, Instagram, LinkedIn, or Google Business Profile. The entry must already be published (not a draft) and its placement must be enabled in the publishing policy. The image fallback chain is: entry image → entry SEO image → group default → Settings SEO image → /og-default.jpg. For projects on Google Business Profile, the image is added to the business photos rather than creating a Local Post. Saves the platform postId and timestamp on the document.',
         annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
         input: {
           type: 'object',
@@ -538,9 +544,9 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
             },
             collection: {
               type: 'string',
-              enum: ['posts', 'projects'],
+              enum: publishableCollections,
               description:
-                '"posts" to publish a post; "projects" to publish a project.',
+                '"posts", "projects", or a registered site collection slug.',
             },
             channel: {
               type: 'string',
@@ -560,8 +566,10 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
         const channel = input.channel as string;
 
         if (!id) return fail('A document id is required.');
-        if (collection !== 'posts' && collection !== 'projects') {
-          return fail('collection must be "posts" or "projects".');
+        if (!publishableCollections.includes(collection)) {
+          return fail(
+            `collection must be ${publishableCollections.map((value) => `"${value}"`).join(', ')}.`,
+          );
         }
         if (!isSocialPublishChannel(channel)) {
           return fail('channel must be "facebook", "instagram", "linkedin", or "googleProfile".');
@@ -571,7 +579,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
         if (!base) return fail('NEXT_PUBLIC_SERVER_URL is not configured.');
 
         try {
-          const entry = await loadEntry(req.payload, collection as 'posts' | 'projects', id);
+          const entry = await loadEntry(req.payload, collection, id, true);
           const result = await publishSocialEntry({ base, channel, entry, payload: req.payload });
           return {
             content: [{ type: 'text' as const, text: result.message }],

@@ -13,6 +13,7 @@ import {
 import { cleanEmailText } from '../email/text.js';
 import { lexicalToPlainText } from '../lexical/text.js';
 import { normalizeEmailAddress } from '../site/contact.js';
+import { isPostEmailPlacementEnabled } from '../publishing/post-email-policy.js';
 
 /** Summary counts of succeeded and failed subscriber email deliveries. */
 export interface PostDelivery {
@@ -45,6 +46,11 @@ export class PostMailer {
     if (!isPostEmailEnabled(email)) {
       throw new Error(
         'Email publishing is disabled. Enable it in the Social Integration settings before sending.',
+      );
+    }
+    if (!isPostEmailPlacementEnabled(posts)) {
+      throw new Error(
+        'Email is not enabled for this post in the publishing policy.',
       );
     }
     // Replies go to the site's contact address, which lives in Macros.
