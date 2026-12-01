@@ -574,7 +574,9 @@ function PublishingPanelFor({
                 {reason
                   ? reason
                   : previous
-                    ? `Last published ${formatWhen(previous)}. Publishing again creates another post.`
+                    ? placement.channel === 'email'
+                      ? `Last sent ${formatWhen(previous)}. Sending again emails every active subscriber again.`
+                      : `Last published ${formatWhen(previous)}. Publishing again creates another post.`
                     : placement.channel === 'email'
                       ? 'Sends to every active subscriber. It cannot be recalled.'
                       : 'Ready to publish.'}

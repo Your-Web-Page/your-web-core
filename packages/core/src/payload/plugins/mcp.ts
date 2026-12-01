@@ -56,7 +56,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
       },
       posts: {
         description:
-          'Posts: title, excerpt, category, tags, publishDate/isoDate, readTime and lexical rich-text content. Each post can be emailed to subscribers via sendPost, and published to Facebook, Instagram, LinkedIn or Google Business Profile via publishToSocial. Drafts and scheduled publish are supported.',
+          'Posts: title, excerpt, category, tags, publishDate/isoDate, readTime and lexical rich-text content. Each post can be emailed to subscribers via sendPost, and published to Facebook, Instagram, LinkedIn or Google Business Profile updates via publishToSocial. Drafts and scheduled publish are supported.',
       },
       services: {
         description:
@@ -64,7 +64,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
       },
       projects: {
         description:
-          'Projects: type (relationship to project-types), tags, role, summary, challenge, approach and outcomes. Each entry can be published to Facebook, Instagram, LinkedIn or the Google Business photos via publishToSocial. The Publishing tab in the admin shows channel status.',
+          'Projects: type (relationship to project-types), tags, role, summary, challenge, approach and outcomes. Each entry can be published to Facebook, Instagram, LinkedIn, Google Business Profile updates, or Google Business photos via publishToSocial. Pass placement google-updates or google-photos for Google. The Publishing tab in the admin shows each destination status.',
       },
       'project-types': {
         description:
@@ -152,7 +152,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
       },
       'social-integration': {
         description:
-          'Social Integration (formerly Social): subscriber-email settings and template, Meta app plus Facebook and Instagram accounts, LinkedIn, and Google Business Profile credentials. Hidden credentials must never be read back or written through MCP. Use the socialStatus resource for connection state; OAuth connections and secret changes happen in the admin panel.',
+          'Social Integration (formerly Social): the site-wide email switch, Meta app plus Facebook and Instagram accounts, LinkedIn, and Google Business Profile credentials. Subscriber email subject, sender and HTML live on the Posts publishing page (publishing-posts). Hidden credentials must never be read back or written through MCP. Use the socialStatus resource for connection state; OAuth connections and secret changes happen in the admin panel.',
       },
     },
     resources: {
@@ -542,7 +542,16 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
           return fail('No email provider is configured (SMTP_HOST).');
         }
 
-        const result = await new PostMailer(req.payload, getServerSideURL()).send(posts);
+        let result;
+        try {
+          result = await new PostMailer(req.payload, getServerSideURL()).send(posts);
+        } catch (error) {
+          return fail(
+            error instanceof Error
+              ? `Unable to send this Post: ${error.message} Check delivery before retrying.`
+              : 'Unable to send this Post. Check delivery before retrying.',
+          );
+        }
 
         if (result.sent > 0) {
           await req.payload.update({
@@ -565,8 +574,8 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
             {
               type: 'text' as const,
               text: result.failed
-                ? `Sent to ${result.sent} subscribers; ${result.failed} deliveries failed.`
-                : `Sent to ${result.sent} subscribers.`,
+                ? `Sent to ${result.sent} subscriber${result.sent === 1 ? '' : 's'}; ${result.failed} deliver${result.failed === 1 ? 'y' : 'ies'} failed.`
+                : `Sent to ${result.sent} subscriber${result.sent === 1 ? '' : 's'}.`,
             },
           ],
           isError: result.failed > 0,
@@ -575,7 +584,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
 
       publishToSocial: defineTool({
         description:
-          'Publish a post, project or registered site collection entry to Facebook, Instagram, LinkedIn, or Google Business Profile. The entry must already be published (not a draft) and its placement must be enabled in the publishing policy. The image fallback chain is: entry image → entry SEO image → group default → Settings SEO image → /og-default.jpg. For projects on Google Business Profile, the image is added to the business photos rather than creating a Local Post. Saves the platform postId and timestamp on the document.',
+          'Publish a post, project or registered site collection entry to Facebook, Instagram, LinkedIn, or Google Business Profile. The entry must already be published (not a draft) and its placement must be enabled in the publishing policy. The image fallback chain is: entry image → entry SEO image → group default → Settings SEO image → /og-default.jpg. Google Business Profile requires placement: google-updates creates a Local Post and google-photos uploads a business photo. Saves the placement-specific platform postId and timestamp on the document.',
         annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
         input: {
           type: 'object',
@@ -600,7 +609,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
               type: 'string',
               enum: PUBLISHING_PLACEMENT_IDS,
               description:
-                'Optional independently controlled destination. Use google-updates for a Google Business Profile Local Post and google-photos for a business photo; without it, Projects default to google-photos for compatibility.',
+                'Required for Google Business Profile. Use google-updates for a Local Post and google-photos for a business photo. Optional for the other channels, which default to their feed placement.',
             },
           },
           required: ['id', 'collection', 'channel'],
@@ -615,6 +624,12 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
         const placement = isPublishingPlacement(input.placement)
           ? input.placement
           : undefined;
+
+        if (channel === 'googleProfile' && !placement) {
+          return fail(
+            'Google Business Profile requires placement "google-updates" or "google-photos".',
+          );
+        }
 
         if (!id) return fail('A document id is required.');
         if (!publishableCollections.includes(collection)) {

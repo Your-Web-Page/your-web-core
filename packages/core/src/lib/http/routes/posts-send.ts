@@ -6,6 +6,11 @@ import { PostMailer, type PostEmailOverride } from '../../posts/PostMailer.js';
 import { loadGroupPublishingPolicy } from '../../publishing/defaults.js';
 import { isPostEmailPlacementEnabled } from '../../publishing/post-email-policy.js';
 
+/** Human-readable subscriber count for the send response. */
+function subscriberCount(count: number): string {
+  return `${count} subscriber${count === 1 ? '' : 's'}`;
+}
+
 /** Read the editable email values a send may carry. */
 function parseEmailOverride(value: unknown): PostEmailOverride | undefined {
   if (!value || typeof value !== 'object') return undefined;
@@ -129,8 +134,8 @@ export async function POST(request: Request) {
     }
 
     let message = result.failed
-      ? `Sent to ${result.sent} subscribers; ${result.failed} deliveries failed. Sending again will resend to everyone who already received it.`
-      : `Sent to ${result.sent} subscribers.`;
+      ? `Sent to ${subscriberCount(result.sent)}; ${result.failed} deliver${result.failed === 1 ? 'y' : 'ies'} failed. Sending again will resend to everyone who already received it.`
+      : `Sent to ${subscriberCount(result.sent)}.`;
 
     if (!statusSaved) {
       message = `${message} The email was sent, but its last-sent date could not be saved. Check subscriber delivery before retrying.`;

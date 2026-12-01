@@ -43,6 +43,14 @@ function placementFields(
       type: 'checkbox',
       label: `Enable ${label}`,
       defaultValue: defaults?.enabled === true,
+      ...(adapterNote
+        ? {
+            admin: {
+              description: `${adapterNote} You can prepare the default copy and image now, but publishing stays disabled until that adapter is available.`,
+              readOnly: true,
+            },
+          }
+        : {}),
     },
     {
       name: 'text',
@@ -266,7 +274,9 @@ export function createPublishingDefaultsGlobal(
     label: `${group.label} publishing`,
     admin: {
       group: group.label,
-      description: `Defaults for every ${group.label.toLowerCase()} entry. Entries can override these values.`,
+      description: `Defaults for every ${group.label.toLowerCase()} entry. Entries can override these values.${
+        group.email ? '' : ' Subscriber email sends from Posts only.'
+      }`,
     },
     access: {
       read: ({ req }) => Boolean(req.user),
@@ -279,7 +289,7 @@ export function createPublishingDefaultsGlobal(
         defaultValue: policy.enabled ?? true,
         admin: {
           description:
-            'Turn every placement off or on for this group. Entries can still override an individual placement.',
+            'Turn every placement off or on for this group. An entry can turn a placement off, but cannot turn one on while this master switch is off.',
         },
       },
       {

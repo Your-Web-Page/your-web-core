@@ -122,6 +122,7 @@ test('Projects route Google updates and Google photos to different provider endp
     title: 'Tailored coat',
   };
   const calls: string[] = [];
+  const updates: Array<{ data: Record<string, unknown> }> = [];
   const originalFetch = globalThis.fetch;
   globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
     const path = new URL(String(input)).pathname;
@@ -149,7 +150,10 @@ test('Projects route Google updates and Google photos to different provider endp
           ? { contentRoutes: { projects: { label: 'Projects', slug: 'projects' } }, meta: {} }
           : {},
     logger: { error: () => undefined },
-    update: async () => ({}),
+    update: async (args: { data: Record<string, unknown> }) => {
+      updates.push(args);
+      return {};
+    },
   } as never;
 
   try {
@@ -175,6 +179,18 @@ test('Projects route Google updates and Google photos to different provider endp
     '/v4/locations/2/localPosts POST',
     '/v4/locations/2/media POST',
   ]);
+  const updateStatus = updates.find((entry) => 'googleUpdatesPostId' in entry.data);
+  const photoStatus = updates.find((entry) => 'googlePhotosPostId' in entry.data);
+  assert.equal(
+    updateStatus?.data.googleUpdatesPostId,
+    'accounts/1/locations/2/localPosts/update-1',
+  );
+  assert.equal(
+    photoStatus?.data.googlePhotosPostId,
+    'accounts/1/locations/2/media/photo-1',
+  );
+  assert.equal(typeof updateStatus?.data.googleUpdatesPublishedAt, 'string');
+  assert.equal(typeof photoStatus?.data.googlePhotosPublishedAt, 'string');
   registerCollectionPublishingPolicies(undefined);
 });
 
@@ -221,6 +237,19 @@ test('social publishing refuses a disabled placement before calling a provider',
     }),
     (error: Error & { status?: number }) =>
       /not enabled/.test(error.message) && error.status === 409,
+  );
+});
+
+test('Google publishing requires an explicit update or photo placement', async () => {
+  await assert.rejects(
+    publishSocialEntry({
+      base: 'https://example.com',
+      channel: 'googleProfile',
+      entry,
+      payload: fakePayload(),
+    }),
+    (error: Error & { status?: number }) =>
+      /requires placement/.test(error.message) && error.status === 400,
   );
 });
 

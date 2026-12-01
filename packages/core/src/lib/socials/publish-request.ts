@@ -175,13 +175,18 @@ function socialCaption({
   return [title, excerpt, url].filter(Boolean).join('\n\n');
 }
 
-/** Map a legacy channel to its feed/update/photo placement. */
+/** Map a legacy channel to its feed placement. */
 function publishingPlacement(
   channel: SocialPublishChannel,
-  collection: SocialCollection,
+  _collection: SocialCollection,
 ): PublishingPlacement {
   if (channel === 'googleProfile') {
-    return collection === 'projects' ? 'google-photos' : 'google-updates';
+    // Google has two independently controlled destinations. Guessing from the
+    // collection could upload a photo when the caller meant a Local Post.
+    throw new SocialPublishError(
+      'Google Business Profile requires placement "google-updates" or "google-photos".',
+      400,
+    );
   }
   return channel === 'facebook'
     ? 'facebook-feed'
