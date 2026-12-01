@@ -15,6 +15,13 @@ export {
 } from './payload/site-defaults.js';
 export { coreAdminComponents } from './payload/components/paths.js';
 export {
+  LINK_COLLECTIONS,
+  LINK_SECTIONS,
+  linkField,
+  type LinkFieldOptions,
+  type LinkSectionOption,
+} from './payload/fields/link.js';
+export {
   assertValidSiteCollections,
   createSiteCollection,
   siteCollectionSeoUrl,

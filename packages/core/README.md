@@ -201,4 +201,7 @@ A site can add its own admin components around core's defaults. Set the
 sidebar and does not want the shared View site, cache-clear or
 section-visibility links. Duplicate component paths are rendered once.
 
+Reusable field generators such as `linkField` accept the site's own collection
+and section choices. See [docs/site-fields.md](../../docs/site-fields.md).
+
 See the repository README for the full release process. MIT.

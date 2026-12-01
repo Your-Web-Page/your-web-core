@@ -4,11 +4,23 @@ import { coerceLexical } from '../../lib/lexical/text.js';
 import { validateLinkUrl } from '../../lib/routing/links.js';
 import { macroEditor } from './macroEditor.js';
 
-/** LINK_COLLECTIONS. */
+/** The default document targets for a link field. */
 export const LINK_COLLECTIONS: CollectionSlug[] = ['pages', 'services', 'projects', 'posts'];
 
-/** LinkFieldOptions interface. */
-interface LinkFieldOptions {
+/** The default section targets for a link field. */
+export const LINK_SECTIONS = [
+  { label: 'Projects', value: 'projects' },
+  { label: 'Posts', value: 'posts' },
+  { label: 'Services', value: 'services' },
+  { label: 'Testimonials', value: 'testimonials' },
+  { label: 'FAQs', value: 'faqs' },
+] as const;
+
+/** One section destination a site can expose on a link field. */
+export type LinkSectionOption = { label: string; value: string };
+
+/** Options for a reusable link field. */
+export interface LinkFieldOptions {
   /** Field name; defaults to `link`. */
   name?: string;
   /** Group label; defaults to `Link`. */
@@ -21,6 +33,13 @@ interface LinkFieldOptions {
   description?: string;
   /** Require the editor to choose internal or external. Defaults to true. */
   requiredType?: boolean;
+  /**
+   * Document collections this field can link to. Pass the site's own group
+   * collections here; core defaults to its five built-in content sections.
+   */
+  collections?: string[];
+  /** Section landing pages this field can link to. */
+  sections?: LinkSectionOption[];
 }
 
 /**
@@ -35,6 +54,8 @@ export function linkField({
   optional = false,
   description,
   requiredType = true,
+  collections = LINK_COLLECTIONS as string[],
+  sections = [...LINK_SECTIONS],
 }: LinkFieldOptions = {}): GroupField {
   const fields: Field[] = [];
 
@@ -81,7 +102,7 @@ export function linkField({
       name: 'internal',
       type: 'relationship',
       label: 'Page or entry',
-      relationTo: LINK_COLLECTIONS,
+      relationTo: collections as CollectionSlug[],
       admin: {
         condition: visible((_, siblingData: any) => siblingData?.type === 'internal'),
       },
@@ -90,13 +111,7 @@ export function linkField({
       name: 'section',
       type: 'select',
       label: 'Section',
-      options: [
-        { label: 'Projects', value: 'projects' },
-        { label: 'Posts', value: 'posts' },
-        { label: 'Services', value: 'services' },
-        { label: 'Testimonials', value: 'testimonials' },
-        { label: 'FAQs', value: 'faqs' },
-      ],
+      options: sections,
       admin: {
         condition: visible((_, siblingData: any) => siblingData?.type === 'section'),
       },

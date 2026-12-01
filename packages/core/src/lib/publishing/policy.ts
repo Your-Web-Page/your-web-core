@@ -64,6 +64,8 @@ export interface ResolvedPlacement {
   enabled: boolean;
   text: string;
   image: unknown;
+  /** The composer must resolve an image before offering this placement. */
+  imageRequired: boolean;
 }
 
 /** The complete effective publishing plan for one entry. */
@@ -177,7 +179,13 @@ export function resolvePublishingPolicy({
       // The full SEO/Settings fallback needs a Payload Settings document, so
       // the plan exposes the content candidates and `resolvePublishingImage`
       // finishes the chain at preview/publish time.
-      image: entryOverride?.image ?? content.image ?? group?.defaultImage ?? null,
+      image:
+        entryOverride?.image ??
+        content.image ??
+        content.metaImage ??
+        group?.defaultImage ??
+        null,
+      imageRequired: definition.image === 'required',
       label: definition.label,
       placement,
       text,

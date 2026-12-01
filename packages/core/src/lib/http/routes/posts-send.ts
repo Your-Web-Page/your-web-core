@@ -19,22 +19,22 @@ export async function POST(request: Request) {
     return Response.json({ message: 'Authentication required.' }, { status: 401 });
   }
 
-  if (!process.env.SMTP_HOST) {
-    return Response.json(
-      { message: 'Configure SMTP_HOST before sending posts.' },
-      { status: 503 },
-    );
-  }
-
   const social = await payload.findGlobal({
     slug: 'social-integration',
     depth: 0,
     overrideAccess: true,
   });
-  if ((social.email as { enabled?: boolean | null } | undefined)?.enabled === false) {
+  if ((social as { email?: { enabled?: boolean | null } }).email?.enabled === false) {
     return Response.json(
       { message: 'Email publishing is disabled in Social Integration settings.' },
       { status: 409 },
+    );
+  }
+
+  if (!process.env.SMTP_HOST) {
+    return Response.json(
+      { message: 'Configure SMTP_HOST before sending posts.' },
+      { status: 503 },
     );
   }
 

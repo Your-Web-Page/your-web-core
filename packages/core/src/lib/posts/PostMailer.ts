@@ -41,7 +41,7 @@ export class PostMailer {
       }),
     ]);
     // Email fields are site-owned; core only knows this structural shape.
-    const email = social.email as SiteSocialEmail | undefined;
+    const email = (social as { email?: SiteSocialEmail }).email;
     if (!isPostEmailEnabled(email)) {
       throw new Error(
         'Email publishing is disabled. Enable it in the Social Integration settings before sending.',

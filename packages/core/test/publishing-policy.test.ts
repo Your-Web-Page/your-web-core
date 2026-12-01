@@ -65,6 +65,8 @@ test('group defaults and entry overrides resolve per placement', () => {
   assert.equal(byId['email-feed'].enabled, true);
   assert.equal(byId['email-feed'].text, 'Read https://example.com/threads/spring');
   assert.equal(byId['instagram-feed'].enabled, false);
+  assert.equal(byId['instagram-feed'].imageRequired, true);
+  assert.equal(byId['facebook-feed'].imageRequired, false);
   assert.equal(byId['linkedin-feed'].enabled, false);
 });
 
