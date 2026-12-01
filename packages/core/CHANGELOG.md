@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.13.2
+
+### Patch Changes
+
+- [`9681c04`](https://github.com/Your-Web-Page/your-web-core/commit/9681c04b47c46f060dddd97b88b3da507416dc69) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Count every declared group collection in the seed's search verification, including root-only groups such as testimonials that the search plugin now indexes.
+
 ## 0.13.1
 
 ### Patch Changes
