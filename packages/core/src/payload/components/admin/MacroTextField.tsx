@@ -92,6 +92,7 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
+  const [pendingCaret, setPendingCaret] = useState<number | null>(null);
   const selectionRef = useRef<{ start: number; end: number } | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
 
@@ -162,16 +163,22 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
       const next = `${text.slice(0, start)}${token}${text.slice(end)}`;
       setValue(next);
       close();
-      requestAnimationFrame(() => {
-        const target = fieldElement();
-        if (!target) return;
-        const caret = start + token.length;
-        target.focus();
-        target.setSelectionRange(caret, caret);
-      });
+      // Apply the caret after React commits the new textarea value. A frame
+      // callback can run before that commit and restore the caret against the
+      // old value, so wait for the controlled value instead.
+      setPendingCaret(start + token.length);
     },
     [close, fieldElement, setValue, text],
   );
+
+  useEffect(() => {
+    if (pendingCaret === null) return;
+    const target = fieldElement();
+    if (!target) return;
+    target.focus();
+    target.setSelectionRange(pendingCaret, pendingCaret);
+    setPendingCaret(null);
+  }, [fieldElement, pendingCaret, text]);
 
   const handleKeyDown = useCallback(
     (event: React.KeyboardEvent<HTMLElement>) => {
