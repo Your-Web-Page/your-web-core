@@ -8,6 +8,7 @@ import { resolveEntryImage, type SocialImage } from '../media/post-image.js';
 import { getSiteCollectionDefinition } from '../../payload/site-collection-registry.js';
 import {
   PUBLISHING_PLACEMENTS,
+  isPublishingPlacement,
   type PublishingPlacement,
 } from '../publishing/placements.js';
 import {
@@ -463,6 +464,7 @@ export async function publishSocialEntry({
   entry,
   imageId,
   payload,
+  placement: requestedPlacement,
 }: {
   base: string;
   caption?: string | null;
@@ -470,6 +472,8 @@ export async function publishSocialEntry({
   entry: SocialEntry;
   imageId?: string | number;
   payload: Payload;
+  /** The placement the composer published, when it is not the channel default. */
+  placement?: PublishingPlacement;
 }): Promise<SocialPublishResult> {
   const social = await payload.findGlobal({
     slug: 'social-integration',
@@ -491,7 +495,18 @@ export async function publishSocialEntry({
   const enforcePolicy = Boolean(
     groupPolicy || getSiteCollectionDefinition(entry.collection),
   );
-  const placementId = publishingPlacement(channel, entry.collection);
+  const placementId = requestedPlacement ?? publishingPlacement(channel, entry.collection);
+  const placementChannel = PUBLISHING_PLACEMENTS[placementId].channel;
+  if (
+    (placementChannel === 'facebook' && channel !== 'facebook') ||
+    (placementChannel === 'instagram' && channel !== 'instagram') ||
+    (placementChannel === 'linkedin' && channel !== 'linkedin') ||
+    (placementChannel === 'google' && channel !== 'googleProfile')
+  ) {
+    throw new SocialPublishError(
+      `${PUBLISHING_PLACEMENTS[placementId].label} does not belong to ${channel}.`,
+    );
+  }
   const plan = enforcePolicy
     ? resolvePublishingPolicy({
         base,
@@ -890,6 +905,7 @@ export async function handleSocialPublishRequest({
     collection?: unknown;
     id?: unknown;
     imageId?: unknown;
+    placement?: unknown;
   };
   try {
     body = await request.json();
@@ -897,12 +913,13 @@ export async function handleSocialPublishRequest({
     return Response.json({ message: 'Invalid publishing request.' }, { status: 400 });
   }
 
-  const { caption, channel, id, imageId } = body;
+  const { caption, channel, id, imageId, placement } = body;
   const collection = forcedCollection ?? body.collection;
 
   if (
     (typeof id !== 'string' && typeof id !== 'number') ||
     (imageId !== undefined && typeof imageId !== 'string' && typeof imageId !== 'number') ||
+    (placement !== undefined && !isPublishingPlacement(placement)) ||
     !isSocialPublishChannel(channel) ||
     !isSocialCollection(collection)
   ) {
@@ -918,6 +935,7 @@ export async function handleSocialPublishRequest({
       entry,
       ...(typeof imageId === 'string' || typeof imageId === 'number' ? { imageId } : {}),
       payload,
+      ...(isPublishingPlacement(placement) ? { placement } : {}),
     });
 
     return Response.json(result);
