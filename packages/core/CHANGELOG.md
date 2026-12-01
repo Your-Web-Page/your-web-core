@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.9.2
+
+### Patch Changes
+
+- [`16ba60f`](https://github.com/Your-Web-Page/your-web-core/commit/16ba60fdfd565c2185740bd88470e47a513fc9a0) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Use group-neutral wording for publishing defaults and their entry-panel links, so a site alias such as Threads or From the Shop is never contradicted by core copy.
+
 ## 0.9.1
 
 ### Patch Changes
