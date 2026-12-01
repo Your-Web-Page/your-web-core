@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.14.4
+
+### Patch Changes
+
+- [`d7454db`](https://github.com/Your-Web-Page/your-web-core/commit/d7454dbfb71872a1e8152ddda31ccb64be7d5aa6) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Stop appending the static Settings config alongside the per-site Settings generated from the declared groups. The duplicate slug made Payload fail at startup with a duplicate Mongoose discriminator named `settings`.
+
 ## 0.14.3
 
 ### Patch Changes
