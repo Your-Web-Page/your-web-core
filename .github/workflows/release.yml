@@ -69,3 +69,5 @@ jobs:
 
           git push origin --tags
           git push origin main
+
+# Runs: version, tag and publish happen in this job (see "Version and publish").
