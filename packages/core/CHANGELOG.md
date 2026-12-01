@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.14.1
+
+### Patch Changes
+
+- [`1d18229`](https://github.com/Your-Web-Page/your-web-core/commit/1d182292a4904ae78f1231b0ad4694386dafb24b) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Share one Payload initialization promise between CMS readers and the preview auth check, so a page and its preview gate cannot race into a duplicate Mongoose model registration.
+
 ## 0.14.0
 
 ### Minor Changes
