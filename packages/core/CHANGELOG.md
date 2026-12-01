@@ -1,5 +1,24 @@
 # @your-web-page/yourweb-core
 
+## 0.9.0
+
+### Minor Changes
+
+- Give every publishing group its own `publishing-{collection}` defaults page.
+  Editors enable the group and each placement separately and set its default
+  copy, image and subscriber email; entries still override those values.
+- Add the data-driven publishing policy: placements are independent
+  destinations, generated site collections carry entry-level overrides, and
+  the resolver applies group defaults, entry overrides, per-placement limits
+  and the copy chain.
+- Add `SiteDefinition.siteCollections` and `createSiteCollection` for
+  site-owned public content groups, with generated schema, slugs, SEO,
+  redirects and path reservation.
+- Export the reusable `linkField` generator so a site collection can expose
+  its own link targets.
+- Let each site own its email design and region through `emailRenderer` and
+  `timeZone`; core keeps delivery mechanics only and has no email layout.
+
 ## 0.8.15
 
 ### Patch Changes
