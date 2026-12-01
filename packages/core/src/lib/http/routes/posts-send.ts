@@ -2,6 +2,11 @@
 import { getPayloadClient } from '../../cms/client.js';
 import { getServerSideURL } from '../../http/get-url.js';
 import { PostMailer } from '../../posts/PostMailer.js';
+import {
+  resolvePublishingPolicy,
+  type EntryPublishingPolicy,
+} from '../../publishing/policy.js';
+import { getCollectionPublishingPolicy } from '../../publishing/registry.js';
 
 /** POST. */
 export async function POST(request: Request) {
@@ -63,6 +68,29 @@ export async function POST(request: Request) {
         { message: 'Publish the post before sending.' },
         { status: 400 },
       );
+    }
+
+    const policy = getCollectionPublishingPolicy('posts');
+    if (policy) {
+      const plan = resolvePublishingPolicy({
+        content: { title: posts.title },
+        entry:
+          (posts as { publishingOverrides?: EntryPublishingPolicy | null })
+            .publishingOverrides ?? null,
+        group: policy,
+      });
+      const email = plan.placements.find(
+        (placement) => placement.placement === 'email-feed',
+      );
+      if (!email?.enabled) {
+        return Response.json(
+          {
+            message:
+              'Email is not enabled for this post in the publishing policy.',
+          },
+          { status: 409 },
+        );
+      }
     }
 
     const result = await new PostMailer(payload, base).send(posts);

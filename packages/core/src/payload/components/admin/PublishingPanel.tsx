@@ -65,6 +65,7 @@ type Preview = {
   };
   fields: { key: string; label: string; value: string }[];
   placements: PreviewPlacement[];
+  policyEnforced?: boolean;
   title: string;
 };
 
@@ -373,7 +374,7 @@ function PublishingPanelFor({
       setNotice({ type: 'danger', text: `Save this ${noun} before publishing it.` });
       return;
     }
-    if (!hasPublishedDoc) {
+    if (!isGroup && !hasPublishedDoc) {
       setNotice({
         type: 'danger',
         text: `Publish this ${noun} before ${sendTarget}.`,
@@ -487,6 +488,42 @@ function PublishingPanelFor({
 
   async function publish(channel: PublishChannel) {
     if (!id || publishingRef.current) return;
+
+    if (channel === 'email') {
+      if (preview?.policyEnforced && preview.email?.enabled !== true) {
+        setNotice({
+          type: 'danger',
+          text: 'Email is not enabled for this entry in the publishing policy.',
+        });
+        closeModal(`publishing-${channel}`);
+        return;
+      }
+      if (preview?.email?.error) {
+        setNotice({ type: 'danger', text: preview.email.error });
+        closeModal(`publishing-${channel}`);
+        return;
+      }
+    } else {
+      const selectedPlacement = preview?.placements.find(
+        (item) => item.placement === placementForChannel(channel, isProject),
+      );
+      if (preview?.policyEnforced && selectedPlacement && !selectedPlacement.enabled) {
+        setNotice({
+          type: 'danger',
+          text: `${selectedPlacement.label} is disabled for this entry in the publishing policy.`,
+        });
+        closeModal(`publishing-${channel}`);
+        return;
+      }
+      if (selectedPlacement?.imageRequired && !selectedPlacement.imageUrl) {
+        setNotice({
+          type: 'danger',
+          text: `${selectedPlacement.label} needs an image before it can publish.`,
+        });
+        closeModal(`publishing-${channel}`);
+        return;
+      }
+    }
 
     publishingRef.current = true;
     setBusyChannel(channel);

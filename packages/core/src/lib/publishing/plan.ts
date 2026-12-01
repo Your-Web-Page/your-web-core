@@ -8,6 +8,7 @@ import type { CollectionSlug, Payload } from 'payload';
 import type { Post, Setting } from '../../payload-types.js';
 import { queryMacroMap } from '../cms/macros.js';
 import { getPostEmailRenderer } from '../email/renderer.js';
+import { getSiteCollectionDefinition } from '../../payload/site-collection-registry.js';
 import {
   isPostEmailEnabled,
   postEmailFrom,
@@ -58,6 +59,8 @@ export type PublishingPreview = {
   id: string | number;
   noun: string;
   placements: PublishingPreviewPlacement[];
+  /** True when the collection has a policy the server enforces. */
+  policyEnforced: boolean;
   title: string;
 };
 
@@ -91,7 +94,7 @@ export async function buildPublishingPreview({
   policy?: GroupPublishingPolicy;
 }): Promise<PublishingPreview> {
   const [entry, settings, social] = await Promise.all([
-    loadEntry(payload, collection, id),
+    loadEntry(payload, collection, id, true),
     payload.findGlobal({ slug: 'settings', depth: 2, overrideAccess: true }),
     payload.findGlobal({
       slug: 'social-integration',
@@ -119,7 +122,7 @@ export async function buildPublishingPreview({
           id,
           draft: false,
           depth: 0,
-          overrideAccess: false,
+          overrideAccess: true,
         })) as { publishingOverrides?: EntryPublishingPolicy | null }
       ).publishingOverrides ?? null,
     group: policyFor(collection, policy),
@@ -156,7 +159,7 @@ export async function buildPublishingPreview({
           id,
           draft: false,
           depth: 2,
-          overrideAccess: false,
+          overrideAccess: true,
         })) as Post;
         const macros = await queryMacroMap(payload);
         const renderEmail = await getPostEmailRenderer()({
@@ -207,6 +210,7 @@ export async function buildPublishingPreview({
     id: entry.id,
     noun: entry.noun,
     placements,
+    policyEnforced: Boolean(policy || getSiteCollectionDefinition(collection)),
     title: entry.title,
   };
 }

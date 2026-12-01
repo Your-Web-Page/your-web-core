@@ -92,6 +92,7 @@ test('a preview uses the same placement text and image as the policy', async () 
   const facebook = preview.placements.find(
     (placement) => placement.placement === 'facebook-feed',
   );
+  assert.equal(preview.policyEnforced, true);
   assert.equal(facebook?.enabled, true);
   assert.equal(facebook?.text, 'Read Hello at https://example.com/posts/hello');
   assert.equal(facebook?.imageId, 'media-1');
@@ -155,6 +156,7 @@ test('a generated group collection gets a preview and a public entry URL', async
     policy: { placements: { 'facebook-feed': { enabled: true } } },
   });
 
+  assert.equal(preview.policyEnforced, true);
   assert.equal(preview.noun, 'press mention');
   assert.equal(
     preview.fields.find((field) => field.key === 'url')?.value,

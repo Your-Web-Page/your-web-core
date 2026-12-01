@@ -7,6 +7,15 @@ import { lexicalToPlainText } from '../lexical/text.js';
 import { resolveEntryImage, type SocialImage } from '../media/post-image.js';
 import { getSiteCollectionDefinition } from '../../payload/site-collection-registry.js';
 import {
+  PUBLISHING_PLACEMENTS,
+  type PublishingPlacement,
+} from '../publishing/placements.js';
+import {
+  resolvePublishingPolicy,
+  type EntryPublishingPolicy,
+} from '../publishing/policy.js';
+import { getCollectionPublishingPolicy } from '../publishing/registry.js';
+import {
   publishFacebookPagePhoto,
   publishInstagramImage,
 } from './meta-publish.js';
@@ -43,6 +52,7 @@ type SocialEntry = {
   metaImage: unknown;
   noun: string;
   path: string;
+  publishingOverrides?: EntryPublishingPolicy | null;
   title: string;
 };
 
@@ -154,7 +164,22 @@ function socialCaption({
   title: string;
   url: string;
 }): string {
-  return [title, excerpt, url].filter(Boolean).join('\n\n').slice(0, 2200);
+  return [title, excerpt, url].filter(Boolean).join('\n\n');
+}
+
+/** Map a legacy channel to its feed/update/photo placement. */
+function publishingPlacement(
+  channel: SocialPublishChannel,
+  collection: SocialCollection,
+): PublishingPlacement {
+  if (channel === 'googleProfile') {
+    return collection === 'projects' ? 'google-photos' : 'google-updates';
+  }
+  return channel === 'facebook'
+    ? 'facebook-feed'
+    : channel === 'instagram'
+      ? 'instagram-feed'
+      : 'linkedin-feed';
 }
 
 /**
@@ -246,6 +271,7 @@ export async function loadEntry(
   payload: Payload,
   collection: SocialCollection,
   id: string | number,
+  overrideAccess = false,
 ): Promise<SocialEntry> {
   if (collection === 'posts') {
     const settings = await payload.findGlobal({
@@ -260,7 +286,7 @@ export async function loadEntry(
         id,
         draft: false,
         depth: 2,
-        overrideAccess: false,
+        overrideAccess,
       })
       .catch(() => null);
 
@@ -279,6 +305,9 @@ export async function loadEntry(
       metaImage: posts.meta?.image,
       noun: 'post',
       path: sectionPath('posts', routes, encodeURIComponent(posts.slug)),
+      publishingOverrides:
+        (posts as { publishingOverrides?: EntryPublishingPolicy | null })
+          .publishingOverrides ?? null,
       title: cleanEmailText(posts.title),
     };
   }
@@ -296,7 +325,7 @@ export async function loadEntry(
         id,
         draft: false,
         depth: 2,
-        overrideAccess: false,
+        overrideAccess,
       })
       .catch(() => null);
 
@@ -315,6 +344,9 @@ export async function loadEntry(
       metaImage: project.meta?.image,
       noun: 'project',
       path: sectionPath('projects', routes, project.slug),
+      publishingOverrides:
+        (project as { publishingOverrides?: EntryPublishingPolicy | null })
+          .publishingOverrides ?? null,
       title: cleanEmailText(project.title),
     };
   }
@@ -335,7 +367,7 @@ export async function loadEntry(
       id,
       draft: false,
       depth: 2,
-      overrideAccess: false,
+      overrideAccess,
     })
     .catch(() => null);
   const doc = entry as
@@ -372,7 +404,10 @@ export async function loadEntry(
     imageLabel: `${noun} image`,
     metaImage: doc.meta?.image,
     noun,
-    path: `${definition.path.replace(/\/$/, '')}/${encodeURIComponent(slug)}`,
+    path: `${definition.path.startsWith('/') ? definition.path.replace(/\/$/, '') : `/${definition.path.replace(/\/$/, '')}`}/${encodeURIComponent(slug)}`,
+    publishingOverrides:
+      (doc as { publishingOverrides?: EntryPublishingPolicy | null })
+        .publishingOverrides ?? null,
     title: cleanEmailText(typeof doc.title === 'string' ? doc.title : ''),
   };
 }
@@ -444,19 +479,61 @@ export async function publishSocialEntry({
   });
   const url = `${base}${entry.path}`;
   const publicUrl = isPrivateUrl(url) ? '' : url;
-  const caption = captionOverride?.trim()
-    ? captionOverride.trim().slice(0, 2200)
-    : socialCaption({
-        excerpt: entry.excerpt,
-        title: entry.title,
-        url: publicUrl,
-      });
   const publishedAt = new Date().toISOString();
   const settings = await payload.findGlobal({
     slug: 'settings',
     depth: 2,
     overrideAccess: true,
   });
+  const groupPolicy =
+    getCollectionPublishingPolicy(entry.collection) ??
+    getSiteCollectionDefinition(entry.collection)?.publishing;
+  const enforcePolicy = Boolean(
+    groupPolicy || getSiteCollectionDefinition(entry.collection),
+  );
+  const placementId = publishingPlacement(channel, entry.collection);
+  const plan = enforcePolicy
+    ? resolvePublishingPolicy({
+        base,
+        content: {
+          excerpt: entry.excerpt,
+          image: entry.image,
+          metaImage: entry.metaImage,
+          settingsImage: (settings as { meta?: { image?: unknown } }).meta?.image,
+          title: entry.title,
+          url: publicUrl || url,
+        },
+        entry: entry.publishingOverrides,
+        group: groupPolicy ?? { enabled: true, placements: {} },
+        settings,
+      })
+    : null;
+  const placement = plan?.placements.find((item) => item.placement === placementId);
+
+  if (enforcePolicy && !placement?.enabled) {
+    throw new SocialPublishError(
+      `${PUBLISHING_PLACEMENTS[placementId].label} is not enabled for this ${entry.noun} in the publishing policy.`,
+      409,
+    );
+  }
+
+  const maxLength = placement ? PUBLISHING_PLACEMENTS[placement.placement].maxLength : 2200;
+  const customCaption = captionOverride?.trim() ?? '';
+  if (customCaption.length > maxLength) {
+    throw new SocialPublishError(
+      `The ${PUBLISHING_PLACEMENTS[placementId].label} text is ${customCaption.length} characters; the limit is ${maxLength}.`,
+      400,
+    );
+  }
+  const caption = customCaption
+    ? customCaption
+    : placement?.text ||
+      socialCaption({
+        excerpt: entry.excerpt,
+        title: entry.title,
+        url: publicUrl,
+      }).slice(0, maxLength);
+
   let selectedImage: unknown;
   if (imageId !== undefined) {
     try {
@@ -476,7 +553,7 @@ export async function publishSocialEntry({
     base,
     image: entry.image,
     metaImage: entry.metaImage,
-    selectedImage,
+    selectedImage: selectedImage ?? placement?.image,
     settings,
   });
   const imageUrl = image.url;
@@ -833,7 +910,7 @@ export async function handleSocialPublishRequest({
   }
 
   try {
-    const entry = await loadEntry(payload, collection, id);
+    const entry = await loadEntry(payload, collection, id, true);
     const result = await publishSocialEntry({
       base,
       caption: typeof caption === 'string' ? caption : undefined,
