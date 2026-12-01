@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.12.0
+
+### Minor Changes
+
+- [`c44e05f`](https://github.com/Your-Web-Page/your-web-core/commit/c44e05f682ac7108756ba138903ed46af0c6c456) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Remove the hidden email and social provider status fields from Posts and Projects. They were written only by the deleted publishing subsystem, so the schema and generated types now contain no publishing remnants.
+
 ## 0.11.0
 
 ### Minor Changes
