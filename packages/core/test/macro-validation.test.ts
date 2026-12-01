@@ -8,6 +8,7 @@ import {
   macroValidationPlugin,
 } from '../src/payload/plugins/macroValidation.js';
 import { coreAdminComponents } from '../src/payload/components/paths.js';
+import { cmsCollectionCacheHooks } from '../src/cache/cms-cache.js';
 import {
   collectMacroReferences,
   extractMacroKeys,
@@ -100,6 +101,30 @@ test('unknown tokens and inline blocks fail; known ones pass', async () => {
     },
   };
   assert.match(String(await validateMacroRichText(tokenRichText, req)), /Unknown macro token/);
+});
+
+test('every content collection primes a transaction before validating a create', async () => {
+  const hooks = cmsCollectionCacheHooks('services');
+  const operation = hooks.beforeOperation?.[0] as any;
+  assert.equal(typeof operation, 'function');
+
+  const calls: unknown[] = [];
+  const req = {
+    transactionID: 'tx-1',
+    payload: {
+      find: async (args: unknown) => {
+        calls.push(args);
+        return { docs: [] };
+      },
+    },
+  };
+  await operation({ operation: 'create', req });
+  assert.equal(calls.length, 1);
+  assert.equal((calls[0] as any).collection, 'services');
+
+  await operation({ operation: 'update', req });
+  await operation({ operation: 'create', req: { ...req, transactionID: null } });
+  assert.equal(calls.length, 1);
 });
 
 test('the interceptor wires rich text and the admin token picker', () => {

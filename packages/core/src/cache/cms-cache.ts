@@ -431,11 +431,28 @@ export function revalidateAllCmsCaches(payload: Payload): {
   return { collections, globals };
 }
 
-/** Build `afterChange` and `afterDelete` cache-invalidation hooks for a collection. */
+/** Build cache hooks plus the transaction primer every macro-bearing create needs. */
 export function cmsCollectionCacheHooks(
   slug: string,
 ): NonNullable<CollectionConfig['hooks']> {
   return {
+    // Payload v4 + MongoDB driver 7 can send the first transaction command more
+    // than once when field validation runs concurrently. Macro relationships
+    // then fail with a false validation error on create. One unpaginated read
+    // establishes the transaction before validation starts.
+    beforeOperation: [
+      async ({ operation, req }) => {
+        if (operation !== 'create' || !req.transactionID) return;
+        await req.payload.find({
+          collection: slug as any,
+          limit: 1,
+          pagination: false,
+          depth: 0,
+          overrideAccess: true,
+          req,
+        });
+      },
+    ],
     afterChange: [
       async ({ doc, previousDoc, req }) => {
         await revalidateCmsCollection(req.payload, slug, doc, req, previousDoc);
