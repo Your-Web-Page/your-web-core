@@ -14,6 +14,7 @@ import { stampPostAuthor, stampPublishDate } from './posts/hooks.js';
 import { macroRichText } from '../fields/macroEditor.js';
 import { collectionLabels } from '../../lib/site/collection-labels.js';
 import { isPostsSectionEnabled } from '../../lib/site/section-flags.js';
+import { publishingFields } from '../../lib/publishing/schema.js';
 
 /** Collection of blog posts with public read access restricted to published entries. */
 export const Post: CollectionConfig = {
@@ -126,6 +127,7 @@ export const Post: CollectionConfig = {
                 },
               },
             },
+            publishingFields(),
           ],
         },
       ],

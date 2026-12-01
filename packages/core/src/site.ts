@@ -8,6 +8,7 @@ import type { Block, CollectionConfig, Config, GlobalConfig, Plugin } from 'payl
 import type { SeedPack } from './payload/seed/index.js';
 import type { SeoUrlResolver } from './payload/plugins/seo.js';
 import type { PostEmailRenderer } from './lib/email/renderer.js';
+import type { GroupPublishingPolicy } from './lib/publishing/policy.js';
 import type { SiteCollectionDefinition } from './payload/site-collections.js';
 
 /** Admin settings where core can supply the auth collection default. */
@@ -47,6 +48,11 @@ export interface SiteDefinition extends CorePluginExtensions {
    * access, admin labels, slugs, SEO and redirects stay consistent.
    */
   siteCollections?: SiteCollectionDefinition[];
+  /**
+   * Publishing defaults for core content collections (`posts`, `projects`).
+   * Site-defined group collections supply theirs on the definition instead.
+   */
+  collectionPublishing?: Record<string, GroupPublishingPolicy>;
   /** Extra collections appended to core's standard schema after siteCollections. */
   collections?: CollectionConfig[];
   /** Extra globals appended to core's standard globals. */

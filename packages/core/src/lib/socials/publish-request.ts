@@ -1,10 +1,11 @@
 /** Module for publish request (lib/socials/publish-request.ts). */
-import type { Payload } from 'payload';
+import type { CollectionSlug, Payload } from 'payload';
 import { cleanEmailText } from '../email/text.js';
 import { getServerSideURL } from '../http/get-url.js';
 import { contentRoutes, sectionPath } from '../routing/content-routes.js';
 import { lexicalToPlainText } from '../lexical/text.js';
 import { resolveEntryImage, type SocialImage } from '../media/post-image.js';
+import { getSiteCollectionDefinition } from '../../payload/site-collection-registry.js';
 import {
   publishFacebookPagePhoto,
   publishInstagramImage,
@@ -23,7 +24,7 @@ import {
 /** SocialPublishChannel type. */
 export type SocialPublishChannel = 'facebook' | 'instagram' | 'googleProfile' | 'linkedin';
 /** SocialCollection type. */
-export type SocialCollection = 'posts' | 'projects';
+export type SocialCollection = string;
 
 /** SocialChannel type. */
 type SocialChannel = {
@@ -137,7 +138,10 @@ export function isSocialPublishChannel(value: unknown): value is SocialPublishCh
 
 /** isSocialCollection. */
 function isSocialCollection(value: unknown): value is SocialCollection {
-  return value === 'posts' || value === 'projects';
+  return (
+    typeof value === 'string' &&
+    (value === 'posts' || value === 'projects' || Boolean(getSiteCollectionDefinition(value)))
+  );
 }
 
 /** socialCaption. */
@@ -243,14 +247,13 @@ export async function loadEntry(
   collection: SocialCollection,
   id: string | number,
 ): Promise<SocialEntry> {
-  const settings = await payload.findGlobal({
-    slug: 'settings',
-    depth: 0,
-    overrideAccess: true,
-  });
-  const routes = contentRoutes(settings);
-
   if (collection === 'posts') {
+    const settings = await payload.findGlobal({
+      slug: 'settings',
+      depth: 0,
+      overrideAccess: true,
+    });
+    const routes = contentRoutes(settings);
     const posts = await payload
       .findByID({
         collection: 'posts',
@@ -280,32 +283,97 @@ export async function loadEntry(
     };
   }
 
-  const project = await payload
+  if (collection === 'projects') {
+    const settings = await payload.findGlobal({
+      slug: 'settings',
+      depth: 0,
+      overrideAccess: true,
+    });
+    const routes = contentRoutes(settings);
+    const project = await payload
+      .findByID({
+        collection: 'projects',
+        id,
+        draft: false,
+        depth: 2,
+        overrideAccess: false,
+      })
+      .catch(() => null);
+
+    if (!project || project._status !== 'published') {
+      throw new SocialPublishError(
+        'Publish the project before publishing it to social.',
+      );
+    }
+
+    return {
+      collection,
+      excerpt: cleanEmailText(lexicalToPlainText(project.summary)),
+      id: project.id,
+      image: project.image,
+      imageLabel: 'project image',
+      metaImage: project.meta?.image,
+      noun: 'project',
+      path: sectionPath('projects', routes, project.slug),
+      title: cleanEmailText(project.title),
+    };
+  }
+
+  const definition = getSiteCollectionDefinition(collection);
+  if (!definition) {
+    throw new SocialPublishError('Unknown publishing collection.');
+  }
+  if (!definition.path) {
+    throw new SocialPublishError(
+      `The ${definition.singularLabel ?? definition.label} collection needs a public path before it can be shared.`,
+    );
+  }
+
+  const entry = await payload
     .findByID({
-      collection: 'projects',
+      collection: collection as CollectionSlug,
       id,
       draft: false,
       depth: 2,
       overrideAccess: false,
     })
     .catch(() => null);
+  const doc = entry as
+    | {
+        _status?: string;
+        excerpt?: unknown;
+        id: string | number;
+        image?: unknown;
+        meta?: { image?: unknown };
+        slug?: unknown;
+        summary?: unknown;
+        title?: unknown;
+      }
+    | null;
 
-  if (!project || project._status !== 'published') {
+  if (!doc || (doc._status !== undefined && doc._status !== 'published')) {
     throw new SocialPublishError(
-      'Publish the project before publishing it to social.',
+      `Publish the ${definition.singularLabel ?? definition.label} before publishing it to social.`,
+    );
+  }
+  const slug = typeof doc.slug === 'string' ? doc.slug.trim() : '';
+  if (!slug) {
+    throw new SocialPublishError(
+      `The ${definition.singularLabel ?? definition.label} needs a slug before it can be shared.`,
     );
   }
 
+  const noun = (definition.singularLabel ?? definition.label).toLowerCase();
   return {
     collection,
-    excerpt: cleanEmailText(lexicalToPlainText(project.summary)),
-    id: project.id,
-    image: project.image,
-    imageLabel: 'project image',
-    metaImage: project.meta?.image,
-    noun: 'project',
-    path: sectionPath('projects', routes, project.slug),
-    title: cleanEmailText(project.title),
+    excerpt: cleanEmailText(lexicalToPlainText(doc.summary ?? doc.excerpt)),
+    id: doc.id,
+    image: doc.image,
+    imageLabel: `${noun} image`,
+    metaImage: doc.meta?.image,
+    noun,
+    path: `${definition.path.replace(/\/$/, '')}/${encodeURIComponent(slug)}`,
+    title: cleanEmailText(typeof doc.title === 'string' ? doc.title : ''),
   };
 }
 
@@ -336,7 +404,7 @@ async function saveSocialStatus({
 
   try {
     await payload.update({
-      collection,
+      collection: collection as CollectionSlug,
       id,
       data,
       overrideAccess: true,
@@ -355,13 +423,17 @@ async function saveSocialStatus({
 /** Publish a post or project to Facebook or Instagram and record the publish status in Payload. */
 export async function publishSocialEntry({
   base,
+  caption: captionOverride,
   channel,
   entry,
+  imageId,
   payload,
 }: {
   base: string;
+  caption?: string | null;
   channel: SocialPublishChannel;
   entry: SocialEntry;
+  imageId?: string | number;
   payload: Payload;
 }): Promise<SocialPublishResult> {
   const social = await payload.findGlobal({
@@ -372,21 +444,39 @@ export async function publishSocialEntry({
   });
   const url = `${base}${entry.path}`;
   const publicUrl = isPrivateUrl(url) ? '' : url;
-  const caption = socialCaption({
-    excerpt: entry.excerpt,
-    title: entry.title,
-    url: publicUrl,
-  });
+  const caption = captionOverride?.trim()
+    ? captionOverride.trim().slice(0, 2200)
+    : socialCaption({
+        excerpt: entry.excerpt,
+        title: entry.title,
+        url: publicUrl,
+      });
   const publishedAt = new Date().toISOString();
   const settings = await payload.findGlobal({
     slug: 'settings',
     depth: 2,
     overrideAccess: true,
   });
+  let selectedImage: unknown;
+  if (imageId !== undefined) {
+    try {
+      selectedImage = await payload.findByID({
+        collection: 'media',
+        id: imageId,
+        depth: 0,
+        overrideAccess: true,
+      });
+    } catch {
+      throw new SocialPublishError(
+        'The image chosen in the publishing preview no longer exists. Choose another image.',
+      );
+    }
+  }
   const image = resolveEntryImage({
     base,
     image: entry.image,
     metaImage: entry.metaImage,
+    selectedImage,
     settings,
   });
   const imageUrl = image.url;
@@ -717,18 +807,25 @@ export async function handleSocialPublishRequest({
     return Response.json({ message: 'Authentication required.' }, { status: 401 });
   }
 
-  let body: { channel?: unknown; collection?: unknown; id?: unknown };
+  let body: {
+    caption?: unknown;
+    channel?: unknown;
+    collection?: unknown;
+    id?: unknown;
+    imageId?: unknown;
+  };
   try {
     body = await request.json();
   } catch {
     return Response.json({ message: 'Invalid publishing request.' }, { status: 400 });
   }
 
-  const { channel, id } = body;
+  const { caption, channel, id, imageId } = body;
   const collection = forcedCollection ?? body.collection;
 
   if (
     (typeof id !== 'string' && typeof id !== 'number') ||
+    (imageId !== undefined && typeof imageId !== 'string' && typeof imageId !== 'number') ||
     !isSocialPublishChannel(channel) ||
     !isSocialCollection(collection)
   ) {
@@ -739,8 +836,10 @@ export async function handleSocialPublishRequest({
     const entry = await loadEntry(payload, collection, id);
     const result = await publishSocialEntry({
       base,
+      caption: typeof caption === 'string' ? caption : undefined,
       channel,
       entry,
+      ...(typeof imageId === 'string' || typeof imageId === 'number' ? { imageId } : {}),
       payload,
     });
 

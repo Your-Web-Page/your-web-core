@@ -123,12 +123,43 @@ has no explicit image; `imageRequired` records the rule for the composer. This
 prevents a story, Instagram or Google photo destination from being offered
 without a usable image.
 
+## Preview and composer
+
+`POST /api/core/publishing/preview` takes `{ collection, id }` for Posts,
+Projects or any registered site collection. It authenticates the admin, reloads
+the entry, resolves the same policy and image chain, and returns:
+
+- every placement with its final `text`, `imageUrl` and `imageRequired` flag;
+- the available title, excerpt, URL and image fields;
+- for Posts, the exact subscriber email HTML, subject and sender produced by the
+  site's `emailRenderer` (or a clear rendering error).
+
+The admin publishing buttons call this route before showing their confirmation,
+and they send the previewed placement text with the publish request. The server
+publish path accepts that caption, so a site template is not re-rendered with a
+different default between preview and publish. Email still renders once inside
+`PostMailer`; the preview is a rendered copy of that same site renderer.
+
+## Collection coverage
+
+`site.collectionPublishing` supplies defaults for the core `posts` and
+`projects` collections. A site collection supplies `publishing` on its
+`SiteCollectionDefinition`; `createPayloadConfig` registers the definition for
+the generic publisher. Generated collections receive a Publishing tab, a
+`publishingOverrides` group, hidden provider status fields, and the same
+composer panel. Their public entry URL is `{path}/{slug}`; a collection without
+`path` cannot be published and says so instead of inventing a URL.
+
+Placements that require an image remain off until an explicit image candidate
+exists. Facebook and Instagram feed publishing, LinkedIn feed publishing and
+Google updates are wired to the existing adapters. Story placements, Google
+photos for generated groups, and subscriber email for non-Posts groups are
+policy-enabled but have no provider path yet; a site that enables them would
+need the corresponding adapter before offering a publish button.
+
 ## Current boundary
 
-This module owns the policy, schema fields, text rendering, validation and image
-fallback. It does not call a provider. The existing Facebook, Instagram, Google
-and LinkedIn adapters still publish Posts and Projects; point them at a
-resolved placement plan when the generic group publisher is wired in. Keeping
-policy separate is deliberate: the composer, preview and eventual publish call
-must all use the same plan, and none of them may invent a destination or an
-image order.
+This module owns the policy, schema fields, text rendering, validation, image
+fallback and the read-only preview. It does not call a provider. Keep policy
+separate: the composer, preview and publish call must all use the same plan, and
+none of them may invent a destination or an image order.

@@ -14,6 +14,8 @@ export const coreAdminComponents = {
     '@your-web-page/yourweb-core/payload/components/admin/PublishingPanel#PublishingPanel',
   projectPublishingPanel:
     '@your-web-page/yourweb-core/payload/components/admin/PublishingPanel#ProjectPublishingPanel',
+  groupPublishingPanel:
+    '@your-web-page/yourweb-core/payload/components/admin/PublishingPanel#GroupPublishingPanel',
 
   /** HTML preview for email templates and form confirmation messages. */
   htmlRenderer:

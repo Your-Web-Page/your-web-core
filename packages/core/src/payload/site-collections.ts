@@ -11,7 +11,11 @@ import {
   assertValidGroupPublishingPolicy,
   type GroupPublishingPolicy,
 } from '../lib/publishing/policy.js';
-import { publishingFields } from '../lib/publishing/schema.js';
+import {
+  publishingFields,
+  publishingStatusFields,
+} from '../lib/publishing/schema.js';
+import { coreAdminComponents } from './components/paths.js';
 import { publicReadAdminWrite } from './access.js';
 import { macroRichText } from './fields/macroEditor.js';
 import { makeSlugHook, slugField } from './fields/slug.js';
@@ -126,6 +130,12 @@ export function createSiteCollection(
   const hasPublishing = suppliedFields.some(
     (field) => fieldName(field) === 'publishingOverrides',
   );
+  const hasPanel = suppliedFields.some((field) => fieldName(field) === 'publishing');
+  const suppliedNames = new Set(suppliedFields.map(fieldName).filter(Boolean));
+  const statusFields = publishingStatusFields().filter((field) => {
+    const name = fieldName(field);
+    return !name || !suppliedNames.has(name);
+  });
 
   return {
     slug,
@@ -147,7 +157,21 @@ export function createSiteCollection(
     fields: [
       ...fields,
       ...suppliedFields,
+      ...(hasPanel
+        ? []
+        : [
+            {
+              name: 'publishing',
+              type: 'ui' as const,
+              admin: {
+                components: {
+                  Field: coreAdminComponents.groupPublishingPanel,
+                },
+              },
+            },
+          ]),
       ...(hasPublishing ? [] : [publishingFields()]),
+      ...statusFields,
       ...(hasSlug ? [] : [slugField(slugSource)]),
     ],
     timestamps,

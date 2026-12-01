@@ -25,6 +25,8 @@ import { registerSiteCollectionPaths } from './payload/site-collection-paths.js'
 import { reservedSectionSlugs } from './routing/content-routes.js';
 import { createEmailAdapter } from './payload/plugins/email.js';
 import { configurePostEmailRenderer } from './lib/email/renderer.js';
+import { registerCollectionPublishingPolicies } from './lib/publishing/registry.js';
+import { registerSiteCollectionDefinitions } from './payload/site-collection-registry.js';
 import { configureSiteTimeZone } from './lib/site/site-timezone.js';
 import { seedEndpoints } from './payload/endpoints/seed.js';
 import {
@@ -63,6 +65,7 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
   // The site owns its email HTML and the clock used for published dates.
   configureSiteTimeZone(site.timeZone);
   configurePostEmailRenderer(site.emailRenderer);
+  registerCollectionPublishingPolicies(site.collectionPublishing);
   const serverURL = site.serverURL ?? configuredServerURL();
   const origins = site.cors ?? getAllowedOrigins();
   const endpoints = [
@@ -79,6 +82,7 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     ],
     [...reservedSectionSlugs()],
   );
+  registerSiteCollectionDefinitions(siteCollectionDefinitions);
   const siteCollectionConfigs = siteCollectionDefinitions.map(createSiteCollection);
   registerSiteCollectionPaths(
     siteCollectionDefinitions.flatMap((definition) =>

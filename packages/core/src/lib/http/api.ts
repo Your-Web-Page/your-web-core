@@ -19,6 +19,7 @@ import { POST as postsPublishPost } from './routes/posts-publish.js';
 import { POST as postsSendPost } from './routes/posts-send.js';
 import { POST as postsSubscribePost } from './routes/posts-subscribe.js';
 import { POST as postsUnsubscribePost } from './routes/posts-unsubscribe.js';
+import { POST as publishingPreviewPost } from './routes/publishing-preview.js';
 import { POST as revalidateAllPost } from './routes/revalidate-all.js';
 import { GET as searchGet } from './routes/search.js';
 import { GET as socialsGoogleCallbackGet } from './routes/socials-google-callback.js';
@@ -52,6 +53,7 @@ const routes: Record<string, MethodMap> = {
   'posts/send': { POST: postsSendPost },
   'posts/subscribe': { POST: postsSubscribePost },
   'posts/unsubscribe': { POST: postsUnsubscribePost },
+  'publishing/preview': { POST: publishingPreviewPost },
   'revalidate-all': { POST: revalidateAllPost },
   'socials/publish': { POST: socialsPublishPost },
   'socials/status': { GET: socialsStatusGet },

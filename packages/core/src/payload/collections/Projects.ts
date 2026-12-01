@@ -8,6 +8,7 @@ import { coreAdminComponents } from '../components/paths.js';
 import { macroEditor, macroRichText } from '../fields/macroEditor.js';
 import { collectionLabels } from '../../lib/site/collection-labels.js';
 import { isSectionEnabled } from '../../lib/site/section-flags.js';
+import { publishingFields } from '../../lib/publishing/schema.js';
 
 /** Projects. */
 export const Projects: CollectionConfig = {
@@ -114,6 +115,7 @@ export const Projects: CollectionConfig = {
                 },
               },
             },
+            publishingFields(),
           ],
         },
       ],

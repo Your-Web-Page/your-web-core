@@ -75,10 +75,13 @@ separate collection file is needed.
 4. `body` — macro-aware rich text
 5. `sortOrder` — number in the sidebar
 6. site-supplied fields, with the same-named defaults removed
-7. `publishingOverrides` — entry-level placement overrides, unless the site supplied its own `publishingOverrides` field
-8. `slug` — automatic slug, unless the site supplied its own `slug` field
+7. `publishing` — the shared composer/admin panel for this collection
+8. `publishingOverrides` — entry-level placement overrides, unless the site supplied its own `publishingOverrides` field
+9. hidden provider status fields (`facebookPublishedAt`, `linkedinPostId`, …)
+10. `slug` — automatic slug, unless the site supplied its own `slug` field
 
-`minimal` supplies only `title`, the site's fields, `publishingOverrides`, and `slug`.
+`minimal` supplies only `title`, the site's fields, the composer, `publishingOverrides`,
+the provider status fields, and `slug`.
 
 Because supplied fields are appended after the remaining defaults, a custom
 `summary` replaces the default in place conceptually but appears with the
@@ -97,7 +100,9 @@ matters.
   its own `slug` field;
 - preserves site hooks, running the slug hook before site `beforeValidate`
   hooks;
-- adds the shared `slugField` unless the site supplied its own `slug` field.
+- adds the shared `slugField` unless the site supplied its own `slug` field;
+- registers the definition with the runtime publishing registry, so
+  `/api/core/publishing/preview` and `/api/core/socials/publish` accept it.
 
 With `path`, `createPayloadConfig` also:
 

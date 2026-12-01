@@ -31,7 +31,25 @@ test('a site collection gets the shared entry schema and admin group', () => {
   const fields = collection.fields as Array<{ name?: string; type?: string }>;
   assert.deepEqual(
     fields.flatMap((field) => (field.name ? [field.name] : [])),
-    ['title', 'summary', 'image', 'body', 'sortOrder', 'publishingOverrides', 'slug'],
+    [
+      'title',
+      'summary',
+      'image',
+      'body',
+      'sortOrder',
+      'publishing',
+      'publishingOverrides',
+      'lastSentAt',
+      'facebookPostId',
+      'facebookPublishedAt',
+      'instagramPostId',
+      'instagramPublishedAt',
+      'googleProfilePostId',
+      'googleProfilePublishedAt',
+      'linkedinPostId',
+      'linkedinPublishedAt',
+      'slug',
+    ],
   );
   assert.equal(collection.hooks?.beforeValidate?.length, 1);
 
@@ -68,7 +86,22 @@ test('a site field replaces the matching default without duplicating it', () => 
   const fields = collection.fields as Array<{ name?: string }>;
   assert.deepEqual(
     fields.flatMap((field) => (field.name ? [field.name] : [])),
-    ['title', 'cover', 'publishingOverrides', 'slug'],
+    [
+      'title',
+      'cover',
+      'publishing',
+      'publishingOverrides',
+      'lastSentAt',
+      'facebookPostId',
+      'facebookPublishedAt',
+      'instagramPostId',
+      'instagramPublishedAt',
+      'googleProfilePostId',
+      'googleProfilePublishedAt',
+      'linkedinPostId',
+      'linkedinPublishedAt',
+      'slug',
+    ],
   );
 });
 

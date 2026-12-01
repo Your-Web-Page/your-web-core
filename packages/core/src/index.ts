@@ -22,6 +22,11 @@ export {
   type LinkSectionOption,
 } from './payload/fields/link.js';
 export {
+  getSiteCollectionDefinition,
+  getSiteCollectionDefinitions,
+  registerSiteCollectionDefinitions,
+} from './payload/site-collection-registry.js';
+export {
   assertValidSiteCollections,
   createSiteCollection,
   siteCollectionSeoUrl,
@@ -59,6 +64,19 @@ export {
   type PublishingPlacementDefinition,
 } from './lib/publishing/placements.js';
 export { resolvePublishingImage } from './lib/publishing/image.js';
+export {
+  buildPublishingPreview,
+  defaultPlacementForChannel,
+  type PublishingPreview,
+  type PublishingPreviewEmail,
+  type PublishingPreviewField,
+  type PublishingPreviewPlacement,
+} from './lib/publishing/plan.js';
+export {
+  getCollectionPublishingPolicies,
+  getCollectionPublishingPolicy,
+  registerCollectionPublishingPolicies,
+} from './lib/publishing/registry.js';
 export {
   isPostEmailEnabled,
   postEmailFrom,

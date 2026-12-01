@@ -5,11 +5,28 @@
  * The array keeps each placement independent, so a Post can go to Facebook and
  * email without also going to Instagram.
  */
-import type { Field } from 'payload';
+import type { Field, FieldAccess } from 'payload';
 import {
   PUBLISHING_PLACEMENTS,
   PUBLISHING_PLACEMENT_IDS,
 } from './placements.js';
+
+/** Hidden provider identifiers and timestamps written after publishing. */
+export function publishingStatusFields(): Field[] {
+  const staffOnly: FieldAccess = ({ req }) => Boolean(req.user);
+  const access = { read: staffOnly };
+  return [
+    { name: 'lastSentAt', type: 'date', label: 'Last sent for email', access, admin: { hidden: true, readOnly: true } },
+    { name: 'facebookPostId', type: 'text', access, admin: { hidden: true, readOnly: true } },
+    { name: 'facebookPublishedAt', type: 'date', access, admin: { hidden: true, readOnly: true } },
+    { name: 'instagramPostId', type: 'text', access, admin: { hidden: true, readOnly: true } },
+    { name: 'instagramPublishedAt', type: 'date', access, admin: { hidden: true, readOnly: true } },
+    { name: 'googleProfilePostId', type: 'text', access, admin: { hidden: true, readOnly: true } },
+    { name: 'googleProfilePublishedAt', type: 'date', access, admin: { hidden: true, readOnly: true } },
+    { name: 'linkedinPostId', type: 'text', access, admin: { hidden: true, readOnly: true } },
+    { name: 'linkedinPublishedAt', type: 'date', access, admin: { hidden: true, readOnly: true } },
+  ];
+}
 
 /** Return the publishing group appended to every generated group collection. */
 export function publishingFields(): Field {
