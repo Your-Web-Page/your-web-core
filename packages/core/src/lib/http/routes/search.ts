@@ -267,7 +267,7 @@ export async function GET(request: NextRequest): Promise<Response> {
 
     const searchDocs = (searchResults.docs as SearchIndexItem[]).filter((item) => {
       const relationTo = text(item.doc?.relationTo);
-      return !CONTENT_SECTION_KEYS.includes(relationTo as ContentSectionKey) ||
+      return !(CONTENT_SECTION_KEYS as readonly string[]).includes(relationTo) ||
         !disabled.has(relationTo as ContentSectionKey);
     });
 

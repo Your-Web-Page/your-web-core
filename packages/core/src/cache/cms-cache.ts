@@ -6,7 +6,6 @@ import { revalidatePath, revalidateTag } from 'next/cache';
 import { request as httpRequest } from 'node:http';
 import type { CollectionConfig, GlobalConfig, Payload, PayloadRequest, Where } from 'payload';
 import {
-  CONTENT_SECTION_KEYS,
   contentRoutesWithDefaults,
   newsSitemapPath,
   publicPagePath,
@@ -15,6 +14,7 @@ import {
   sectionSitemapPath,
   type ContentRoutes,
 } from '../routing/content-routes.js';
+import { getSiteRuntime } from '../payload/site-runtime.js';
 
 let cacheRefresh: Promise<void> | null = null;
 let cacheRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -157,6 +157,14 @@ export const CMS_METADATA_REVALIDATE_PATHS = [
   '/robots.txt',
 ] as const;
 
+/** Taxonomy collections whose changes must refresh their parent group. */
+const TAXONOMY_GROUP: Record<string, string> = {
+  'project-types': 'projects',
+  'post-categories': 'posts',
+  'testimonial-sources': 'testimonials',
+  'faq-categories': 'faqs',
+};
+
 /** The public listing page each collection feeds, refreshed on every change. */
 const COLLECTION_LISTING_PATHS: Record<string, string[]> = {};
 
@@ -188,18 +196,13 @@ function documentPaths(
   if (typeof doc !== 'object' || doc === null) return [];
   const value = (doc as { slug?: unknown }).slug;
   if (typeof value !== 'string' || !value) return [];
-  switch (slug) {
-    case 'pages':
-      return [publicPagePath(value)];
-    case 'services':
-      return [sectionPath('services', routes, value)];
-    case 'projects':
-      return [sectionPath('projects', routes, value)];
-    case 'posts':
-      return [sectionPath('posts', routes, value)];
-    default:
-      return [];
-  }
+  const runtime = getSiteRuntime();
+  if (slug === runtime.pageSlug) return [publicPagePath(value)];
+  const group = runtime.groups.find((candidate) => candidate.collectionSlug === slug);
+  if (!group) return [];
+  // FAQs and testimonials render on their landing page, not at a per-item URL.
+  if (group.key === 'faqs' || group.key === 'testimonials') return [];
+  return [sectionPath(group.key, routes, value)];
 }
 
 /** Exact cache tags and paths one CMS change must invalidate. */
@@ -243,26 +246,22 @@ export function cmsCollectionRevalidationPlan(
   tags.push('site-sitemap');
 
   const paths = new Set<string>(COLLECTION_LISTING_PATHS[slug] ?? []);
-
-  if (slug === 'services') paths.add(sectionPath('services', routes));
-  if (slug === 'projects' || slug === 'project-types') {
-    paths.add(sectionPath('projects', routes));
-  }
-  if (slug === 'posts' || slug === 'post-categories') {
-    paths.add(sectionPath('posts', routes));
-  }
-  if (slug === 'testimonials' || slug === 'testimonial-sources') {
-    paths.add(sectionPath('testimonials', routes));
-  }
-  if (slug === 'faqs' || slug === 'faq-categories') {
-    paths.add(sectionPath('faqs', routes));
+  const runtime = getSiteRuntime();
+  for (const group of runtime.groups) {
+    if (
+      slug === group.collectionSlug ||
+      slug.startsWith(`${group.collectionSlug}-`) ||
+      TAXONOMY_GROUP[slug] === group.key
+    ) {
+      paths.add(sectionPath(group.key, routes));
+    }
   }
 
   // Section sitemaps and rewrites are named after the current Settings slugs.
-  for (const section of CONTENT_SECTION_KEYS) {
-    paths.add(sectionSitemapPath(section, routes));
+  for (const group of runtime.groups) {
+    paths.add(sectionSitemapPath(group.key, routes));
   }
-  paths.add(newsSitemapPath(routes));
+  if (routes.posts) paths.add(newsSitemapPath(routes));
 
   for (const path of documentPaths(slug, doc, routes)) paths.add(path);
 
@@ -302,7 +301,7 @@ async function pagesUsingCollection(
 
   try {
     const result = await payload.find({
-      collection: 'pages',
+      collection: getSiteRuntime().pageSlug as any,
       where: { or: conditions },
       limit: 200,
       pagination: false,
@@ -366,7 +365,7 @@ const MACRO_DEPENDENT_TAGS = [
   'global-navigation',
   'global-footer',
   'site-sitemap',
-  ...Object.values(SECTION_PAGE_GLOBALS).map((slug) => `global-${slug}`),
+  ...getSiteRuntime().groups.map((group) => `global-${group.pageSlug}`),
 ] as const;
 
 /**
@@ -466,8 +465,8 @@ export function cmsMediaCacheHooks(): NonNullable<CollectionConfig['hooks']> {
     afterChange: [
       async ({ doc, req, operation }) => {
         await revalidateCmsCollection(req.payload, 'media', doc, req);
-        for (const slug of ['services', 'projects', 'posts']) {
-          await revalidateCmsCollection(req.payload, slug, undefined, req);
+        for (const group of getSiteRuntime().groups) {
+          await revalidateCmsCollection(req.payload, group.collectionSlug, undefined, req);
         }
         // Replacing or re-cropping an image changes the URLs already embedded
         // in cached pages; page blocks can use media too, so clear them all.
@@ -480,8 +479,8 @@ export function cmsMediaCacheHooks(): NonNullable<CollectionConfig['hooks']> {
     afterDelete: [
       async ({ doc, req }) => {
         await revalidateCmsCollection(req.payload, 'media', doc, req);
-        for (const slug of ['services', 'projects', 'posts']) {
-          await revalidateCmsCollection(req.payload, slug, undefined, req);
+        for (const group of getSiteRuntime().groups) {
+          await revalidateCmsCollection(req.payload, group.collectionSlug, undefined, req);
         }
         // A deleted image can leave a broken or cached figure on any page.
         safelyRevalidate(() => revalidatePath('/', 'layout'));

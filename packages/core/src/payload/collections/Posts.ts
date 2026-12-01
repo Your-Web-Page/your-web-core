@@ -17,6 +17,7 @@ import { isPostsSectionEnabled } from '../../lib/site/section-flags.js';
 /** Collection of blog posts with public read access restricted to published entries. */
 export const Post: CollectionConfig = {
   slug: 'posts',
+  custom: { cmsCacheHooks: true },
   labels: collectionLabels('posts'),
   admin: {
     group: 'Posts',

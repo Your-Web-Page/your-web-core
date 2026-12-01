@@ -17,6 +17,7 @@ import { createSearchPlugin } from './plugins/search.js';
 import { createSeoPlugin } from './plugins/seo.js';
 import { createFormBuilderPlugin } from './plugins/formBuilder.js';
 import { createMcpPlugin } from './plugins/mcp.js';
+import { macroValidationPlugin } from './plugins/macroValidation.js';
 import { Pages } from './collections/Pages.js';
 import { Services } from './collections/Services.js';
 import { Projects } from './collections/Projects.js';
@@ -40,6 +41,7 @@ import { SECTION_PAGE_GLOBALS, SECTION_PAGES } from './globals/SectionPages.js';
 import { migrateContentSections } from '../lib/site/section-migrations.js';
 import { syncCollectionLabels } from '../lib/site/collection-labels.js';
 import { syncSectionFlags } from '../lib/site/section-flags.js';
+import { getSiteRuntime } from './site-runtime.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../lib/preview/live-preview.js';
 import {
   REDIRECT_COLLECTION_SLUGS,
@@ -234,8 +236,17 @@ export function assertExtensionSlugs(
     }
   }
 
-  const coreSeoCollections = new Set<string>(SEO_COLLECTION_SLUGS);
-  const coreSeoGlobals = new Set<string>(['settings', ...Object.values(SECTION_PAGE_GLOBALS)]);
+  const runtime = getSiteRuntime();
+  const coreSeoCollections = new Set<string>([
+    ...SEO_COLLECTION_SLUGS,
+    runtime.pageSlug,
+    ...runtime.groups.map((group) => group.collectionSlug),
+  ]);
+  const coreSeoGlobals = new Set<string>([
+    'settings',
+    ...runtime.groups.map((group) => group.pageSlug),
+    ...Object.values(SECTION_PAGE_GLOBALS),
+  ]);
   const customSeo = [
     ...(options.seoCollections ?? []).filter((slug) => !coreSeoCollections.has(slug)),
     ...(options.seoGlobals ?? []).filter((slug) => !coreSeoGlobals.has(slug)),
@@ -252,31 +263,39 @@ export function assertExtensionSlugs(
 export function corePlugins(
   options: { mcp?: CoreMcpOptions; defaultToEmail?: string } & CorePluginExtensions = {},
 ): Plugin[] {
+  const runtime = getSiteRuntime();
+  const groupCollections = runtime.groups.map((group) => group.collectionSlug);
+  const groupGlobals = runtime.groups.map((group) => group.pageSlug);
+  const coreCollections = [runtime.pageSlug, ...groupCollections];
   return [
     createMediaStoragePlugin(),
     redirectsPlugin({
       collections: mergeCollectionSlugs(
-        REDIRECT_COLLECTION_SLUGS,
+        coreCollections,
         options.redirectCollections,
       ),
       overrides: { admin: { group: 'System' } },
     }),
     createSearchPlugin({
       collections: mergeCollectionSlugs(
-        SEARCH_COLLECTION_SLUGS,
+        coreCollections,
         options.searchCollections,
       ),
     }),
     createSeoPlugin({
-      collections: mergeCollectionSlugs(SEO_COLLECTION_SLUGS, options.seoCollections),
+      collections: mergeCollectionSlugs(
+        coreCollections,
+        options.seoCollections,
+      ),
       globals: mergeCollectionSlugs(
-        ['settings', ...Object.values(SECTION_PAGE_GLOBALS)],
+        ['settings', ...groupGlobals],
         options.seoGlobals,
       ),
       resolveURL: options.resolveSeoURL,
     }),
     createFormBuilderPlugin(options.defaultToEmail),
     createMcpPlugin(options.mcp),
+    macroValidationPlugin(),
   ];
 }
 
@@ -337,14 +356,14 @@ export async function coreOnInit(payload: Payload): Promise<void> {
   // once at boot instead of leaving the editor to discover a 404.
   const pages = await payload
     .find({
-      collection: 'pages',
+      collection: getSiteRuntime().pageSlug as any,
       depth: 0,
       pagination: false,
       overrideAccess: true,
     })
     .catch(() => null);
   const shadowed = (pages?.docs ?? [])
-    .map((page) => String(page.slug ?? ''))
+    .map((page) => String((page as Record<string, any>).slug ?? ''))
     .filter(shadowsSiteCollection);
   if (shadowed.length) {
     console.warn(

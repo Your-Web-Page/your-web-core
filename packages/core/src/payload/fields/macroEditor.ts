@@ -1,6 +1,7 @@
 /** Module for macro editor (payload/fields/macroEditor.ts). */
 import { BlocksFeature, lexicalEditor } from '@payloadcms/richtext-lexical';
 import type { Block, Config, Field } from 'payload';
+import { markMacroField } from '../plugins/macroValidation.js';
 
 /** MACRO_INLINE_BLOCK. */
 export const MACRO_INLINE_BLOCK: Block = {
@@ -21,15 +22,54 @@ export const MACRO_INLINE_BLOCK: Block = {
   ],
 };
 
-/** The shared rich-text editor with the macro inline block enabled. */
-export function macroEditor(): NonNullable<Config['editor']> {
-  return lexicalEditor({
-    features: ({ defaultFeatures }) => [
-      ...defaultFeatures,
-      BlocksFeature({ inlineBlocks: [MACRO_INLINE_BLOCK] }),
-    ],
-  });
+/** Feature input a site can extend while keeping the macro block. */
+type MacroEditorArgs = NonNullable<Parameters<typeof lexicalEditor>[0]>;
+type MacroEditorFeatures = MacroEditorArgs['features'];
+type MacroEditorLexical = MacroEditorArgs['lexical'];
+
+/**
+ * Wrap a site's lexical editor provider so its features stay intact and core's
+ * macro inline block is appended. Non-lexical providers are returned as-is.
+ */
+export function withMacroEditor(editor: NonNullable<Config['editor']>): NonNullable<Config['editor']> {
+  const wrapped: NonNullable<Config['editor']> = (args) => {
+    const adapter = editor(args) as unknown as {
+      editorConfig?: { lexical?: MacroEditorLexical };
+      features?: unknown;
+    };
+    if (!Array.isArray(adapter.features)) return adapter as never;
+    return lexicalEditor({
+      features: [...adapter.features, BlocksFeature({ inlineBlocks: [MACRO_INLINE_BLOCK] })],
+      ...(adapter.editorConfig?.lexical ? { lexical: adapter.editorConfig.lexical } : {}),
+    })(args);
+  };
+  (wrapped as unknown as { __macroEditor?: boolean }).__macroEditor = true;
+  return wrapped;
 }
+
+/**
+ * The shared rich-text editor with the macro inline block enabled. Pass
+ * `features` to add site-specific formatting; core appends the macro block to
+ * whatever feature list the site returns.
+ */
+export function macroEditor(options: { features?: MacroEditorFeatures } = {}): NonNullable<Config['editor']> {
+  const siteFeatures = options.features;
+  const editor = lexicalEditor({
+    features: (args) => {
+      const resolved = siteFeatures
+        ? typeof siteFeatures === 'function'
+          ? siteFeatures(args)
+          : siteFeatures
+        : args.defaultFeatures;
+      return [...resolved, BlocksFeature({ inlineBlocks: [MACRO_INLINE_BLOCK] })];
+    },
+  });
+  // The validation plugin recognises this editor even when a site builds its own
+  // field config instead of using macroField().
+  (editor as unknown as { __macroEditor?: boolean }).__macroEditor = true;
+  return editor;
+}
+
 
 /** MacroRichTextOptions type. */
 type MacroRichTextOptions = {
@@ -44,11 +84,14 @@ export function macroRichText({
   required = false,
   admin,
 }: MacroRichTextOptions): Field {
-  return {
-    name,
-    type: 'richText',
-    editor: macroEditor(),
-    ...(required ? { required: true } : {}),
-    ...(admin?.description ? { admin: { description: admin.description } } : {}),
-  } as Field;
+  return markMacroField(
+    {
+      name,
+      type: 'richText',
+      editor: macroEditor(),
+      ...(required ? { required: true } : {}),
+      ...(admin?.description ? { admin: { description: admin.description } } : {}),
+    } as Field,
+    'lexical',
+  );
 }

@@ -9,6 +9,10 @@ export const coreAdminComponents = {
   /** Slug field with auto-generation controls, used by every core slug field. */
   slugField: '@your-web-page/yourweb-core/payload/components/SlugField#SlugField',
 
+  /** Text/textarea field with the macro slash picker and hover previews. */
+  macroTextField:
+    '@your-web-page/yourweb-core/payload/components/admin/MacroTextField#MacroTextField',
+
   /** HTML preview for email templates and form confirmation messages. */
   htmlRenderer:
     '@your-web-page/yourweb-core/payload/components/admin/HtmlRenderer#HtmlRenderer',

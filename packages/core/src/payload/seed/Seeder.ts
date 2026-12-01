@@ -32,8 +32,10 @@ export class PayloadSeeder {
     await wipeSeedCollections(this.payload);
     await wipeSearchIndex(this.payload);
 
-    await this.pack.seedSettings(this.payload);
+    // Macros first: Settings and seeded copy may store {{macros-key}} tokens,
+    // and save-time validation requires those macros to exist.
     this.report.macros = await this.pack.seedMacros(this.payload);
+    await this.pack.seedSettings(this.payload);
     const macros = await this.pack.getMacroMap(this.payload);
     const forms = await this.pack.seedForms(this.payload);
     this.report.forms = forms.count;

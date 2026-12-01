@@ -29,8 +29,33 @@ export const Macros: CollectionConfig = {
   access: publicReadAdminWrite,
   hooks: {
     beforeValidate: [
-      ({ data }) => {
+      async ({ data, originalDoc, req }) => {
         const next = data?.key ? { ...data, key: normalizeMacroKey(data.key) } : data;
+
+        // Renaming the key silently orphans every token that still points at
+        // the old key, so block it while the macro is referenced.
+        const previousKey =
+          typeof originalDoc?.key === 'string' ? normalizeMacroKey(originalDoc.key) : '';
+        const nextKey = typeof next?.key === 'string' ? next.key : '';
+        if (
+          previousKey &&
+          nextKey &&
+          previousKey !== nextKey &&
+          !req.context?.skipMacroUsageCheck
+        ) {
+          const usages = await findMacroUsages(req.payload, {
+            id: originalDoc.id,
+            key: previousKey,
+          });
+          if (usages.length) {
+            const shown = usages.slice(0, 5).map((usage) => usage.location).join('; ');
+            const more = usages.length > 5 ? ` plus ${usages.length - 5} more` : '';
+            throw new APIError(
+              `The key “${previousKey}” is still used in ${usages.length} ${usages.length === 1 ? 'entry' : 'entries'}: ${shown}${more}. Update those references before renaming the key.`,
+              400,
+            );
+          }
+        }
         const value = typeof next?.value === 'string' ? next.value : '';
         const key = typeof next?.key === 'string' ? next.key : '';
         const link =

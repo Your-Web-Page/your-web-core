@@ -13,6 +13,7 @@ import { isSectionEnabled } from '../../lib/site/section-flags.js';
 /** Collection of FAQ entries grouped by category with draft and live-preview support. */
 export const Faqs: CollectionConfig = {
   slug: 'faqs',
+  custom: { cmsCacheHooks: true },
   labels: collectionLabels('faqs'),
   admin: {
     group: 'FAQs',

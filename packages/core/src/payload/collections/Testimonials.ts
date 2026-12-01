@@ -10,6 +10,7 @@ import { isSectionEnabled } from '../../lib/site/section-flags.js';
 /** Testimonials. */
 export const Testimonials: CollectionConfig = {
   slug: 'testimonials',
+  custom: { cmsCacheHooks: true },
   labels: collectionLabels('testimonials'),
   admin: {
     group: 'Testimonials',

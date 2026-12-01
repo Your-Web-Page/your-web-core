@@ -6,7 +6,10 @@ import {
   contentRoutesWithDefaults,
   sectionForSegment,
 } from '../../routing/content-routes.js';
-import { SECTION_PAGE_GLOBALS } from '../../../payload/globals/SectionPages.js';
+import {
+  getSiteGroup,
+  getSiteRuntime,
+} from '../../../payload/site-runtime.js';
 
 /** GET. */
 export async function GET(request: NextRequest): Promise<Response> {
@@ -27,49 +30,47 @@ export async function GET(request: NextRequest): Promise<Response> {
   const routes = contentRoutesWithDefaults(settings);
   const section = segments[0] ? sectionForSegment(segments[0], routes) : null;
 
-  // Section roots are globals, not Pages documents.
+  const runtime = getSiteRuntime();
+  const pageCollection = runtime.pageSlug;
+  // Section roots are globals, not page documents.
   if (segments.length === 1 && section) {
+    const group = getSiteGroup(section);
     return NextResponse.json({
       collection: null,
       id: null,
       title: routes[section].label,
-      editUrl: `/admin/globals/${SECTION_PAGE_GLOBALS[section]}`,
+      editUrl: `/admin/globals/${group?.pageSlug ?? section}`,
     });
   }
 
-  let targetCollection = 'pages';
+  let targetCollection = pageCollection;
   let targetSlug = 'home';
 
   if (segments.length === 0) {
-    targetCollection = 'pages';
+    targetCollection = pageCollection;
     targetSlug = 'home';
-  } else if (segments.length === 2) {
-    if (section === 'services') {
-      targetCollection = 'services';
-      targetSlug = segments[1];
-    } else if (section === 'projects') {
-      targetCollection = 'projects';
-      targetSlug = segments[1];
-    } else if (section === 'posts') {
-      targetCollection = 'posts';
+  } else if (segments.length === 2 && section) {
+    const group = getSiteGroup(section);
+    if (group) {
+      targetCollection = group.collectionSlug;
       targetSlug = segments[1];
     } else {
-      targetCollection = 'pages';
+      targetCollection = pageCollection;
       targetSlug = segments.join('/');
     }
   } else if (segments.length === 1) {
-    targetCollection = 'pages';
+    targetCollection = pageCollection;
     targetSlug = segments[0];
   } else {
-    targetCollection = 'pages';
+    targetCollection = pageCollection;
     targetSlug = segments.join('/');
   }
 
   try {
     // Match the catch-all renderer, which gives CMS pages precedence over detail routes.
-    if (targetCollection !== 'pages') {
+    if (targetCollection !== pageCollection) {
       const page = await payload.find({
-        collection: 'pages',
+        collection: pageCollection as any,
         where: { slug: { equals: cleanPath } },
         limit: 1,
         draft: true,
@@ -77,12 +78,12 @@ export async function GET(request: NextRequest): Promise<Response> {
         pagination: false,
       });
       if (page.docs.length > 0) {
-        const doc = page.docs[0];
+        const doc = page.docs[0] as Record<string, any>;
         return NextResponse.json({
-          collection: 'pages',
+          collection: pageCollection,
           id: String(doc.id),
           title: String(doc.title || cleanPath),
-          editUrl: `/admin/collections/pages/${doc.id}`,
+          editUrl: `/admin/collections/${pageCollection}/${doc.id}`,
         });
       }
     }

@@ -27,7 +27,7 @@ function sectionPageGlobal({
 }): GlobalConfig {
   return {
     slug,
-    label: () => sectionPageLabel(section),
+    label: () => sectionPageLabel(section as any),
     admin: {
       group: DEFAULT_CONTENT_ROUTES[section].label,
       livePreview: {
@@ -44,6 +44,7 @@ function sectionPageGlobal({
     hooks: {
       ...cmsGlobalCacheHooks(slug),
     },
+    custom: { cmsCacheHooks: true },
     // The SEO plugin adds the SEO tab (title, description, image and preview)
     // to every section page global.
     fields: [pageLayoutField],

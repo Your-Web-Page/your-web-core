@@ -189,8 +189,15 @@ test('resolveLink rejects disabled, malformed and unknown relationships', () => 
   assert.equal(resolveLink({ enabled: false, type: 'external', url: '/contact' }), null);
   assert.equal(resolveLink({ type: 'external', url: 'javascript:alert(1)' }), null);
   assert.equal(resolveLink({ type: 'external', url: 'relative/path' }), null);
+  // Testimonials render on their landing page, so an internal link resolves
+  // to the section root rather than a detail URL.
   assert.equal(
-    resolveLink({ type: 'internal', internal: { relationTo: 'testimonials', value: { slug: 'review' } } }, '', routes),
+    resolveLink({ type: 'internal', internal: { relationTo: 'testimonials', value: { slug: 'review' } } }, '', routes)
+      ?.href,
+    '/testimonials',
+  );
+  assert.equal(
+    resolveLink({ type: 'internal', internal: { relationTo: 'galleries', value: { slug: 'press' } } }, '', routes),
     null,
   );
   assert.equal(

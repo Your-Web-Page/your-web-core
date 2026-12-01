@@ -3,6 +3,7 @@ import { formBuilderPlugin } from '@payloadcms/plugin-form-builder';
 import { APIError, type CollectionBeforeValidateHook, type Field } from 'payload';
 import { formEmailService } from '../../lib/email/FormEmailService.js';
 import { coreAdminComponents } from '../components/paths.js';
+import { getSiteRuntime } from '../site-runtime.js';
 import {
   formatValidationMessage,
   validateFormValues,
@@ -240,7 +241,7 @@ const validateSubmissionValues: CollectionBeforeValidateHook = async ({ data, op
 export function createFormBuilderPlugin(defaultToEmail?: string) {
   return formBuilderPlugin({
     ...(defaultToEmail ? { defaultToEmail } : {}),
-    redirectRelationships: ['pages'],
+    redirectRelationships: [getSiteRuntime().pageSlug],
     uploadCollections: ['form-uploads'],
     fields: {
       payment: false,

@@ -220,6 +220,11 @@ function resolveValue(
   insideLink: boolean,
   context: { nextLinkId: number },
 ): unknown {
+  if (typeof value === 'string') {
+    return value.replace(/\{\{\s*macros-([a-z0-9][a-z0-9_-]*)\s*\}\}/gi, (token, key) =>
+      macros[normalizeMacroKey(key)]?.value ?? token,
+    );
+  }
   if (Array.isArray(value)) {
     let changed = false;
     const next = value.map((item) => {
@@ -250,12 +255,9 @@ function resolveValue(
 }
 
 /**
- * Resolves Macro inline blocks throughout a CMS document. A linked macro
- * becomes a normal Lexical link node so the existing rich-text renderer can
- * style it; a plain macro becomes its current text value.
- *
- * Macro token strings are intentionally not interpreted. Macros belong in the
- * editor as inline blocks, not as typed text.
+ * Resolves macros throughout a CMS document: inline blocks become their value
+ * (or a link node when the macro has a target), and `{{macros-key}}` tokens in
+ * strings are replaced with the macro value. Unknown keys stay as written.
  */
 export function resolveMacrosInValue<T>(value: T, macros: MacroMap): T {
   if (!Object.keys(macros).length) return value;

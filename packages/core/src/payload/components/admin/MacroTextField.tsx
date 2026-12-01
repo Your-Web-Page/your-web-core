@@ -1,0 +1,355 @@
+'use client';
+
+/**
+ * Macro-aware text and textarea field.
+ *
+ * The stored value always stays the token (`{{macros-key}}`) or the Lexical
+ * inline block, so the editor can see and change the source. Typing `/` opens a
+ * macro picker; the token chips below the input show the resolved preview on
+ * hover so nobody has to leave the field to check it.
+ */
+import {
+  TextareaInput,
+  TextInput,
+  useConfig,
+  useField,
+} from '@payloadcms/ui';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+
+type MacroOption = {
+  id: string | number;
+  key: string;
+  title?: string;
+  value?: string;
+};
+
+type MacroFieldProps = {
+  path: string;
+  field: {
+    type?: string;
+    label?: unknown;
+    required?: boolean;
+    admin?: { description?: string; placeholder?: string };
+  };
+  readOnly?: boolean;
+};
+
+const TOKEN_PATTERN = /\{\{\s*macros-([a-z0-9][a-z0-9_-]*)\s*\}\}/gi;
+const API_LIMIT = 200;
+
+/** Deduplicate an in-flight list request; never cache an old macro list. */
+let macroRequest: Promise<MacroOption[]> | null = null;
+
+/** Read the macro list at open time so a new macro is available immediately. */
+function loadMacros(api: string): Promise<MacroOption[]> {
+  if (macroRequest) return macroRequest;
+
+  macroRequest = fetch(`${api}/macros?limit=${API_LIMIT}&depth=0&sort=title`, {
+    credentials: 'include',
+    headers: { Accept: 'application/json' },
+  })
+    .then(async (response) => {
+      if (!response.ok) return [];
+      const body = (await response.json()) as { docs?: MacroOption[] };
+      const docs = Array.isArray(body.docs) ? body.docs : [];
+      return docs
+        .filter((macro) => typeof macro.key === 'string' && macro.key.trim())
+        .map((macro) => ({ ...macro, key: macro.key.trim().toLowerCase() }));
+    })
+    .catch(() => [])
+    .finally(() => {
+      macroRequest = null;
+    });
+
+  return macroRequest;
+}
+
+/** Whether the caret sits inside a URL where `/` is a normal character. */
+function insideUrl(beforeCaret: string): boolean {
+  return /(?:https?:\/\/|mailto:|tel:)\S*$/i.test(beforeCaret);
+}
+
+/** Whether the slash is being typed right after an escape character. */
+function afterEscape(beforeCaret: string): boolean {
+  return beforeCaret.endsWith('\\');
+}
+
+/** The tokens currently stored in the field. */
+function tokenKeys(value: string): string[] {
+  const keys = new Set<string>();
+  for (const match of value.matchAll(TOKEN_PATTERN)) {
+    keys.add(match[1].toLowerCase());
+  }
+  return [...keys];
+}
+
+export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnly }) => {
+  const { value, setValue, showError } = useField<string>({ path });
+  const { config } = useConfig() as { config?: { routes?: { api?: string } } };
+  const api = config?.routes?.api ?? '/api';
+
+  const [macros, setMacros] = useState<MacroOption[]>([]);
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState('');
+  const [active, setActive] = useState(0);
+  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const wrapperRef = useRef<HTMLDivElement | null>(null);
+
+  const text = typeof value === 'string' ? value : '';
+  const label = field.label as string | undefined;
+  const isTextarea = field.type === 'textarea';
+  const disabled = Boolean(readOnly);
+
+  useEffect(() => {
+    void loadMacros(api).then(setMacros);
+  }, [api]);
+
+  useEffect(() => {
+    if (!open) return;
+    const close = (event: MouseEvent) => {
+      if (!wrapperRef.current?.contains(event.target as Node)) setOpen(false);
+    };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  const filtered = useMemo(() => {
+    const needle = query.toLowerCase();
+    if (!needle) return macros;
+    return macros.filter((macro) =>
+      [macro.key, macro.title, macro.value]
+        .filter((part): part is string => typeof part === 'string')
+        .some((part) => part.toLowerCase().includes(needle)),
+    );
+  }, [macros, query]);
+
+  useEffect(() => {
+    setActive(0);
+  }, [query, open]);
+
+  const close = useCallback(() => {
+    setOpen(false);
+    setQuery('');
+  }, []);
+
+  const openPicker = useCallback(async () => {
+    // Always read at open time: a macro created after this form mounted must
+    // appear without reloading the admin.
+    const list = await loadMacros(api);
+    setMacros(list);
+    if (!list.length) return;
+    setQuery('');
+    setOpen(true);
+  }, [api]);
+
+  const insert = useCallback(
+    (macro: MacroOption) => {
+      const input = inputRef.current;
+      const start = input?.selectionStart ?? text.length;
+      const end = input?.selectionEnd ?? text.length;
+      const token = `{{macros-${macro.key}}}`;
+      const next = `${text.slice(0, start)}${token}${text.slice(end)}`;
+      setValue(next);
+      close();
+      requestAnimationFrame(() => {
+        const target = inputRef.current;
+        if (!target) return;
+        const caret = start + token.length;
+        target.focus();
+        target.setSelectionRange(caret, caret);
+      });
+    },
+    [close, setValue, text],
+  );
+
+  const handleKeyDown = useCallback(
+    (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      if (disabled) return;
+
+      if (open) {
+        if (event.key === 'ArrowDown') {
+          event.preventDefault();
+          setActive((current) => Math.min(current + 1, Math.max(filtered.length - 1, 0)));
+          return;
+        }
+        if (event.key === 'ArrowUp') {
+          event.preventDefault();
+          setActive((current) => Math.max(current - 1, 0));
+          return;
+        }
+        if (event.key === 'Enter') {
+          event.preventDefault();
+          if (filtered[active]) insert(filtered[active]);
+          return;
+        }
+        if (event.key === 'Escape' || event.key === 'Tab') {
+          event.preventDefault();
+          close();
+          return;
+        }
+        if (event.key === 'Backspace') {
+          event.preventDefault();
+          if (query) setQuery((current) => current.slice(0, -1));
+          else close();
+          return;
+        }
+        if (event.key.length === 1 && !event.metaKey && !event.ctrlKey && !event.altKey) {
+          event.preventDefault();
+          setQuery((current) => `${current}${event.key}`);
+          return;
+        }
+        return;
+      }
+
+      if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
+
+      const input = inputRef.current;
+      const caret = input?.selectionStart ?? text.length;
+      const before = text.slice(0, caret);
+      // A slash in a URL or right after an escape is literal text.
+      if (insideUrl(before) || afterEscape(before)) return;
+
+      event.preventDefault();
+      void openPicker();
+    },
+    [active, close, disabled, filtered, insert, open, openPicker, query, text],
+  );
+
+  const handleChange = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      setValue(event.target.value);
+      if (open) close();
+    },
+    [close, open, setValue],
+  );
+
+  const tokens = tokenKeys(text);
+  const byKey = useMemo(() => new Map(macros.map((macro) => [macro.key, macro])), [macros]);
+
+  const inputProps = {
+    path,
+    label,
+    required: field.required,
+    readOnly: disabled,
+    showError,
+    value: text,
+    onKeyDown: handleKeyDown,
+    onChange: handleChange,
+    inputRef: inputRef as React.RefObject<HTMLInputElement>,
+    placeholder: field.admin?.placeholder,
+  };
+
+  return (
+    <div ref={wrapperRef} style={{ position: 'relative' }}>
+      {isTextarea ? (
+        <TextareaInput
+          {...inputProps}
+          description={field.admin?.description}
+          rows={4}
+        />
+      ) : (
+        <TextInput {...inputProps} description={field.admin?.description} />
+      )}
+
+      {tokens.length > 0 && (
+        <div
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: '4px',
+            marginTop: '6px',
+          }}
+        >
+          {tokens.map((key) => {
+            const macro = byKey.get(key);
+            const preview = macro
+              ? `${macro.title ?? key}: ${macro.value ?? ''}`.trim()
+              : `Macro not found: macros-${key}`;
+            return (
+              <span
+                key={key}
+                title={preview}
+                style={{
+                  border: '1px solid var(--theme-elevation-150)',
+                  borderRadius: '4px',
+                  padding: '2px 6px',
+                  fontSize: '11px',
+                  color: macro ? 'var(--theme-elevation-700)' : 'var(--theme-error-500)',
+                  background: 'var(--theme-elevation-50)',
+                  cursor: 'help',
+                }}
+              >
+                {`{{macros-${key}}}`}
+              </span>
+            );
+          })}
+        </div>
+      )}
+
+      {open && (
+        <div
+          role="listbox"
+          aria-label="Macros"
+          style={{
+            position: 'absolute',
+            zIndex: 20,
+            top: '100%',
+            left: 0,
+            right: 0,
+            marginTop: '4px',
+            maxHeight: '240px',
+            overflowY: 'auto',
+            background: 'var(--theme-bg)',
+            border: '1px solid var(--theme-elevation-150)',
+            borderRadius: '4px',
+            boxShadow: '0 8px 24px rgba(0, 0, 0, 0.18)',
+          }}
+        >
+          {filtered.length === 0 ? (
+            <div style={{ padding: '10px 12px', fontSize: '12px' }}>
+              {query ? `No macros match “${query}”.` : 'No macros yet.'}
+            </div>
+          ) : (
+            filtered.map((macro, index) => (
+              <button
+                key={String(macro.id)}
+                type="button"
+                role="option"
+                aria-selected={index === active}
+                onMouseDown={(event) => {
+                  event.preventDefault();
+                  insert(macro);
+                }}
+                onMouseEnter={() => setActive(index)}
+                style={{
+                  display: 'block',
+                  width: '100%',
+                  textAlign: 'left',
+                  padding: '8px 12px',
+                  border: 0,
+                  cursor: 'pointer',
+                  background:
+                    index === active ? 'var(--theme-elevation-100)' : 'transparent',
+                }}
+              >
+                <span style={{ display: 'block', fontSize: '13px', fontWeight: 600 }}>
+                  {macro.title || macro.key}
+                </span>
+                <span
+                  style={{
+                    display: 'block',
+                    fontSize: '11px',
+                    color: 'var(--theme-elevation-500)',
+                  }}
+                >
+                  {`{{macros-${macro.key}}}`}
+                  {macro.value ? ` — ${macro.value}` : ''}
+                </span>
+              </button>
+            ))
+          )}
+        </div>
+      )}
+    </div>
+  );
+};

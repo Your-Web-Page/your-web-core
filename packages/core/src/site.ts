@@ -8,6 +8,10 @@ import type { Block, CollectionConfig, Config, GlobalConfig, Plugin } from 'payl
 import type { SeedPack } from './payload/seed/index.js';
 import type { SeoUrlResolver } from './payload/plugins/seo.js';
 import type { SiteCollectionDefinition } from './payload/site-collections.js';
+import {
+  configureSiteRuntime,
+  type GroupCollectionDefinition,
+} from './payload/site-runtime.js';
 
 /** Admin settings where core can supply the auth collection default. */
 export type SiteAdminConfig = Omit<NonNullable<Config['admin']>, 'user'> & {
@@ -32,6 +36,10 @@ export interface CorePluginExtensions {
 export interface SiteDefinition extends CorePluginExtensions {
   /** Brand name, used for admin defaults and future log labels. */
   brand: string;
+  /** The site's page collection. Core applies the singular-slug contract. */
+  page?: CollectionConfig;
+  /** Landing-page global plus child collection for each generated group. */
+  groupCollection?: GroupCollectionDefinition[];
   /** Admin panel configuration, including the site's import map and components. */
   admin: SiteAdminConfig;
   /**
@@ -107,5 +115,12 @@ export interface SiteDefinition extends CorePluginExtensions {
  * without any runtime wrapper.
  */
 export function defineSite<T extends SiteDefinition>(site: T): T {
+  if (site.page || site.groupCollection?.length) {
+    configureSiteRuntime({
+      pageSlug: site.page?.slug ?? 'pages',
+      page: site.page,
+      groups: site.groupCollection,
+    });
+  }
   return site;
 }

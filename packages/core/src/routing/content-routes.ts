@@ -1,4 +1,5 @@
 import { siteCollectionPathRoots } from '../payload/site-collection-paths.js';
+import { getSiteRuntime, type SiteGroup } from '../payload/site-runtime.js';
 
 /**
  * The content sections whose public URL, labels and visibility are edited in
@@ -15,7 +16,7 @@ export const CONTENT_SECTION_KEYS = [
 ] as const;
 
 /** One configurable landing-page section. */
-export type ContentSectionKey = (typeof CONTENT_SECTION_KEYS)[number];
+export type ContentSectionKey = string;
 
 /**
  * Payload global slug for each section landing page. Kept with the route
@@ -46,8 +47,9 @@ export interface ContentSectionRoute {
   slug: string;
 }
 
-/** Configured public routes for the content sections. */
+/** Configured public routes for every declared content group. */
 export interface ContentRoutes {
+  [key: string]: ContentSectionRoute;
   projects: ContentSectionRoute;
   posts: ContentSectionRoute;
   services: ContentSectionRoute;
@@ -105,15 +107,11 @@ const RESERVED_SECTION_SLUGS = new Set([
   'home',
   'llms.txt',
   'preview',
-  'posts',
   'privacy',
-  'projects',
   'robots.txt',
-  'services',
   'sitemap',
   'sitemap.xml',
   'sitemaps',
-  'testimonials',
   'unsubscribe',
 ]);
 
@@ -135,7 +133,16 @@ export function configuredSectionSlugs(configured?: unknown): string[] {
  */
 export function reservedSectionSlugs(configured?: unknown): Set<string> {
   const reserved = new Set(RESERVED_SECTION_SLUGS);
-  for (const slug of configuredSectionSlugs(configured)) {
+  const liveSlugs = configuredSectionSlugs(configured);
+  // Without a Settings document (first boot, tests), the declared defaults are
+  // the live routes. Once Settings exists, only its configured slugs reserve a
+  // path, so renaming a group frees its old path immediately.
+  if (!liveSlugs.length) {
+    for (const group of getSiteRuntime().groups) {
+      reserved.add(group.defaultSlug);
+    }
+  }
+  for (const slug of liveSlugs) {
     reserved.add(slug);
     reserved.add(`${slug}-sitemap.xml`);
     reserved.add(`${slug}-news-sitemap.xml`);
@@ -174,6 +181,20 @@ export function validateSectionSlug(
   return true;
 }
 
+/** Stable defaults for one group, including site-declared custom groups. */
+export function groupDefaults(section: ContentSectionKey): ContentSectionRoute {
+  const configured = DEFAULT_CONTENT_ROUTES[section];
+  if (configured) return configured;
+  const group = getSiteRuntime().groups.find((candidate) => candidate.key === section);
+  return {
+    enabled: true,
+    label: group?.label ?? section,
+    singularLabel: group?.singularLabel ?? section,
+    pluralLabel: group?.pluralLabel ?? section,
+    slug: group?.defaultSlug ?? section,
+  };
+}
+
 /** Validate that a section slug and labels are non-empty and properly formatted. */
 function validateRoute(
   section: ContentSectionKey,
@@ -195,11 +216,12 @@ function validateRoute(
     throw new Error(`Settings → Sections → ${section} → Label is required.`);
   }
 
+  const fallback = groupDefaults(section);
   return {
     enabled,
     label,
-    singularLabel: singularLabel || DEFAULT_CONTENT_ROUTES[section].singularLabel,
-    pluralLabel: pluralLabel || DEFAULT_CONTENT_ROUTES[section].pluralLabel,
+    singularLabel: singularLabel || fallback.singularLabel,
+    pluralLabel: pluralLabel || fallback.pluralLabel,
     slug,
   };
 }
@@ -249,18 +271,19 @@ export function contentRoutes(settings: any): ContentRoutes {
   }
 
   const configured = settings.contentRoutes;
-  const posts = requiredRoute(configured, 'posts');
-  // A stale legacy switch must not keep Posts off after the per-section switch
-  // has been saved; it only applies while the new field is absent.
-  const legacyPostsEnabled =
-    typeof configured?.posts?.enabled === 'boolean' || settings.postsEnabled !== false;
-  return assertUniqueRoutes({
-    projects: requiredRoute(configured, 'projects'),
-    posts: { ...posts, enabled: posts.enabled !== false && legacyPostsEnabled },
-    services: requiredRoute(configured, 'services'),
-    testimonials: requiredRoute(configured, 'testimonials'),
-    faqs: requiredRoute(configured, 'faqs'),
-  });
+  const routes: Record<string, ContentSectionRoute> = {};
+  for (const group of getSiteRuntime().groups) {
+    const route = requiredRoute(configured, group.key);
+    routes[group.key] = route;
+    if (group.key === 'posts') {
+      // A stale legacy switch must not keep Posts off after the per-section
+      // switch has been saved; it only applies while the new field is absent.
+      const legacyPostsEnabled =
+        typeof configured?.posts?.enabled === 'boolean' || settings.postsEnabled !== false;
+      routes.posts = { ...route, enabled: route.enabled !== false && legacyPostsEnabled };
+    }
+  }
+  return assertUniqueRoutes(routes as ContentRoutes);
 }
 
 /**
@@ -273,7 +296,7 @@ export function contentRoutesWithDefaults(settings: any): ContentRoutes {
     settings && typeof settings === 'object' ? settings.contentRoutes : undefined;
 
   const route = (section: ContentSectionKey): ContentSectionRoute => {
-    const fallback = DEFAULT_CONTENT_ROUTES[section];
+    const fallback = groupDefaults(section);
     const value = configured?.[section];
     const slug =
       typeof value?.slug === 'string' && value.slug.trim()
@@ -301,16 +324,17 @@ export function contentRoutesWithDefaults(settings: any): ContentRoutes {
     );
   };
 
-  const posts = route('posts');
-  const legacyPostsEnabled =
-    typeof configured?.posts?.enabled === 'boolean' || settings?.postsEnabled !== false;
-  return assertUniqueRoutes({
-    projects: route('projects'),
-    posts: { ...posts, enabled: posts.enabled !== false && legacyPostsEnabled },
-    services: route('services'),
-    testimonials: route('testimonials'),
-    faqs: route('faqs'),
-  });
+  const routes: Record<string, ContentSectionRoute> = {};
+  for (const group of getSiteRuntime().groups) {
+    const resolved = route(group.key);
+    routes[group.key] = resolved;
+    if (group.key === 'posts') {
+      const legacyPostsEnabled =
+        typeof configured?.posts?.enabled === 'boolean' || settings?.postsEnabled !== false;
+      routes.posts = { ...resolved, enabled: resolved.enabled !== false && legacyPostsEnabled };
+    }
+  }
+  return assertUniqueRoutes(routes as ContentRoutes);
 }
 
 /** The section key whose public path contains `href`, when that section is off. */
@@ -320,8 +344,9 @@ export function disabledSectionForPath(
 ): ContentSectionKey | null {
   if (typeof href !== 'string' || href.startsWith('//')) return null;
   const path = href.split(/[?#]/)[0].replace(/\/+$/, '') || '/';
-  for (const section of CONTENT_SECTION_KEYS) {
-    if (routes[section].enabled !== false) continue;
+  for (const group of getSiteRuntime().groups) {
+    const section = group.key;
+    if (routes[section]?.enabled !== false) continue;
     const base = sectionPath(section, routes);
     if (path === base || path.startsWith(`${base}/`)) return section;
   }
@@ -350,7 +375,8 @@ export function sectionSitemapPath(
 export function newsSitemapPath(
   routes: ContentRoutes,
 ): string {
-  return `/${routes.posts.slug}-news-sitemap.xml`;
+  const posts = routes.posts;
+  return posts ? `/${posts.slug}-news-sitemap.xml` : '/sitemap.xml';
 }
 
 /** Return the content section key matching a URL path segment, or null if none matches. */
@@ -360,12 +386,17 @@ export function sectionForSegment(
 ): ContentSectionKey | null {
   const segment = cleanSectionSlug(value);
   if (!segment) return null;
-  return CONTENT_SECTION_KEYS.find((section) => routes[section].slug === segment) ?? null;
+  return (
+    getSiteRuntime().groups.find((group) => routes[group.key]?.slug === segment)?.key ?? null
+  );
 }
 
 /** True when a stored link section value names one of the content sections. */
 export function isContentSectionKey(value: unknown): value is ContentSectionKey {
-  return typeof value === 'string' && CONTENT_SECTION_KEYS.includes(value as ContentSectionKey);
+  return (
+    typeof value === 'string' &&
+    getSiteRuntime().groups.some((group) => group.key === value)
+  );
 }
 
 /** Canonical public path for an ordinary CMS page document. */

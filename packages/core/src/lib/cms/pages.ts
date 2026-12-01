@@ -7,6 +7,7 @@ import { resolveMacrosInValue } from '../macros/macros.js';
 import { canonicalPageSlug } from '../routing/links.js';
 import { getPayloadClient } from './client.js';
 import { getCmsMacros } from './macros.js';
+import { getSiteRuntime } from '../../payload/site-runtime.js';
 
 /** Query a single page document by slug from Payload and resolve inline macros. */
 async function queryPage(slug: string, draft = false): Promise<any | null> {
@@ -14,7 +15,7 @@ async function queryPage(slug: string, draft = false): Promise<any | null> {
   const normalized = canonicalPageSlug(slug || 'home');
 
   const result = await payload.find({
-    collection: 'pages',
+    collection: getSiteRuntime().pageSlug as any,
     draft,
     where: draft
       ? { slug: { equals: normalized } }
@@ -23,7 +24,7 @@ async function queryPage(slug: string, draft = false): Promise<any | null> {
     depth: 2,
     overrideAccess: draft,
   });
-  const doc = result.docs[0];
+  const doc = result.docs[0] as Record<string, any> | undefined;
   if (!doc) return null;
 
   return resolveMacrosInValue(
@@ -36,7 +37,7 @@ async function queryPage(slug: string, draft = false): Promise<any | null> {
 const getCachedPage = unstable_cache(
   async (slug: string) => queryPage(slug),
   ['cms-page'],
-  { tags: ['collection-pages'], revalidate: false },
+  { tags: ['collection-pages', `collection-${getSiteRuntime().pageSlug}`], revalidate: false },
 );
 
 /** Fetch a single published (or draft) page by slug with macros resolved. */
@@ -48,7 +49,7 @@ export function getCmsPage(slug: string, draft = false): Promise<any | null> {
 async function queryPages(draft = false): Promise<any[]> {
   const payload = await getPayloadClient();
   const result = await payload.find({
-    collection: 'pages',
+    collection: getSiteRuntime().pageSlug as any,
     draft,
     sort: 'slug',
     limit: 100,
@@ -56,16 +57,16 @@ async function queryPages(draft = false): Promise<any[]> {
     pagination: false,
     overrideAccess: draft,
   });
-  const pages = resolveMacrosInValue(result.docs, await getCmsMacros());
+  const pages = resolveMacrosInValue(result.docs as any[], await getCmsMacros());
 
-  return pages.flatMap((page) => {
+  return pages.flatMap((page: Record<string, any>) => {
     const slug = canonicalPageSlug(String(page.slug ?? ''));
     return slug ? [{ ...page, slug }] : [];
   });
 }
 
 const getCachedPages = unstable_cache(queryPages, ['cms-pages'], {
-  tags: ['collection-pages'],
+  tags: ['collection-pages', `collection-${getSiteRuntime().pageSlug}`],
   revalidate: false,
 });
 

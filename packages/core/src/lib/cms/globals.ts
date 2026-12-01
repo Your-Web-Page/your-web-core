@@ -6,6 +6,7 @@ import { unstable_cache } from 'next/cache';
 import type { ContentSectionKey } from '../routing/content-routes.js';
 import { contentRoutesWithDefaults } from '../routing/content-routes.js';
 import { SECTION_PAGE_GLOBALS } from '../../payload/globals/SectionPages.js';
+import { getSiteGroup } from '../../payload/site-runtime.js';
 import { resolveContact } from '../site/contact.js';
 import { resolveMacrosInValue } from '../macros/macros.js';
 import { getPayloadClient } from './client.js';
@@ -83,7 +84,17 @@ export function getCmsFooter(draft = false): Promise<any> {
  * One cached reader per section landing page global. Its cache tag matches
  * the tag the global's afterChange hook revalidates.
  */
-const cachedSectionPages: Record<ContentSectionKey, () => Promise<any>> = {
+function sectionGlobalSlug(section: ContentSectionKey): string {
+  return (
+    getSiteGroup(section)?.pageSlug ??
+    SECTION_PAGE_GLOBALS[section as keyof typeof SECTION_PAGE_GLOBALS] ??
+    section
+  );
+}
+
+const dynamicSectionPages = new Map<string, () => Promise<any>>();
+
+const cachedSectionPages: Record<string, () => Promise<any>> = {
   projects: unstable_cache(
     () => queryGlobalWithMacros(SECTION_PAGE_GLOBALS.projects, false),
     ['cms-global-projects-page'],
@@ -116,7 +127,20 @@ export function getCmsSectionPage(
   section: ContentSectionKey,
   draft = false,
 ): Promise<any> {
-  return draft
-    ? queryGlobalWithMacros(SECTION_PAGE_GLOBALS[section], true)
-    : cachedSectionPages[section]();
+  const slug = sectionGlobalSlug(section);
+  if (draft) return queryGlobalWithMacros(slug, true);
+
+  const cached = cachedSectionPages[section];
+  if (cached) return cached();
+
+  let dynamic = dynamicSectionPages.get(slug);
+  if (!dynamic) {
+    dynamic = unstable_cache(
+      () => queryGlobalWithMacros(slug, false),
+      [`cms-global-${slug}`],
+      { tags: [`global-${slug}`], revalidate: false },
+    );
+    dynamicSectionPages.set(slug, dynamic);
+  }
+  return dynamic();
 }

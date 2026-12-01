@@ -11,6 +11,7 @@ import {
   type ContentSectionKey,
 } from '../../lib/routing/content-routes.js';
 import { SECTION_PAGE_GLOBALS } from '../globals/SectionPages.js';
+import { getSiteRuntime } from '../site-runtime.js';
 import { SEO_COLLECTION_SLUGS } from '../collection-slugs.js';
 
 /** Inputs a site can use to build a canonical URL for its own content. */
@@ -55,27 +56,22 @@ export async function generateSeoURL({
     return section ? `${origin}${sectionPath(section, routes)}` : origin;
   }
 
-  // Testimonials render on their section landing page rather than at a
-  // detail URL, so the quote's canonical address is the section root.
-  if (collectionSlug === 'testimonials') {
-    return `${origin}${sectionPath('testimonials', routes)}`;
+  const runtime = getSiteRuntime();
+  if (collectionSlug === runtime.pageSlug) {
+    return `${origin}${publicPagePath(doc?.slug)}`;
   }
-  if (collectionSlug === 'faqs') {
-    return `${origin}${sectionPath('faqs', routes)}`;
-  }
-  if (!doc?.slug) return origin;
 
-  if (collectionSlug === 'pages') {
-    return `${origin}${publicPagePath(doc.slug)}`;
-  }
-  if (collectionSlug === 'projects') {
-    return `${origin}${sectionPath('projects', routes, String(doc.slug))}`;
-  }
-  if (collectionSlug === 'posts') {
-    return `${origin}${sectionPath('posts', routes, String(doc.slug))}`;
-  }
-  if (collectionSlug === 'services') {
-    return `${origin}${sectionPath('services', routes, String(doc.slug))}`;
+  const group = runtime.groups.find((candidate) => candidate.collectionSlug === collectionSlug);
+  if (group) {
+    // Testimonials and FAQs render on their section landing page rather than at
+    // a detail URL, so their canonical address is the section root. Other
+    // groups use the document slug when it exists.
+    const rootOnly = group.key === 'testimonials' || group.key === 'faqs';
+    return `${origin}${sectionPath(
+      group.key,
+      routes,
+      rootOnly || !doc?.slug ? '' : String(doc.slug),
+    )}`;
   }
 
   return origin;
@@ -84,9 +80,11 @@ export async function generateSeoURL({
 /** Find the section whose landing-page global is being edited. */
 function sectionForGlobal(globalSlug?: string): ContentSectionKey | null {
   return (
-    (Object.keys(SECTION_PAGE_GLOBALS) as ContentSectionKey[]).find(
+    getSiteRuntime().groups.find((group) => group.pageSlug === globalSlug)?.key ??
+    (Object.keys(SECTION_PAGE_GLOBALS) as Array<keyof typeof SECTION_PAGE_GLOBALS>).find(
       (section) => SECTION_PAGE_GLOBALS[section] === globalSlug,
-    ) ?? null
+    ) ??
+    null
   );
 }
 
@@ -124,7 +122,12 @@ export function createSeoPlugin(
 ) {
   return seoPlugin({
     collections: [...(options.collections ?? SEO_COLLECTION_SLUGS)],
-    globals: [...(options.globals ?? ['settings', ...Object.values(SECTION_PAGE_GLOBALS)])],
+    globals: [
+      ...(options.globals ?? [
+        'settings',
+        ...getSiteRuntime().groups.map((group) => group.pageSlug),
+      ]),
+    ],
     uploadsCollection: 'media',
     tabbedUI: true,
     generateTitle: async ({ doc, globalSlug, req }) => {

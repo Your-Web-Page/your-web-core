@@ -11,6 +11,7 @@ import { isSectionEnabled } from '../../lib/site/section-flags.js';
 /** Projects. */
 export const Projects: CollectionConfig = {
   slug: 'projects',
+  custom: { cmsCacheHooks: true },
   labels: collectionLabels('projects'),
   admin: {
     group: 'Projects',

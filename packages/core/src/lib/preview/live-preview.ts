@@ -9,6 +9,7 @@ import {
 } from '../routing/content-routes.js';
 import { toPreviewPath } from './preview-paths.js';
 import { canonicalPagePath } from '../routing/links.js';
+import { getSiteRuntime } from '../../payload/site-runtime.js';
 
 /** Derive the deterministic HMAC secret used to sign and verify live-preview enable requests. */
 export function getPreviewSecret(): string {
@@ -65,56 +66,24 @@ export const livePreviewUrl = async (args: LivePreviewUrlArgs = {}): Promise<str
 
   let route = '/';
 
+  const runtime = getSiteRuntime();
   if (colSlug) {
-    switch (colSlug) {
-      case 'pages':
-        route = !rawSlug || rawSlug === 'home' ? '/' : canonicalPagePath(rawSlug);
-        break;
-      case 'services':
-        route = sectionPath('services', routes, rawSlug);
-        break;
-      case 'projects':
-        route = sectionPath('projects', routes, rawSlug);
-        break;
-      case 'posts':
-        route = sectionPath('posts', routes, rawSlug);
-        break;
-      case 'faqs':
-        route = sectionPath('faqs', routes);
-        break;
-      case 'testimonials':
-        route = sectionPath('testimonials', routes);
-        break;
-      case 'media':
-      case 'users':
-      default:
-        route = '/';
-        break;
+    if (colSlug === runtime.pageSlug) {
+      route = !rawSlug || rawSlug === 'home' ? '/' : canonicalPagePath(rawSlug);
+    } else {
+      const group = runtime.groups.find(
+        (candidate) => candidate.collectionSlug === colSlug,
+      );
+      if (group) {
+        route =
+          group.key === 'faqs' || group.key === 'testimonials'
+            ? sectionPath(group.key, routes)
+            : sectionPath(group.key, routes, rawSlug);
+      }
     }
   } else if (globSlug) {
-    switch (globSlug) {
-      case 'projects-page':
-        route = sectionPath('projects', routes);
-        break;
-      case 'posts-page':
-        route = sectionPath('posts', routes);
-        break;
-      case 'services-page':
-        route = sectionPath('services', routes);
-        break;
-      case 'testimonials-page':
-        route = sectionPath('testimonials', routes);
-        break;
-      case 'faqs-page':
-        route = sectionPath('faqs', routes);
-        break;
-      case 'footer':
-      case 'navigation':
-      case 'settings':
-      default:
-        route = '/';
-        break;
-    }
+    const group = runtime.groups.find((candidate) => candidate.pageSlug === globSlug);
+    if (group) route = sectionPath(group.key, routes);
   }
 
   const cleanPath = route.startsWith('/') ? route : `/${route}`;

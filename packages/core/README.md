@@ -34,7 +34,53 @@ brand components, database adapter, content pack, MCP copy and deliberate
 overrides. Core appends its View site, cache-clear and section-visibility
 components to the sidebar, and a site can add its own entries around them.
 
-## Add Payload features to a site
+## The site contract
+
+Core owns generation, schema contracts, macros and evaluation, caching,
+routing, validation and admin tooling. The site owns configuration: the page
+collection it passes, its landing-page/child-collection pairs, and the Settings
+values editors change at runtime.
+
+```ts
+defineSite({
+  page: Pages, // one actual CollectionConfig
+  groupCollection: [
+    { page: ServicesPage, collection: Services }, // GlobalConfig + CollectionConfig
+    { page: FaqsPage, collection: Faqs },
+  ],
+  // ...existing brand, admin, db, seedPack, mcp
+})
+```
+
+- `page` is the site's page collection. Core applies the singular-slug
+  contract: exactly one segment per document, no `/`, empty segments or nested
+  paths; the slug is required, unique and indexed. The admin keeps the existing
+  lock/unlock auto-generation control, and reserved-route validation names the
+  actual passed collection rather than a hardcoded `pages`.
+- `groupCollection` is repeatable. Each pair is an actual landing-page global
+  and its child collection. Core applies the same singular slug contract to the
+  child, wires the landing global's live preview, cache hooks and access, and
+  registers both in routing, navigation, footer, sitemap, feeds, search, SEO,
+  redirects and link targets.
+- Settings generates one group per declaration with `enabled`, `label`,
+  `singularLabel`, `pluralLabel` and `slug`. The slug is validated against
+  reserved routes and the other groups using the live Settings document, so a
+  rename claims its new path and frees the old one immediately.
+- Core no longer owns the Pages or landing-page schemas. The five current
+  groups are exported as presets (`Pages`, `Services`, `ServicesPage`, `Faqs`,
+  `FaqsPage`, `Projects`, `ProjectsPage`, `Posts`, `PostsPage`, `Testimonials`,
+  `TestimonialsPage`) so an existing site moves over without rewriting content.
+  If `page` or `groupCollection` is omitted, core uses those presets.
+- `linkField` defaults are generated from the declared page and groups; a
+  config pass rewrites shared link fields in core globals and presets so
+  relationship options cannot point at a schema the site did not pass.
+- Macros are core-owned. `macroField` is the single interceptor: rich text gets
+  the macro editor and inline macro block, text/textarea get the slash picker and
+  hover preview, and every marked field is validated on save. Unknown
+  `{{macros-key}}` tokens and stale inline macro blocks block the write. Stored
+  values remain tokens/blocks; public reads resolve them.
+
+### Add Payload features to a site
 
 A site is not limited to the core schema. Add collections, globals, plugins,
 endpoints and startup work through the same definition, and tell the core

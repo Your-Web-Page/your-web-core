@@ -9,6 +9,7 @@ import {
   type ContentRoutes,
 } from './content-routes.js';
 import { macroHref } from '../macros/macros.js';
+import { getSiteRuntime } from '../../payload/site-runtime.js';
 
 /** Strip leading and trailing slashes from a page slug. */
 export function canonicalPageSlug(value: string): string {
@@ -52,9 +53,6 @@ export interface ResolvedLink {
   newTab: boolean;
 }
 
-const ROUTE_PREFIXES: Record<string, string> = {
-  pages: '',
-};
 
 /** Accept site-relative paths, anchors, http(s), mailto and tel links only. */
 export function safeHref(value: unknown): string | null {
@@ -249,28 +247,41 @@ export function resolveLink(
   const value = link.internal?.value;
   if (!relationTo || !value || typeof value !== 'object') return null;
 
-  const section =
-    relationTo === 'projects'
-      ? 'projects'
-      : relationTo === 'posts'
-        ? 'posts'
-        : relationTo === 'services'
-          ? 'services'
-          : null;
-  let prefix: string | undefined;
-  if (section) {
-    if (!routes || routes[section].enabled === false) return null;
-    prefix = `${sectionPath(section, routes)}/`;
-  } else {
-    prefix = ROUTE_PREFIXES[relationTo];
+  const runtime = getSiteRuntime();
+  const group = runtime.groups.find(
+    (candidate) => candidate.collectionSlug === relationTo,
+  );
+  const isPage = relationTo === runtime.pageSlug;
+  if (!isPage && !group) return null;
+  if (!isPage && !routes) return null;
+
+  if (group && (group.key === 'faqs' || group.key === 'testimonials')) {
+    // Those groups render on their landing page, not at a detail URL, so they
+    // do not need a slug (their documents use keyId).
+    if (routes?.[group.key]?.enabled === false) return null;
+    const href = sectionPath(group.key, routes as ContentRoutes);
+    const label =
+      linkLabelText(link.label) ||
+      (typeof value.title === 'string' ? value.title.trim() : '') ||
+      fallbackLabel ||
+      routes?.[group.key]?.label ||
+      href;
+    return { href, label, newTab: Boolean(link.newTab) };
   }
-  if (prefix === undefined) return null;
 
   const slug = typeof value.slug === 'string' ? value.slug.trim() : '';
   if (!slug) return null;
 
   const pagePath = canonicalPageSlug(slug);
-  const href = relationTo === 'pages' ? (pagePath === 'home' ? '/' : `/${pagePath}`) : `${prefix}${slug}`;
+  let href: string;
+  if (isPage) {
+    href = pagePath === 'home' ? '/' : `/${pagePath}`;
+  } else if (!group) {
+    return null;
+  } else {
+    if (routes?.[group.key]?.enabled === false) return null;
+    href = sectionPath(group.key, routes as ContentRoutes, slug);
+  }
   const label =
     linkLabelText(link.label) ||
     (typeof value.title === 'string' ? value.title.trim() : '') ||

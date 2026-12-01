@@ -24,6 +24,7 @@ import {
   type ContentRoutes,
 } from '../routing/content-routes.js';
 import { linkUrl } from '../routing/links.js';
+import { getSiteRuntime } from '../../payload/site-runtime.js';
 
 /** Public path of a populated internal relationship, or null when unusable. */
 function internalMacroPath(internal: unknown, routes: ContentRoutes): string | null {
@@ -38,18 +39,12 @@ function internalMacroPath(internal: unknown, routes: ContentRoutes): string | n
   const slug = typeof slugValue === 'string' ? slugValue.trim() : '';
   if (!slug) return null;
 
-  switch (relationTo) {
-    case 'pages':
-      return publicPagePath(slug);
-    case 'services':
-      return sectionPath('services', routes, slug);
-    case 'projects':
-      return sectionPath('projects', routes, slug);
-    case 'posts':
-      return sectionPath('posts', routes, slug);
-    default:
-      return null;
-  }
+  const runtime = getSiteRuntime();
+  if (relationTo === runtime.pageSlug) return publicPagePath(slug);
+  const group = runtime.groups.find((candidate) => candidate.collectionSlug === relationTo);
+  if (!group) return null;
+  if (group.key === 'faqs' || group.key === 'testimonials') return null;
+  return sectionPath(group.key, routes, slug);
 }
 
 /**

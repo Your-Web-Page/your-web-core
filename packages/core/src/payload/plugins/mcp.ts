@@ -2,6 +2,7 @@
 import { defineTool, mcpPlugin } from '@payloadcms/plugin-mcp';
 import type { CollectionSlug, PayloadRequest } from 'payload';
 import { getSiteCollectionDefinitions } from '../site-collection-registry.js';
+import { getSiteRuntime } from '../site-runtime.js';
 
 /**
  * Instructions MCP clients read before writing content. Kept in one place so the
@@ -147,10 +148,11 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
         uri: 'payload://content-index',
         mimeType: 'application/json',
         handler: async ({ req }: { req: PayloadRequest }) => {
+          const runtime = getSiteRuntime();
           const siteCollections = getSiteCollectionDefinitions();
-          const [pages, posts, projects, ...siteCollectionResults] = await Promise.all([
+          const indexQuery = (collection: string) =>
             req.payload.find({
-              collection: 'pages',
+              collection: collection as any,
               limit: 200,
               depth: 0,
               draft: true,
@@ -158,54 +160,12 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
               select: { title: true, slug: true, _status: true, updatedAt: true },
               overrideAccess: false,
               req,
-            }),
-            req.payload.find({
-              collection: 'posts',
-              limit: 200,
-              depth: 0,
-              draft: true,
-              sort: '-updatedAt',
-              select: {
-                title: true,
-                slug: true,
-                _status: true,
-                updatedAt: true,
-              },
-              overrideAccess: false,
-              req,
-            }),
-            req.payload.find({
-              collection: 'projects',
-              limit: 200,
-              depth: 0,
-              draft: true,
-              sort: '-updatedAt',
-              select: {
-                title: true,
-                slug: true,
-                _status: true,
-                updatedAt: true,
-              },
-              overrideAccess: false,
-              req,
-            }),
-            ...siteCollections.map((definition) =>
-              req.payload.find({
-                collection: definition.slug as CollectionSlug,
-                limit: 200,
-                depth: 0,
-                draft: true,
-                sort: '-updatedAt',
-                select: {
-                  title: true,
-                  slug: true,
-                  _status: true,
-                  updatedAt: true,
-                },
-                overrideAccess: false,
-                req,
-              }),
-            ),
+            });
+
+          const [pages, groupResults, ...siteCollectionResults] = await Promise.all([
+            indexQuery(runtime.pageSlug),
+            Promise.all(runtime.groups.map((group) => indexQuery(group.collectionSlug))),
+            ...siteCollections.map((definition) => indexQuery(definition.slug)),
           ]);
 
           return {
@@ -216,8 +176,12 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
                 text: JSON.stringify(
                   {
                     pages: pages.docs,
-                    posts: posts.docs,
-                    projects: projects.docs,
+                    groups: Object.fromEntries(
+                      runtime.groups.map((group, index) => [
+                        group.collectionSlug,
+                        groupResults[index]?.docs ?? [],
+                      ]),
+                    ),
                     siteCollections: Object.fromEntries(
                       siteCollections.map((definition, index) => [
                         definition.slug,

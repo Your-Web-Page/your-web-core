@@ -123,7 +123,7 @@ test('site collection paths are reserved from the Pages slug space', () => {
   assert.deepEqual(siteCollectionPathRoots().sort(), ['learn', 'locations']);
   assert.equal(siteCollectionRoot('/locations/charlottetown'), 'locations');
   assert.match(String(validatePageSlug('locations')), /reserved/);
-  assert.match(String(validatePageSlug('learn/galleries')), /reserved/);
+  assert.match(String(validatePageSlug('learn/galleries')), /one URL segment/);
   assert.match(String(validateSectionSlug('locations')), /site collection/);
   assert.equal(validatePageSlug('about'), true);
   registerSiteCollectionPaths([]);

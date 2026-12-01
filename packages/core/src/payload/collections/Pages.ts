@@ -12,6 +12,7 @@ import { pageLayoutField } from '../fields/pageLayout.js';
 /** Collection of block-based pages with draft, live-preview, and cache-invalidation support. */
 export const Pages: CollectionConfig = {
   slug: 'pages',
+  custom: { cmsCacheHooks: true },
   labels: { singular: 'Page', plural: 'Pages' },
   admin: {
     group: 'Content',
@@ -43,11 +44,11 @@ export const Pages: CollectionConfig = {
         });
       },
     ],
-    beforeValidate: [makeSlugHook('title', true)],
+    beforeValidate: [makeSlugHook('title', false)],
   },
   fields: [
     { name: 'title', type: 'text', required: true },
-    slugField('title', {}, true),
+    slugField('title'),
     pageLayoutField,
   ],
   versions: { drafts: { autosave: true } },

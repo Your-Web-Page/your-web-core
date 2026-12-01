@@ -3,6 +3,7 @@ import type { CollectionSlug, Field, GroupField } from 'payload';
 import { coerceLexical } from '../../lib/lexical/text.js';
 import { validateLinkUrl } from '../../lib/routing/links.js';
 import { macroEditor } from './macroEditor.js';
+import { getSiteRuntime } from '../site-runtime.js';
 
 /** The default document targets for a link field. */
 export const LINK_COLLECTIONS: CollectionSlug[] = ['pages', 'services', 'projects', 'posts'];
@@ -18,6 +19,23 @@ export const LINK_SECTIONS = [
 
 /** One section destination a site can expose on a link field. */
 export type LinkSectionOption = { label: string; value: string };
+
+/** Document targets for the current site: its page plus every declared group. */
+export function defaultLinkCollections(): string[] {
+  const runtime = getSiteRuntime();
+  return [
+    runtime.pageSlug,
+    ...runtime.groups.map((group) => group.collectionSlug),
+  ];
+}
+
+/** Section targets for the current site, generated from its groups. */
+export function defaultLinkSections(): LinkSectionOption[] {
+  return getSiteRuntime().groups.map((group) => ({
+    label: group.label,
+    value: group.key,
+  }));
+}
 
 /** Options for a reusable link field. */
 export interface LinkFieldOptions {
@@ -54,8 +72,8 @@ export function linkField({
   optional = false,
   description,
   requiredType = true,
-  collections = LINK_COLLECTIONS as string[],
-  sections = [...LINK_SECTIONS],
+  collections = defaultLinkCollections(),
+  sections = defaultLinkSections(),
 }: LinkFieldOptions = {}): GroupField {
   const fields: Field[] = [];
 

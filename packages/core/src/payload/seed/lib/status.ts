@@ -1,6 +1,6 @@
 /** Module for status (payload/seed/lib/status.ts). */
 import type { Payload } from 'payload';
-import { SECTION_PAGE_GLOBALS } from '../../../lib/routing/content-routes.js';
+import { getSiteRuntime } from '../../site-runtime.js';
 import type { SeedPack, SeedTotals } from '../pack.js';
 import type { SeedStatus } from './types.js';
 
@@ -21,31 +21,39 @@ export async function getPayloadSeedStatus(
   payload: Payload,
   totals: SeedTotals,
 ): Promise<SeedStatus> {
-  const [services, projectTypes, projects, postCategories, posts, faqCategories, faqs, testimonials, macros, pages, forms] =
+  const runtime = getSiteRuntime();
+  const [projectTypes, postCategories, faqCategories, macros, pages, forms, groupCounts] =
     await Promise.all([
-      payload.count({ collection: 'services', overrideAccess: true }),
       payload.count({ collection: 'project-types', overrideAccess: true }),
-      payload.count({ collection: 'projects', overrideAccess: true }),
       payload.count({ collection: 'post-categories', overrideAccess: true }),
-      payload.count({ collection: 'posts', overrideAccess: true }),
       payload.count({ collection: 'faq-categories', overrideAccess: true }),
-      payload.count({ collection: 'faqs', overrideAccess: true }),
-      payload.count({ collection: 'testimonials', overrideAccess: true }),
       payload.count({ collection: 'macros', overrideAccess: true }),
-      payload.count({ collection: 'pages', overrideAccess: true }),
+      payload.count({ collection: runtime.pageSlug as any, overrideAccess: true }),
       payload.count({ collection: 'forms', overrideAccess: true }),
+      Promise.all(
+        runtime.groups.map(async (group) => [
+          group.key,
+          (
+            await payload.count({
+              collection: group.collectionSlug as any,
+              overrideAccess: true,
+            })
+          ).totalDocs,
+        ] as const),
+      ),
     ]);
+  const byKey = Object.fromEntries(groupCounts);
 
   return {
     counts: {
-      services: services.totalDocs,
+      services: byKey.services ?? 0,
       projectTypes: projectTypes.totalDocs,
-      projects: projects.totalDocs,
+      projects: byKey.projects ?? 0,
       postCategories: postCategories.totalDocs,
-      posts: posts.totalDocs,
+      posts: byKey.posts ?? 0,
       faqCategories: faqCategories.totalDocs,
-      faqs: faqs.totalDocs,
-      testimonials: testimonials.totalDocs,
+      faqs: byKey.faqs ?? 0,
+      testimonials: byKey.testimonials ?? 0,
       macros: macros.totalDocs,
       pages: pages.totalDocs,
       forms: forms.totalDocs,
@@ -73,12 +81,12 @@ export async function verifyPayloadSeed(
     mismatches.push(`search expected ${expectedSearch}, got ${search.totalDocs}`);
   }
 
-  for (const globalSlug of Object.values(SECTION_PAGE_GLOBALS)) {
+  for (const group of getSiteRuntime().groups) {
     const section = (await payload
-      .findGlobal({ slug: globalSlug as never, depth: 0, overrideAccess: true })
+      .findGlobal({ slug: group.pageSlug as never, depth: 0, overrideAccess: true })
       .catch(() => null)) as { layout?: unknown[] } | null;
     if (!Array.isArray(section?.layout) || section.layout.length === 0) {
-      mismatches.push(`${globalSlug} has no seeded layout`);
+      mismatches.push(`${group.pageSlug} has no seeded layout`);
     }
   }
 

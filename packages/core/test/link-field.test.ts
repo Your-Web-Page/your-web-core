@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { LINK_COLLECTIONS, linkField } from '../src/payload/fields/link.js';
+import { defaultLinkCollections, linkField } from '../src/payload/fields/link.js';
 
 /** Find a nested field by name. */
 function field(fields: any[], name: string): any {
@@ -17,7 +17,10 @@ function field(fields: any[], name: string): any {
 test('the default link field targets core pages and sections', () => {
   const built = linkField({ name: 'primaryLink', label: 'Primary link' });
   assert.equal((built as any).name, 'primaryLink');
-  assert.deepEqual(field(built.fields as any[], 'internal').relationTo, LINK_COLLECTIONS);
+  assert.deepEqual(
+    field(built.fields as any[], 'internal').relationTo,
+    defaultLinkCollections(),
+  );
   assert.deepEqual(
     field(built.fields as any[], 'section').options.map((option: any) => option.value),
     ['projects', 'posts', 'services', 'testimonials', 'faqs'],

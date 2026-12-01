@@ -1,5 +1,6 @@
 /** Module for macro usage (lib/macros/macro-usage.ts). */
 import type { Payload } from 'payload';
+import { extractMacroKeys } from './validation.js';
 import { normalizeMacroKey } from './macros.js';
 
 /** MacroReference interface. */
@@ -69,7 +70,12 @@ export function findMacroReferences(value: unknown, macro: MacroReference): stri
   const paths: string[] = [];
 
   const walk = (node: unknown, path: string) => {
-    if (typeof node === 'string') return;
+    if (typeof node === 'string') {
+      // Text/textarea fields store {{macros-key}} tokens directly. The delete
+      // guard must see those as well as Lexical inline blocks.
+      if (extractMacroKeys(node).includes(macro.key)) paths.push(path || 'text');
+      return;
+    }
 
     if (Array.isArray(node)) {
       node.forEach((item, index) => walk(item, `${path}[${index}]`));

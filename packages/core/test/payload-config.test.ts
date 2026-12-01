@@ -34,23 +34,24 @@ test('slugs normalise title punctuation and nested page paths', () => {
   assert.equal(toPageSlug('///'), '');
 });
 
-test('page slugs reserve existing public routes and invalid segments', () => {
+test('page slugs reserve existing public routes and reject nested paths', () => {
   assert.equal(validatePageSlug('about'), true);
-  assert.equal(validatePageSlug('about/team'), true);
-  assert.equal(validatePageSlug('services'), true);
+  assert.match(String(validatePageSlug('about/team')), /one URL segment/);
+  assert.match(String(validatePageSlug('services')), /reserved/);
   assert.match(String(validatePageSlug('preview')), /reserved/);
-  assert.match(String(validatePageSlug('api/admin')), /reserved/);
-  assert.match(String(validatePageSlug('services/tailoring', ['services'])), /reserved/);
-  assert.match(String(validatePageSlug('projects/dress')), /reserved/);
-  assert.match(String(validatePageSlug('posts/spring', ['posts'])), /reserved/);
+  assert.match(String(validatePageSlug('api')), /reserved/);
+  assert.match(String(validatePageSlug('services/tailoring', ['services'])), /one URL segment/);
+  assert.match(String(validatePageSlug('projects/dress')), /one URL segment/);
+  assert.match(String(validatePageSlug('posts/spring', ['posts'])), /one URL segment/);
   assert.match(String(validatePageSlug('about//team')), /non-empty/);
 });
 
-test('page slugs reserve configured section routes and their extended paths', () => {
+test('page slugs reserve configured section routes and free renamed defaults', () => {
   assert.match(String(validatePageSlug('portfolio', ['portfolio'])), /configured section route/);
-  assert.match(String(validatePageSlug('portfolio/team', ['portfolio'])), /existing site content/);
-  assert.match(String(validatePageSlug('posts/spring', ['posts'])), /existing site content/);
-  assert.match(String(validatePageSlug('projects', ['portfolio'])), /reserved/);
+  assert.match(String(validatePageSlug('portfolio/team', ['portfolio'])), /one URL segment/);
+  assert.match(String(validatePageSlug('posts/spring', ['posts'])), /one URL segment/);
+  // A live Settings rename frees the old default path and claims the new one.
+  assert.equal(validatePageSlug('projects', ['portfolio']), true);
   assert.equal(validatePageSlug('services', ['offerings']), true);
   assert.equal(validatePageSlug('about', ['posts']), true);
 });
@@ -65,17 +66,13 @@ test('makeSlugHook generates and preserves slugs', async () => {
     originalDoc: { slug: 'kept-slug' },
   } as any)) as any;
   assert.equal(existing.slug, 'kept-slug');
-
-  const nested = makeSlugHook('title', true);
-  const nestedResult = (await nested({ data: { title: 'About / Our Team' }, originalDoc: null } as any)) as any;
-  assert.equal(nestedResult.slug, 'about/our-team');
 });
 
-test('nested slug hooks reject reserved page paths', async () => {
+test('legacy nested slug hooks reject nested page paths', async () => {
   const hook = makeSlugHook('title', true);
   await assert.rejects(
     () => hook({ data: { title: 'Preview / Draft' }, originalDoc: null, req: {} } as any),
-    (error: any) => /reserved/.test(error?.cause?.errors?.[0]?.message || ''),
+    (error: any) => /one URL segment/.test(error?.cause?.errors?.[0]?.message || ''),
   );
 });
 

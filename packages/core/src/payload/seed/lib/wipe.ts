@@ -1,5 +1,6 @@
 /** Module for wipe (payload/seed/lib/wipe.ts). */
 import type { Payload } from 'payload';
+import { getSiteRuntime } from '../../site-runtime.js';
 
 /** SeedableCollection type. */
 type SeedableCollection =
@@ -17,27 +18,32 @@ type SeedableCollection =
   | 'testimonial-sources'
   | 'macros';
 
-const SEEDED_COLLECTIONS: SeedableCollection[] = [
+/** System collections that are not part of the declared page/group pairs. */
+const SYSTEM_SEEDED_COLLECTIONS = [
   'form-submissions',
-  'pages',
-  'services',
-  'projects',
   'project-types',
-  'posts',
   'post-categories',
-  'faqs',
   'faq-categories',
-  'testimonials',
   'testimonial-sources',
   'macros',
   'forms',
-];
+] as const;
+
+/** The page collection plus every declared group, resolved at seed time. */
+function seededCollections(): string[] {
+  const runtime = getSiteRuntime();
+  return [
+    ...SYSTEM_SEEDED_COLLECTIONS,
+    runtime.pageSlug,
+    ...runtime.groups.map((group) => group.collectionSlug),
+  ];
+}
 
 /** wipeSeedCollections. */
 export async function wipeSeedCollections(payload: Payload): Promise<void> {
-  for (const collection of SEEDED_COLLECTIONS) {
+  for (const collection of seededCollections()) {
     const existing = await payload.find({
-      collection,
+      collection: collection as any,
       limit: 1000,
       pagination: false,
       depth: 0,
@@ -45,7 +51,7 @@ export async function wipeSeedCollections(payload: Payload): Promise<void> {
     });
     for (const doc of existing.docs as { id: string | number }[]) {
       await payload.delete({
-        collection,
+        collection: collection as any,
         id: doc.id,
         overrideAccess: true,
         // The run rebuilds every seeded document and global after this wipe,
