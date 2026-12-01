@@ -244,28 +244,30 @@ function readId(result: GraphResponse): string {
   return id;
 }
 
-/** Upload a photo with a caption directly to a connected Facebook Page via the Graph API. */
-export async function publishFacebookPagePhoto({
+/** Upload a photo to a Facebook Page, optionally publishing it to the feed. */
+async function uploadFacebookPhoto({
   accessToken,
   bytes,
   caption,
   contentType,
   filename,
   pageId,
+  published,
 }: {
   accessToken: string;
   bytes: Uint8Array;
-  caption: string;
+  caption?: string;
   contentType: string;
   filename: string;
   pageId: string;
-}): Promise<string> {
-  const result = await withMetaRetry(
+  published: boolean;
+}): Promise<GraphResponse> {
+  return withMetaRetry(
     async () => {
       const form = new FormData();
       form.set('access_token', accessToken);
-      form.set('caption', caption);
-      form.set('published', 'true');
+      if (caption) form.set('caption', caption);
+      form.set('published', published ? 'true' : 'false');
       const imageBuffer = new Uint8Array(bytes).buffer;
       form.set('source', new Blob([imageBuffer], { type: contentType }), filename);
 
@@ -287,6 +289,33 @@ export async function publishFacebookPagePhoto({
     // duplicate post. Retry only failures Meta explicitly reports as transient.
     { retryNetwork: false },
   );
+}
+
+/** Upload a photo with a caption directly to a connected Facebook Page via the Graph API. */
+export async function publishFacebookPagePhoto({
+  accessToken,
+  bytes,
+  caption,
+  contentType,
+  filename,
+  pageId,
+}: {
+  accessToken: string;
+  bytes: Uint8Array;
+  caption: string;
+  contentType: string;
+  filename: string;
+  pageId: string;
+}): Promise<string> {
+  const result = await uploadFacebookPhoto({
+    accessToken,
+    bytes,
+    caption,
+    contentType,
+    filename,
+    pageId,
+    published: true,
+  });
 
   const postId = typeof result.post_id === 'string' ? result.post_id : '';
   return postId || readId(result);
@@ -306,30 +335,14 @@ export async function publishFacebookPhotoStory({
   filename: string;
   pageId: string;
 }): Promise<string> {
-  const photo = await withMetaRetry(
-    async () => {
-      const form = new FormData();
-      form.set('access_token', accessToken);
-      form.set('published', 'false');
-      const imageBuffer = new Uint8Array(bytes).buffer;
-      form.set('source', new Blob([imageBuffer], { type: contentType }), filename);
-
-      let response: Response;
-      try {
-        response = await fetch(`${GRAPH_BASE}/${pageId}/photos`, {
-          cache: 'no-store',
-          method: 'POST',
-          body: form,
-          signal: AbortSignal.timeout(META_PUBLISH_TIMEOUT_MS),
-        });
-      } catch (error) {
-        throw networkFailure(error);
-      }
-
-      return readGraphResponse(response);
-    },
-    { retryNetwork: false },
-  );
+  const photo = await uploadFacebookPhoto({
+    accessToken,
+    bytes,
+    contentType,
+    filename,
+    pageId,
+    published: false,
+  });
 
   const photoId = typeof photo.id === 'string' ? photo.id : '';
   if (!photoId) throw new Error('Facebook did not return an uploaded photo ID.');
