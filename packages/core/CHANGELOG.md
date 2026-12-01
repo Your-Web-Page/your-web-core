@@ -1,5 +1,17 @@
 # @your-web-page/yourweb-core
 
+## 0.8.15
+
+### Patch Changes
+
+- Mark the Social Integration form as modified when an editor picks a different
+  connected account, so choosing another business is actually saved. Payload only
+  flips its form-level `modified` flag from a field's own setter; the account
+  picker dispatched the change directly, so the form stayed clean, Save stayed
+  disabled and the leave-without-saving prompt never appeared for Facebook,
+  Instagram, LinkedIn or Google. The panel also says which account is waiting to
+  be saved.
+
 ## 0.8.14
 
 ### Patch Changes

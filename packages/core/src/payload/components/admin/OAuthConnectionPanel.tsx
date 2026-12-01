@@ -119,9 +119,10 @@ export function OAuthConnectionPanel({
   reconnectHint,
 }: OAuthConnectionPanelProps) {
   const { config } = useConfig();
-  const { dispatchFields, submit } = useForm();
+  const { dispatchFields, setModified, submit } = useForm();
   const modified = useFormModified();
   const [actionError, setActionError] = useState('');
+  const [pendingAccount, setPendingAccount] = useState('');
   const [connecting, setConnecting] = useState(false);
   const [disconnecting, setDisconnecting] = useState(false);
   const refreshAttempted = useRef(false);
@@ -150,6 +151,10 @@ export function OAuthConnectionPanel({
   const selectedName =
     values.accountName || accounts.find((account) => account.id === selectedId)?.name || '';
   const callbackUrl = `${config.serverURL.replace(/\/+$/, '')}${callbackPath}`;
+
+  useEffect(() => {
+    if (!modified) setPendingAccount('');
+  }, [modified]);
 
   useEffect(() => {
     if (
@@ -243,10 +248,8 @@ export function OAuthConnectionPanel({
   function selectAccount(nextId: string) {
     const account = accounts.find((candidate) => candidate.id === nextId);
 
-    // No initialValue here on purpose: Payload compares the form against it to
-    // decide whether Save is enabled. Passing the new value as the initial one
-    // leaves the form "unmodified", so picking another business could never be
-    // saved.
+    // No initialValue here: that stays the value the page loaded with, so the
+    // form has something to be dirty against.
     dispatchFields({
       type: 'UPDATE',
       path: `${fieldPrefix}.accountId`,
@@ -265,6 +268,13 @@ export function OAuthConnectionPanel({
         value: account.accessToken,
       });
     }
+
+    // dispatchFields alone only changes field state. Payload marks the whole
+    // form dirty (Save enabled, leave-without-saving prompt) from setModified,
+    // which is what a normal field's setValue calls. Without it, picking
+    // another account, or another business, was silently discarded.
+    setModified(true);
+    setPendingAccount(account?.name || nextId);
   }
 
   function clearConnectionFields() {
@@ -426,6 +436,14 @@ export function OAuthConnectionPanel({
         <div style={{ marginTop: '16px' }}>
           <FieldLabel as="span" label="Connected account" />
           <p style={{ margin: 0 }}>{selectedName}</p>
+        </div>
+      ) : null}
+
+      {pendingAccount ? (
+        <div style={{ marginTop: '16px' }}>
+          <Banner type="warning">
+            {`Save the settings to publish as ${pendingAccount}.`}
+          </Banner>
         </div>
       ) : null}
 

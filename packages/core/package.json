@@ -1,6 +1,6 @@
 {
   "name": "@your-web-page/yourweb-core",
-  "version": "0.8.14",
+  "version": "0.8.15",
   "description": "Shared Payload backend for Your Web Page sites.",
   "type": "module",
   "repository": {
