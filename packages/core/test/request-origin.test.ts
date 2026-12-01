@@ -3,7 +3,7 @@ import test from 'node:test';
 import { isAllowedRequestOrigin } from '../src/lib/http/get-url.js';
 
 function request(origin: string): Request {
-  return new Request('https://example.com/api/core/publishing/preview', {
+  return new Request('https://example.com/api/core/search', {
     headers: { origin },
     method: 'POST',
   });

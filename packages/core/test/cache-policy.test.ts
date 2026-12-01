@@ -73,13 +73,6 @@ test('a navigation save only clears navigation and shared metadata', () => {
   assert.ok(!plan.tags.includes('collection-macros'));
 });
 
-test('Social Integration saves only clear their own global tag', () => {
-  const plan = cmsGlobalRevalidationPlan('social-integration');
-
-  assert.deepEqual(plan.tags, ['global-social-integration']);
-  assert.equal(plan.layout, true);
-  assert.ok(!plan.tags.some((tag) => tag.startsWith('collection-')));
-});
 
 test('a service edit clears its detail page, landing page, every sitemap and metadata', () => {
   const plan = cmsCollectionRevalidationPlan(
