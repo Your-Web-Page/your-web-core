@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.14.5
+
+### Patch Changes
+
+- [`6dcd8c7`](https://github.com/Your-Web-Page/your-web-core/commit/6dcd8c772c810cc43c69919cff5118621637d9ef) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Make the macro picker work in textarea fields by capturing the slash key at the field wrapper, and reject a custom rich-text editor that cannot accept the macro block instead of marking it macro-aware without one. An explicitly empty `groupCollection` now stays empty rather than restoring core's legacy five groups.
+
 ## 0.14.4
 
 ### Patch Changes
