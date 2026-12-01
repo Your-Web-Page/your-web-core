@@ -7,7 +7,11 @@ import {
   cmsMacroRevalidationPlan,
   isCmsCacheInvalidationSuppressed,
   withCmsCacheInvalidationSuppressed,
-} from '../src/lib/cache/cms-cache';
+} from '../src/lib/cache/cms-cache.js';
+import {
+  configureSiteRuntime,
+  resetSiteRuntime,
+} from '../src/payload/site-runtime.js';
 import {
   DEFAULT_CONTENT_ROUTES,
   SECTION_PAGE_GLOBALS,
@@ -283,6 +287,26 @@ test('production builds and startup migrations never clear the built cache', asy
   } finally {
     if (previousPhase === undefined) delete process.env.NEXT_PHASE;
     else process.env.NEXT_PHASE = previousPhase;
+  }
+});
+
+test('macro invalidation includes custom group landing pages configured after import', () => {
+  configureSiteRuntime({
+    pageSlug: 'pages',
+    groups: [
+      {
+        key: 'press',
+        page: { slug: 'press-page' } as never,
+        collection: {} as never,
+        slug: 'newsroom',
+      },
+    ],
+  });
+  try {
+    const plan = cmsMacroRevalidationPlan();
+    assert.ok(plan.tags.includes('global-press-page'));
+  } finally {
+    resetSiteRuntime();
   }
 });
 

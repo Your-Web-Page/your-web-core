@@ -351,7 +351,8 @@ export async function revalidateCmsCollection(
 }
 
 /** Tags whose cached values can contain a resolved macro or a macro link. */
-const MACRO_DEPENDENT_TAGS = [
+function macroDependentTags(): string[] {
+  return [
   'collection-macros',
   'collection-pages',
   'collection-services',
@@ -365,7 +366,8 @@ const MACRO_DEPENDENT_TAGS = [
   'global-footer',
   'site-sitemap',
   ...getSiteRuntime().groups.map((group) => `global-${group.pageSlug}`),
-] as const;
+  ];
+}
 
 /**
  * Macro edits change text embedded in every content cache and the chrome.
@@ -373,7 +375,9 @@ const MACRO_DEPENDENT_TAGS = [
  * so the same complete set is cleared for both.
  */
 export function cmsMacroRevalidationPlan(): CmsRevalidationPlan {
-  return buildPlan(MACRO_DEPENDENT_TAGS, CMS_METADATA_REVALIDATE_PATHS, true);
+  // Read the site runtime when the plan is built, not when this module loads.
+  // `defineSite` installs custom group landing pages after module evaluation.
+  return buildPlan(macroDependentTags(), CMS_METADATA_REVALIDATE_PATHS, true);
 }
 
 /** Cache plan for one global write. Settings also invalidates macro links and
