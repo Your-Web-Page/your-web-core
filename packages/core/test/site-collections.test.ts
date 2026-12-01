@@ -31,9 +31,25 @@ test('a site collection gets the shared entry schema and admin group', () => {
   const fields = collection.fields as Array<{ name?: string; type?: string }>;
   assert.deepEqual(
     fields.flatMap((field) => (field.name ? [field.name] : [])),
-    ['title', 'summary', 'image', 'body', 'sortOrder', 'slug'],
+    ['title', 'summary', 'image', 'body', 'sortOrder', 'publishingOverrides', 'slug'],
   );
   assert.equal(collection.hooks?.beforeValidate?.length, 1);
+
+  const publishing = fields.find((field) => field.name === 'publishingOverrides') as any;
+  assert.equal(publishing.fields[0].name, 'enabled');
+  assert.deepEqual(
+    publishing.fields[1].fields[0].options.map((option: any) => option.value),
+    [
+      'facebook-feed',
+      'facebook-story',
+      'instagram-feed',
+      'instagram-story',
+      'google-updates',
+      'google-photos',
+      'linkedin-feed',
+      'email-feed',
+    ],
+  );
 });
 
 test('a site field replaces the matching default without duplicating it', () => {
@@ -52,7 +68,21 @@ test('a site field replaces the matching default without duplicating it', () => 
   const fields = collection.fields as Array<{ name?: string }>;
   assert.deepEqual(
     fields.flatMap((field) => (field.name ? [field.name] : [])),
-    ['title', 'cover', 'slug'],
+    ['title', 'cover', 'publishingOverrides', 'slug'],
+  );
+});
+
+test('a site can replace the generated publishing field', () => {
+  const collection = createSiteCollection({
+    slug: 'press',
+    label: 'Press',
+    defaults: 'minimal',
+    fields: [{ name: 'publishingOverrides', type: 'json' }],
+  });
+  const fields = collection.fields as Array<{ name?: string; type?: string }>;
+  assert.deepEqual(
+    fields.filter((field) => field.name === 'publishingOverrides').map((field) => field.type),
+    ['json'],
   );
 });
 
@@ -98,6 +128,17 @@ test('duplicate slugs and public paths fail before the schema is built', () => {
         ['services'],
       ),
     /reserved by a core route/,
+  );
+  assert.throws(
+    () =>
+      assertValidSiteCollections([
+        {
+          slug: 'offers',
+          label: 'Offers',
+          publishing: { placements: { 'pinterest-feed': { enabled: true } } as never },
+        },
+      ]),
+    /unknown publishing placement/,
   );
 });
 

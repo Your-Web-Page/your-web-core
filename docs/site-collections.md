@@ -1,5 +1,9 @@
 # Site collections
 
+For social and email destinations, see
+[publishing-policy.md](./publishing-policy.md). Every generated collection gets
+entry-level publishing overrides, and group defaults live on the definition.
+
 Site collections are core's reusable foundation for public content groups that
 are not one of the five fixed sections (Services, Projects, Posts,
 Testimonials, FAQs). A site declares one definition and core generates the
@@ -59,6 +63,7 @@ separate collection file is needed.
 | `timestamps` | no | `true` | Adds `createdAt` / `updatedAt`. |
 | `seo` | no | `true` when `path` exists | Set `false` to keep it out of the SEO plugin. |
 | `redirects` | no | `true` when `path` exists | Set `false` to keep it out of redirect tracking. |
+| `publishing` | no | all placements off | Group defaults for social/email placements. See [publishing-policy.md](./publishing-policy.md). |
 
 ### Default field sets
 
@@ -68,11 +73,12 @@ separate collection file is needed.
 2. `summary` — textarea, shown on the collection index
 3. `image` — upload to `media`
 4. `body` — macro-aware rich text
-5. site-supplied fields, with the same-named defaults removed
-6. `sortOrder` — number in the sidebar
-7. `slug` — automatic slug, unless the site supplied its own `slug` field
+5. `sortOrder` — number in the sidebar
+6. site-supplied fields, with the same-named defaults removed
+7. `publishingOverrides` — entry-level placement overrides, unless the site supplied its own `publishingOverrides` field
+8. `slug` — automatic slug, unless the site supplied its own `slug` field
 
-`minimal` supplies only `title`, the site's fields, and `slug`.
+`minimal` supplies only `title`, the site's fields, `publishingOverrides`, and `slug`.
 
 Because supplied fields are appended after the remaining defaults, a custom
 `summary` replaces the default in place conceptually but appears with the

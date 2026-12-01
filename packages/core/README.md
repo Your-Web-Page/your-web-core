@@ -101,6 +101,12 @@ one unsubscribe URL. Core's `PostMailer` pages subscribers, sends through the
 configured adapter and adds `List-Unsubscribe` headers; it never injects its own
 markup. A missing renderer throws instead of sending an unstyled email.
 
+A site that adds `enabled`, `title`, `fromName` and `fromEmail` to its Email
+group also gets those honoured: `title` is a Handlebars subject template with
+`{{title}}`, `{{excerpt}}` and `{{publishDate}}`, `fromName`/`fromEmail` build
+the From header, and `enabled: false` refuses delivery. Core still has no email
+schema of its own; it reads the site's optional shape structurally.
+
 `timeZone` is shared by post publication labels, RSS dates, structured data and
 form-email timestamps. The core admin default remains UTC.
 
@@ -136,7 +142,11 @@ defineSite({
 ```
 
 The `entry` default supplies title, summary, image, body, slug and sort order;
-`defaults: 'minimal'` supplies only title and slug. A field with the same name
+`defaults: 'minimal'` supplies only title and slug. Every generated collection
+also gets a `publishingOverrides` field for per-entry overrides; set
+`publishing.placements` on the definition for the group defaults. See
+[docs/publishing-policy.md](../../docs/publishing-policy.md) for the placement
+catalog, Handlebars copy and image fallback chain. A field with the same name
 replaces the default, so a site can make `summary` required or use a different
 field type. `createSiteCollection` is exported for sites that need the
 collection config outside the `siteCollections` registration path, and

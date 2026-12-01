@@ -30,7 +30,7 @@ type ChannelStatus = {
 
 /** SocialStatus type. */
 type SocialStatus = {
-  email: { configured: boolean };
+  email: { configured: boolean; enabled: boolean };
   facebook: ChannelStatus;
   instagram: ChannelStatus;
   googleProfile: ChannelStatus;
@@ -133,7 +133,8 @@ function PublishingPanelFor({ mode }: { mode: PublishingMode }) {
 
   const hasUnpublishedChanges = Boolean(id) && (modified || unpublishedVersionCount > 0);
   const canPublish = Boolean(id && hasPublishedDoc && !hasUnpublishedChanges);
-  const emailConfigured = status?.email?.configured === true;
+  const emailConfigured =
+    status?.email?.configured === true && status.email.enabled !== false;
   const facebookConnected = status?.facebook?.connected === true;
   const instagramConnected = status?.instagram?.connected === true;
   const googleProfileConnected = status?.googleProfile?.connected === true;
@@ -174,7 +175,9 @@ function PublishingPanelFor({ mode }: { mode: PublishingMode }) {
     if (channel === 'email' && !emailConfigured) {
       setNotice({
         type: 'danger',
-        text: 'Configure SMTP_HOST before sending email.',
+        text: status?.email?.enabled === false
+          ? 'Enable email in Social Integration settings before sending.'
+          : 'Configure SMTP_HOST before sending email.',
       });
       return;
     }

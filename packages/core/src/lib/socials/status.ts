@@ -17,6 +17,7 @@ export type SocialChannelStatus = {
 
 /** The subset of Social Integration needed to report connection state. */
 export type SocialIntegrationState = {
+  email?: { enabled?: boolean | null } | null;
   meta?: {
     facebook?: SocialChannelCredentials | null;
     instagram?: SocialChannelCredentials | null;
@@ -31,7 +32,7 @@ export type SocialIntegrationState = {
 
 /** Public connection state for every publishing channel. */
 export type SocialStatus = {
-  email: { configured: boolean };
+  email: { configured: boolean; enabled: boolean };
   facebook: SocialChannelStatus;
   instagram: SocialChannelStatus;
   linkedin: SocialChannelStatus;
@@ -63,7 +64,10 @@ export function buildSocialStatus(
   const googleProfile = social?.googleProfile;
 
   return {
-    email: { configured: emailConfigured },
+    email: {
+      configured: emailConfigured,
+      enabled: social?.email?.enabled !== false,
+    },
     facebook: toSocialChannelStatus(social?.meta?.facebook),
     instagram: toSocialChannelStatus(social?.meta?.instagram),
     linkedin: toSocialChannelStatus(social?.linkedin),

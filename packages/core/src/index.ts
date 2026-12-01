@@ -28,6 +28,37 @@ export {
   siteCollectionPathRoots,
   siteCollectionRoot,
 } from './payload/site-collection-paths.js';
+export {
+  DEFAULT_PLACEMENT_TEXT,
+  PublishingPolicyError,
+  assertValidGroupPublishingPolicy,
+  renderPublishingText,
+  resolvePublishingPolicy,
+  type EntryPlacementOverride,
+  type EntryPublishingPolicy,
+  type GroupPublishingPolicy,
+  type PlacementOverride,
+  type PublishingContent,
+  type ResolvedPlacement,
+  type ResolvedPublishingPolicy,
+} from './lib/publishing/policy.js';
+export {
+  PUBLISHING_PLACEMENTS,
+  PUBLISHING_PLACEMENT_IDS,
+  isPublishingPlacement,
+  publishingChannelFor,
+  type PublishingChannel,
+  type PublishingPlacement,
+  type PublishingPlacementDefinition,
+} from './lib/publishing/placements.js';
+export { resolvePublishingImage } from './lib/publishing/image.js';
+export {
+  isPostEmailEnabled,
+  postEmailFrom,
+  renderPostEmailSubject,
+  type PostEmailSubjectContent,
+  type SiteSocialEmail,
+} from './lib/email/settings.js';
 export { generateSeoURL } from './payload/plugins/seo.js';
 export type {
   GenerateSeoUrlArgs,

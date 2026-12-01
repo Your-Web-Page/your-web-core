@@ -46,26 +46,32 @@ function mediaImage(value: unknown): SocialImage | null {
 }
 
 /**
- * The image used for emails and social posts. It is intentionally not
- * configurable per entry: use the entry image first, then its SEO image, then
+ * The image used for emails and social posts. A placement-specific image is
+ * optional; otherwise use the entry image, its SEO image, the group default,
  * the Settings image, and finally the site-wide OG image.
  */
 export function resolveEntryImage({
   accept,
   base,
+  defaultImage,
   image,
   metaImage,
+  selectedImage,
   settings,
 }: {
   accept?: (image: SocialImage) => boolean;
   base: string;
+  defaultImage?: unknown;
   image: unknown;
   metaImage: unknown;
+  selectedImage?: unknown;
   settings: Setting;
 }): SocialImage {
   const candidates = [
+    mediaImage(selectedImage),
     mediaImage(image),
     mediaImage(metaImage),
+    mediaImage(defaultImage),
     mediaImage(settings.meta?.image),
   ]
     .filter((candidate): candidate is SocialImage => Boolean(candidate?.url))
@@ -76,7 +82,7 @@ export function resolveEntryImage({
 
   if (selected) return selected;
 
-  return {
+  const fallback: SocialImage = {
     alt: null,
     filesize: null,
     height: 630,
@@ -84,6 +90,15 @@ export function resolveEntryImage({
     url: absoluteUrl('/og-default.jpg', base),
     width: 1200,
   };
+
+  // A provider predicate is a hard constraint, not a preference. Returning
+  // the OG default after every candidate was rejected would hand Instagram or
+  // a story placement an image it just said it cannot accept.
+  if (accept && !accept(fallback)) {
+    throw new Error('No acceptable image is available for this placement.');
+  }
+
+  return fallback;
 }
 
 /** Post email and Post social posts use the same numbered fallback. */

@@ -4,6 +4,14 @@ import type { Payload } from 'payload';
 import type { Post } from '../../payload-types.js';
 import { queryMacroMap } from '../cms/macros.js';
 import { getPostEmailRenderer } from '../email/renderer.js';
+import {
+  isPostEmailEnabled,
+  postEmailFrom,
+  renderPostEmailSubject,
+  type SiteSocialEmail,
+} from '../email/settings.js';
+import { cleanEmailText } from '../email/text.js';
+import { lexicalToPlainText } from '../lexical/text.js';
 import { normalizeEmailAddress } from '../site/contact.js';
 
 /** Summary counts of succeeded and failed subscriber email deliveries. */
@@ -32,11 +40,24 @@ export class PostMailer {
         overrideAccess: true,
       }),
     ]);
+    // Email fields are site-owned; core only knows this structural shape.
+    const email = social.email as SiteSocialEmail | undefined;
+    if (!isPostEmailEnabled(email)) {
+      throw new Error(
+        'Email publishing is disabled. Enable it in the Social Integration settings before sending.',
+      );
+    }
     // Replies go to the site's contact address, which lives in Macros.
     // There is deliberately no environment fallback: a site's address is
     // content, not core configuration.
     const macros = await queryMacroMap(this.payload);
     const replyTo = normalizeEmailAddress(macros.email?.value);
+    const from = postEmailFrom(email);
+    const subject = renderPostEmailSubject(email, {
+      excerpt: cleanEmailText(lexicalToPlainText(posts.excerpt)),
+      publishDate: posts.publishDate,
+      title: posts.title,
+    });
     // The site owns the complete email HTML. Core only supplies the Post data,
     // macros, settings and the editable template, then sends the result.
     const renderEmail = await getPostEmailRenderer()({
@@ -45,7 +66,7 @@ export class PostMailer {
       payload: this.payload,
       post: posts,
       settings,
-      template: social.email?.template || '',
+      template: email?.template || '',
     });
 
     let sent = 0;
@@ -83,8 +104,9 @@ export class PostMailer {
         try {
           await this.payload.sendEmail({
             to: current.email,
+            ...(from ? { from } : {}),
             ...(replyTo ? { replyTo } : {}),
-            subject: posts.title,
+            subject,
             html: renderEmail(unsubscribeUrl),
             headers: {
               'List-Unsubscribe': `<${oneClickUrl}>`,

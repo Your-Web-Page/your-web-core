@@ -26,6 +26,18 @@ export async function POST(request: Request) {
     );
   }
 
+  const social = await payload.findGlobal({
+    slug: 'social-integration',
+    depth: 0,
+    overrideAccess: true,
+  });
+  if ((social.email as { enabled?: boolean | null } | undefined)?.enabled === false) {
+    return Response.json(
+      { message: 'Email publishing is disabled in Social Integration settings.' },
+      { status: 409 },
+    );
+  }
+
   let id: unknown;
   try {
     id = (await request.json()).id;
