@@ -16,7 +16,10 @@ function slugSourceField(field: any): string {
  * indexed text slug generated from the source field, with the core admin
  * lock/unlock control and singular validation.
  */
-export function withSingularSlugContract(collection: CollectionConfig): CollectionConfig {
+export function withSingularSlugContract(
+  collection: CollectionConfig,
+  options: { enforceSectionReserved?: boolean } = {},
+): CollectionConfig {
   const existing = collection.fields.find(
     (field): field is Field => 'name' in field && field.name === 'slug',
   );
@@ -51,7 +54,10 @@ export function withSingularSlugContract(collection: CollectionConfig): Collecti
     ...collection,
     hooks: {
       ...hooks,
-      beforeValidate: [makeSlugHook(sourceField, false), ...siteHooks],
+      beforeValidate: [
+        makeSlugHook(sourceField, false, options.enforceSectionReserved !== false),
+        ...siteHooks,
+      ],
     },
     fields,
     custom: {
@@ -63,7 +69,12 @@ export function withSingularSlugContract(collection: CollectionConfig): Collecti
 
 /** The page collection contract, including cache hooks on the public URL. */
 export function pageWithSlugContract(collection: CollectionConfig): CollectionConfig {
-  return withCollectionCache(withSingularSlugContract(collection));
+  // Pages own CMS paths such as /about, /privacy and the / home document, so
+  // only the page-specific reserved routes apply. Group children use the
+  // stricter section list.
+  return withCollectionCache(
+    withSingularSlugContract(collection, { enforceSectionReserved: false }),
+  );
 }
 
 /**

@@ -90,7 +90,11 @@ export function validatePageSlug(slug: string, sectionSlugs: string[] = []): tru
  *
  * Usage: add to `hooks.beforeValidate` on the collection.
  */
-export function makeSlugHook(sourceField = 'title', allowNested = false): CollectionBeforeValidateHook {
+export function makeSlugHook(
+  sourceField = 'title',
+  allowNested = false,
+  enforceSectionReserved = true,
+): CollectionBeforeValidateHook {
   const hook: CollectionBeforeValidateHook = async ({ data, originalDoc, req }) => {
     const incomingSlug = data?.slug;
     const source = data?.[sourceField] ?? originalDoc?.[sourceField];
@@ -147,7 +151,14 @@ export function makeSlugHook(sourceField = 'title', allowNested = false): Collec
     }
     // Keep the belt-and-braces reserved route guard for collections that skip
     // the full page validator.
-    if (!allowNested && reservedSectionSlugs(configuredRoutes).has(slug)) {
+    // Page slugs use validatePageSlug's page-specific reserved list. The
+    // section list additionally reserves CMS-owned paths such as about/privacy
+    // and the home page, so it applies only to group child collections.
+    if (
+      !allowNested &&
+      enforceSectionReserved &&
+      reservedSectionSlugs(configuredRoutes).has(slug)
+    ) {
       throw new ValidationError({
         errors: [
           {

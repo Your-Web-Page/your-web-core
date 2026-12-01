@@ -92,6 +92,24 @@ test('the page and child contracts add a singular required slug', async () => {
   }
 });
 
+test('the page contract keeps CMS-owned paths and the home document valid', async () => {
+  const hook = hookResult(pageWithSlugContract(Articles).hooks?.beforeValidate);
+  for (const title of ['Home', 'Sitemap', 'Privacy']) {
+    const result = await hook({ data: { title }, originalDoc: null });
+    assert.equal(result.slug, title.toLowerCase());
+  }
+
+  // A group child may not claim the same reserved CMS path.
+  const childHook = hookResult(groupChildContract(Press).hooks?.beforeValidate);
+  await assert.rejects(
+    childHook({ data: { title: 'Privacy' }, originalDoc: null }),
+    (error: unknown) => {
+      const cause = (error as { cause?: { errors?: { message?: string }[] } }).cause;
+      return /reserved/.test(cause?.errors?.[0]?.message ?? '');
+    },
+  );
+});
+
 test('the slug contract enforces an existing site slug field', () => {
   const WithSlug: CollectionConfig = {
     slug: 'with-slug',

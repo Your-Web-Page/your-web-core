@@ -36,6 +36,7 @@ test('slugs normalise title punctuation and nested page paths', () => {
 
 test('page slugs reserve existing public routes and reject nested paths', () => {
   assert.equal(validatePageSlug('about'), true);
+  assert.equal(validatePageSlug('home'), true);
   assert.match(String(validatePageSlug('about/team')), /one URL segment/);
   assert.match(String(validatePageSlug('services')), /reserved/);
   assert.match(String(validatePageSlug('preview')), /reserved/);
