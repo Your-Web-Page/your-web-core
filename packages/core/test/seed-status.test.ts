@@ -52,7 +52,12 @@ test('verifyPayloadSeed checks both the search index and section layouts', async
     count: async ({ collection }: { collection: string }) => ({
       totalDocs:
         collection === 'search'
-          ? totals.pages + totals.services + totals.projects + totals.posts + totals.faqs
+          ? totals.pages +
+            totals.services +
+            totals.projects +
+            totals.posts +
+            totals.faqs +
+            totals.testimonials
           : byCollection[collection],
     }),
     findGlobal: async () => ({ layout: [{ blockType: 'hero' }] }),
@@ -84,7 +89,12 @@ test('verifySeedPack includes site-owned exactness failures', async () => {
     count: async ({ collection }: { collection: string }) => ({
       totalDocs:
         collection === 'search'
-          ? totals.pages + totals.services + totals.projects + totals.posts + totals.faqs
+          ? totals.pages +
+            totals.services +
+            totals.projects +
+            totals.posts +
+            totals.faqs +
+            totals.testimonials
           : 0,
     }),
     findGlobal: async () => ({ layout: [] }),

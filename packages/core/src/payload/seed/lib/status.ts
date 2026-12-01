@@ -74,8 +74,12 @@ export async function verifyPayloadSeed(
   const status = await getPayloadSeedStatus(payload, totals);
   const mismatches = findSeedCountMismatches(status.counts, totals);
 
-  const expectedSearch =
-    totals.pages + totals.services + totals.projects + totals.posts + totals.faqs;
+  // Every declared group collection is indexed, including root-only groups
+  // such as testimonials. Count the same surfaces the search plugin receives.
+  const expectedSearch = getSiteRuntime().groups.reduce(
+    (total, group) => total + (status.counts[group.key as keyof SeedTotals] ?? 0),
+    status.counts.pages ?? 0,
+  );
   const search = await payload.count({ collection: 'search', overrideAccess: true });
   if (search.totalDocs !== expectedSearch) {
     mismatches.push(`search expected ${expectedSearch}, got ${search.totalDocs}`);
