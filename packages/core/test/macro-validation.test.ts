@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Config, Field } from 'payload';
 import { macroField, macroTextField } from '../src/payload/fields/macroField.js';
-import { macroEditor } from '../src/payload/fields/macroEditor.js';
+import { macroEditor, withMacroBlockFeature } from '../src/payload/fields/macroEditor.js';
 import { findMacroReferences } from '../src/lib/macros/macro-usage.js';
 import {
   macroValidationPlugin,
@@ -125,6 +125,34 @@ test('every content collection primes a transaction before validating a create',
   await operation({ operation: 'update', req });
   await operation({ operation: 'create', req: { ...req, transactionID: null } });
   assert.equal(calls.length, 1);
+});
+
+test('the macro block merges into an existing blocks feature', () => {
+  const merged = withMacroBlockFeature([
+    { key: 'paragraph' },
+    {
+      key: 'blocks',
+      serverFeatureProps: {
+        blocks: [{ slug: 'mediaBlock' }, { slug: 'linkBlock' }],
+        inlineBlocks: [],
+      },
+    },
+  ]) as any[];
+
+  const blocksFeatures = merged.filter((feature) => feature?.key === 'blocks');
+  assert.equal(blocksFeatures.length, 1, 'Payload keeps only the last blocks feature');
+  assert.deepEqual(
+    blocksFeatures[0].serverFeatureProps.blocks.map((block: any) => block.slug),
+    ['mediaBlock', 'linkBlock'],
+  );
+  assert.deepEqual(
+    blocksFeatures[0].serverFeatureProps.inlineBlocks.map((block: any) => block.slug),
+    ['macro'],
+  );
+
+  const again = withMacroBlockFeature(merged) as any[];
+  const inline = again.find((feature) => feature?.key === 'blocks').serverFeatureProps.inlineBlocks;
+  assert.equal(inline.filter((block: any) => block.slug === 'macro').length, 1);
 });
 
 test('the interceptor wires rich text and the admin token picker', () => {

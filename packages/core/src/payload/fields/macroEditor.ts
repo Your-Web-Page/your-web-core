@@ -27,6 +27,66 @@ type MacroEditorArgs = NonNullable<Parameters<typeof lexicalEditor>[0]>;
 type MacroEditorFeatures = MacroEditorArgs['features'];
 type MacroEditorLexical = MacroEditorArgs['lexical'];
 
+/** The server-side props a BlocksFeature exposes before it is resolved. */
+type BlocksFeatureShape = {
+  key?: string;
+  serverFeatureProps?: {
+    blocks?: unknown[];
+    inlineBlocks?: unknown[];
+  };
+};
+
+function hasMacroBlock(blocks: unknown[]): boolean {
+  return blocks.some(
+    (block) =>
+      Boolean(block) &&
+      typeof block === 'object' &&
+      (block as { slug?: unknown }).slug === MACRO_INLINE_BLOCK.slug,
+  );
+}
+
+/**
+ * Add the macro inline block without creating a second `blocks` feature.
+ * Payload keeps only the last feature with a given key, so appending a
+ * macro-only BlocksFeature beside a site's own blocks feature would silently
+ * remove the site's media/link blocks. Merge both block and inline block lists
+ * into one feature instead.
+ */
+export function withMacroBlockFeature(features: unknown[]): unknown[] {
+  const blockFeatures = features.filter(
+    (feature): feature is BlocksFeatureShape =>
+      Boolean(feature) &&
+      typeof feature === 'object' &&
+      (feature as BlocksFeatureShape).key === 'blocks',
+  );
+
+  if (!blockFeatures.length) {
+    return [...features, BlocksFeature({ inlineBlocks: [MACRO_INLINE_BLOCK] })];
+  }
+
+  const blocks = blockFeatures.flatMap((feature) =>
+    Array.isArray(feature.serverFeatureProps?.blocks)
+      ? feature.serverFeatureProps.blocks
+      : [],
+  );
+  const inlineBlocks = blockFeatures.flatMap((feature) =>
+    Array.isArray(feature.serverFeatureProps?.inlineBlocks)
+      ? feature.serverFeatureProps.inlineBlocks
+      : [],
+  );
+
+  return [
+    ...features.filter((feature) => !blockFeatures.includes(feature as BlocksFeatureShape)),
+    BlocksFeature({
+      blocks: blocks as never,
+      inlineBlocks: [
+        ...inlineBlocks,
+        ...(hasMacroBlock(inlineBlocks) ? [] : [MACRO_INLINE_BLOCK]),
+      ] as never,
+    }),
+  ];
+}
+
 /**
  * Wrap a site's lexical editor provider so its features stay intact and core's
  * macro inline block is appended. A provider that cannot expose its feature
@@ -45,7 +105,7 @@ export function withMacroEditor(editor: NonNullable<Config['editor']>): NonNulla
       );
     }
     return lexicalEditor({
-      features: [...adapter.features, BlocksFeature({ inlineBlocks: [MACRO_INLINE_BLOCK] })],
+      features: withMacroBlockFeature(adapter.features) as never,
       ...(adapter.editorConfig?.lexical ? { lexical: adapter.editorConfig.lexical } : {}),
     })(args);
   };
@@ -67,7 +127,7 @@ export function macroEditor(options: { features?: MacroEditorFeatures } = {}): N
           ? siteFeatures(args)
           : siteFeatures
         : args.defaultFeatures;
-      return [...resolved, BlocksFeature({ inlineBlocks: [MACRO_INLINE_BLOCK] })];
+      return withMacroBlockFeature(resolved) as never;
     },
   });
   // The validation plugin recognises this editor even when a site builds its own
