@@ -69,7 +69,24 @@ jobs:
           pnpm changeset publish
 
           git push origin --tags
-          git push origin main
+
+          # A concurrent push can reject this one after the package is already
+          # on the registry; rebase onto main and retry so the version commit
+          # lands too.
+          pushed=0
+          for attempt in 1 2 3 4 5; do
+            if git push origin main; then
+              pushed=1
+              break
+            fi
+            echo "main push failed (attempt $attempt); rebasing and retrying."
+            git pull --rebase origin main || git rebase --abort || true
+            sleep 5
+          done
+          if [ "$pushed" -ne 1 ]; then
+            echo "ERROR: the version commit never reached main; push it by hand."
+            exit 1
+          fi
 
           version=$(node -p "require('./packages/core/package.json').version")
           gh release view "@your-web-page/yourweb-core@$version" >/dev/null 2>&1 || \
