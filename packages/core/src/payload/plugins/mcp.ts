@@ -1,6 +1,6 @@
 /** Module for mcp (payload/plugins/mcp.ts). */
 import { defineTool, mcpPlugin } from '@payloadcms/plugin-mcp';
-import type { PayloadRequest } from 'payload';
+import type { CollectionSlug, PayloadRequest } from 'payload';
 import { getServerSideURL } from '../../lib/http/get-url.js';
 import { PostMailer } from '../../lib/posts/PostMailer.js';
 import {
@@ -165,11 +165,12 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
       contentIndex: {
         title: 'Index of pages, Posts, and Projects',
         description:
-          'Live list of every page, post and project with id, title, slug, status and last-updated timestamp. Use it to find the right document to edit or publish.',
+          'Live list of every page, post, project and registered site collection entry with id, title, slug, status and last-updated timestamp. Use it to find the right document to edit or publish.',
         uri: 'payload://content-index',
         mimeType: 'application/json',
         handler: async ({ req }: { req: PayloadRequest }) => {
-          const [pages, posts, projects] = await Promise.all([
+          const siteCollections = getSiteCollectionDefinitions();
+          const [pages, posts, projects, ...siteCollectionResults] = await Promise.all([
             req.payload.find({
               collection: 'pages',
               limit: 200,
@@ -219,6 +220,27 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
               overrideAccess: false,
               req,
             }),
+            ...siteCollections.map((definition) =>
+              req.payload.find({
+                collection: definition.slug as CollectionSlug,
+                limit: 200,
+                depth: 0,
+                draft: true,
+                sort: '-updatedAt',
+                select: {
+                  title: true,
+                  slug: true,
+                  _status: true,
+                  updatedAt: true,
+                  facebookPublishedAt: true,
+                  instagramPublishedAt: true,
+                  linkedinPublishedAt: true,
+                  googleProfilePublishedAt: true,
+                },
+                overrideAccess: false,
+                req,
+              }),
+            ),
           ]);
 
           return {
@@ -227,7 +249,17 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
                 uri: 'payload://content-index',
                 mimeType: 'application/json',
                 text: JSON.stringify(
-                  { pages: pages.docs, posts: posts.docs, projects: projects.docs },
+                  {
+                    pages: pages.docs,
+                    posts: posts.docs,
+                    projects: projects.docs,
+                    siteCollections: Object.fromEntries(
+                      siteCollections.map((definition, index) => [
+                        definition.slug,
+                        siteCollectionResults[index]?.docs ?? [],
+                      ]),
+                    ),
+                  },
                   null,
                   2,
                 ),

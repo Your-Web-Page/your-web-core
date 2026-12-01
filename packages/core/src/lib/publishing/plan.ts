@@ -38,8 +38,6 @@ export type PublishingPreviewField = {
 export type PublishingPreviewPlacement = ResolvedPlacement & {
   imageId?: string | number;
   imageUrl: string | null;
-  postId?: string;
-  publishedAt?: string;
 };
 
 /** The site email envelope preview, when the entry has an email placement. */

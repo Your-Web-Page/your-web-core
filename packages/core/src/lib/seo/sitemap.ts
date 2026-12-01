@@ -10,6 +10,8 @@ import {
   getCmsServices,
   getCmsSettings,
 } from '../cms.js';
+import { getSiteCollectionDocuments } from '../cms/site-collections.js';
+import { getSiteCollectionDefinitions } from '../../payload/site-collection-registry.js';
 import {
   CONTENT_SECTION_KEYS,
   contentRoutes,
@@ -56,6 +58,19 @@ export async function buildSitemapEntries(
     Promise.all(SECTION_KEYS.map((key) => getCmsSectionPage(key))),
   ]);
   const routes = contentRoutes(settings);
+  const siteCollectionDefinitions = section
+    ? []
+    : getSiteCollectionDefinitions().filter((definition) => definition.path);
+  const siteCollectionEntries = await Promise.all(
+    siteCollectionDefinitions.map(async (definition) => ({
+      definition,
+      docs: await getSiteCollectionDocuments({
+        collection: definition.slug,
+        pagination: false,
+        sort: 'sortOrder',
+      }).catch(() => []),
+    })),
+  );
   const entries: SitemapEntry[] = [];
   const seen = new Set<string>();
 
@@ -135,6 +150,32 @@ export async function buildSitemapEntries(
         'weekly',
         0.75,
         absoluteImage(entry.image as PayloadMediaObject | null, base),
+      );
+    }
+  }
+
+  for (const { definition, docs } of siteCollectionEntries) {
+    const root = definition.path?.replace(/\/$/, '') || '';
+    if (!root) continue;
+    const indexUpdatedAt = docs.reduce<string | undefined>((latest, doc) => {
+      const updated = (doc as { updatedAt?: string }).updatedAt;
+      return updated && (!latest || updated > latest) ? updated : latest;
+    }, undefined);
+    add(root.startsWith('/') ? root : `/${root}`, indexUpdatedAt, 'weekly', 0.7);
+
+    for (const doc of docs as Array<{
+      image?: unknown;
+      slug?: string;
+      updatedAt?: string;
+    }>) {
+      const slug = typeof doc.slug === 'string' ? doc.slug.trim() : '';
+      if (!slug) continue;
+      add(
+        `${root.startsWith('/') ? root : `/${root}`}/${slug}`,
+        doc.updatedAt,
+        'monthly',
+        0.6,
+        absoluteImage(doc.image as PayloadMediaObject | null, base),
       );
     }
   }
