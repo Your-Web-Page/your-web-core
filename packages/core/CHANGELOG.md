@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.12.1
+
+### Patch Changes
+
+- [`3c34787`](https://github.com/Your-Web-Page/your-web-core/commit/3c34787c75d9708372b0c5efeac95a43ef27062f) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Restore the jobs autoRun worker so scheduled draft publishing runs again. Config tests now also guard the stripped schema: no subscribers collection or social-integration global, and an autoRun queue is always present.
+
 ## 0.12.0
 
 ### Minor Changes
