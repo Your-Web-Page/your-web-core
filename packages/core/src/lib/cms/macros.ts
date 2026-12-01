@@ -25,6 +25,7 @@ import {
 } from '../routing/content-routes.js';
 import { linkUrl } from '../routing/links.js';
 import { getSiteRuntime } from '../../payload/site-runtime.js';
+import { getPayloadClient } from './client.js';
 
 /** Public path of a populated internal relationship, or null when unusable. */
 function internalMacroPath(internal: unknown, routes: ContentRoutes): string | null {
@@ -130,13 +131,10 @@ export async function queryMacroMap(payload: Payload): Promise<MacroMap> {
 }
 
 const getCachedMacroMap = unstable_cache(
-  async () => {
-    // Keep the Payload config out of modules that only need the raw query
-    // helper (email jobs and their tests), so importing it does not require a
-    // full database configuration.
-    const { getPayloadClient } = await import('./client.js');
-    return queryMacroMap(await getPayloadClient());
-  },
+  // Use the same statically imported client as every other CMS reader. A
+  // dynamic import can resolve to a second module instance, which would start
+  // a second Payload initialization and re-register its Mongoose models.
+  async () => queryMacroMap(await getPayloadClient()),
   ['cms-macros'],
   { tags: ['collection-macros'], revalidate: false },
 );
