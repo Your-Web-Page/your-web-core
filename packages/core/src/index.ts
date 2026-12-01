@@ -1,19 +1,5 @@
 /** Public entry point for @your-web-page/yourweb-core. */
 export { createPayloadConfig } from './config.js';
-export { Pages } from './payload/collections/Pages.js';
-export { Services } from './payload/collections/Services.js';
-export { Projects } from './payload/collections/Projects.js';
-export { Post as Posts } from './payload/collections/Posts.js';
-export { Faqs } from './payload/collections/Faqs.js';
-export { Testimonials } from './payload/collections/Testimonials.js';
-export {
-  FaqsPage,
-  PostsPage,
-  ProjectsPage,
-  SECTION_PAGES,
-  ServicesPage,
-  TestimonialsPage,
-} from './payload/globals/SectionPages.js';
 export {
   groupChildContract,
   groupLandingContract,

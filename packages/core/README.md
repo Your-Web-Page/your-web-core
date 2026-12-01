@@ -66,11 +66,10 @@ defineSite({
   `singularLabel`, `pluralLabel` and `slug`. The slug is validated against
   reserved routes and the other groups using the live Settings document, so a
   rename claims its new path and frees the old one immediately.
-- Core no longer owns the Pages or landing-page schemas. The five current
-  groups are exported as presets (`Pages`, `Services`, `ServicesPage`, `Faqs`,
-  `FaqsPage`, `Projects`, `ProjectsPage`, `Posts`, `PostsPage`, `Testimonials`,
-  `TestimonialsPage`) so an existing site moves over without rewriting content.
-  If `page` or `groupCollection` is omitted, core uses those presets.
+- Core does not ship Pages, content collections or section landing-page
+  schemas. A site defines those files itself and passes the actual configs; core
+  only applies contracts, generates Settings and wires the rest of the backend
+  around them. Both `page` and `groupCollection` are required.
 - `linkField` defaults are generated from the declared page and groups; a
   config pass rewrites shared link fields in core globals and presets so
   relationship options cannot point at a schema the site did not pass.

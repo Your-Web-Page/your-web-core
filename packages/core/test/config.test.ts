@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import type { Block, CollectionConfig, GlobalConfig, Plugin } from 'payload';
+import type { SiteDefinition } from '../src/site.js';
 import { createPayloadConfig } from '../src/config.js';
 import { generateSeoURL } from '../src/payload/plugins/seo.js';
 import { validatePageSlug } from '../src/payload/fields/slug.js';
@@ -14,6 +15,19 @@ import {
   mergeCollectionSlugs,
 } from '../src/payload/site-defaults.js';
 import { coreAdminComponents } from '../src/payload/components/paths.js';
+import { Pages } from './fixtures/Pages.js';
+import { Services } from './fixtures/Services.js';
+import { Projects } from './fixtures/Projects.js';
+import { Post } from './fixtures/Posts.js';
+import { Faqs } from './fixtures/Faqs.js';
+import { Testimonials } from './fixtures/Testimonials.js';
+import {
+  FaqsPage,
+  PostsPage,
+  ProjectsPage,
+  ServicesPage,
+  TestimonialsPage,
+} from './fixtures/SectionPages.js';
 
 process.env.PAYLOAD_SECRET = 'test-secret';
 process.env.EMAIL_FROM = 'test@example.com';
@@ -30,6 +44,24 @@ const admin = {
   user: 'users',
   importMap: { baseDir: process.cwd() },
 } as const;
+
+/** The page and group schema a real site must supply. */
+const withSiteSchema = (site: Omit<SiteDefinition, 'page' | 'groupCollection'>): SiteDefinition => ({
+  page: Pages,
+  groupCollection: [
+    { key: 'projects', page: ProjectsPage, collection: Projects, slug: 'from-the-shop' },
+    { key: 'posts', page: PostsPage, collection: Post, slug: 'threads' },
+    { key: 'services', page: ServicesPage, collection: Services, slug: 'services' },
+    {
+      key: 'testimonials',
+      page: TestimonialsPage,
+      collection: Testimonials,
+      slug: 'kind-words',
+    },
+    { key: 'faqs', page: FaqsPage, collection: Faqs, slug: 'faqs' },
+  ],
+  ...site,
+});
 
 test('coreAdmin derives the title suffix from the site brand and keeps overrides', () => {
   const derived = coreAdmin({ brand: 'Example', admin });
@@ -130,11 +162,11 @@ test('mergeCollectionSlugs appends site additions once, in core-first order', ()
 });
 
 test('createPayloadConfig assembles the standard backend without site schema boilerplate', async () => {
-  const config = await createPayloadConfig({
+  const config = await createPayloadConfig(withSiteSchema({
     brand: 'Example',
     admin,
     db: {} as never,
-  });
+  }));
 
   const slugs = config.collections.map((collection) => String(collection.slug));
   for (const collection of coreCollections) {
@@ -192,12 +224,12 @@ test('extension slugs must point at real site collections and globals', () => {
 test('createPayloadConfig rejects an unknown extension slug at build time', async () => {
   await assert.rejects(
     async () =>
-      createPayloadConfig({
+      createPayloadConfig(withSiteSchema({
         brand: 'Example',
         admin,
         db: {} as never,
         searchCollections: ['pres'],
-      }),
+      })),
     /unknown collection "pres"/,
   );
 });
@@ -250,7 +282,7 @@ test('siteCollections are generated, reserved and wired into SEO and redirects',
     return incoming;
   };
 
-  const config = await createPayloadConfig({
+  const config = await createPayloadConfig(withSiteSchema({
     brand: 'Example',
     admin,
     db: {} as never,
@@ -259,7 +291,7 @@ test('siteCollections are generated, reserved and wired into SEO and redirects',
       { slug: 'galleries', label: 'Galleries', singularLabel: 'Gallery', path: '/galleries' },
     ],
     plugins: [inspect],
-  });
+  }));
 
   assert.ok(
     config.collections.some((collection) => String(collection.slug) === 'press'),
@@ -368,7 +400,7 @@ test('createPayloadConfig accepts typed site collections, globals and plugin cov
     return incoming;
   };
 
-  const config = await createPayloadConfig({
+  const config = await createPayloadConfig(withSiteSchema({
     brand: 'Example',
     admin,
     db: {} as never,
@@ -402,7 +434,7 @@ test('createPayloadConfig accepts typed site collections, globals and plugin cov
             }
           : global,
       ),
-  });
+  }));
 
   const collectionSlugs = config.collections.map((collection) => String(collection.slug));
   const globalSlugs = config.globals.map((global) => String(global.slug));

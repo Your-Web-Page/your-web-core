@@ -1,13 +1,13 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Macros } from '../src/payload/collections/Macros';
-import { Post } from '../src/payload/collections/Posts';
+import { Post } from './fixtures/Posts';
 import { PostCategories } from '../src/payload/collections/PostCategories';
-import { Projects } from '../src/payload/collections/Projects';
+import { Projects } from './fixtures/Projects';
 import { ProjectTypes } from '../src/payload/collections/ProjectTypes';
-import { Services } from '../src/payload/collections/Services';
+import { Services } from './fixtures/Services';
 import { syncCollectionLabels } from '../src/lib/site/collection-labels';
-import { stampPublishDate, stampPostAuthor } from '../src/payload/collections/posts/hooks';
+import { stampPublishDate, stampPostAuthor } from './fixtures/posts/hooks';
 import {
   makeSlugHook,
   slugField,

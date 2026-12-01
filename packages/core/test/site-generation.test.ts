@@ -20,9 +20,9 @@ import {
   sectionForSegment,
 } from '../src/routing/content-routes.js';
 import { makeSlugHook, validatePageSlug } from '../src/payload/fields/slug.js';
-import { Faqs } from '../src/payload/collections/Faqs.js';
-import { Testimonials } from '../src/payload/collections/Testimonials.js';
-import { Services } from '../src/payload/collections/Services.js';
+import { Faqs } from './fixtures/Faqs.js';
+import { Testimonials } from './fixtures/Testimonials.js';
+import { Services } from './fixtures/Services.js';
 import { cmsCollectionRevalidationPlan } from '../src/cache/cms-cache.js';
 
 process.env.PAYLOAD_SECRET = 'test-secret';

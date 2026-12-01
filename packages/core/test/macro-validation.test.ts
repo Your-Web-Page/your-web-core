@@ -89,6 +89,17 @@ test('unknown tokens and inline blocks fail; known ones pass', async () => {
     },
   };
   assert.match(String(await validateMacroRichText(missing, req)), /no longer exists/);
+
+  // Tokens typed directly into rich text are checked too, not only inline
+  // blocks, so a deleted macro cannot survive in a text node.
+  const tokenRichText = {
+    root: {
+      children: [
+        { type: 'paragraph', children: [{ type: 'text', text: 'Call {{macros-missing}}.' }] },
+      ],
+    },
+  };
+  assert.match(String(await validateMacroRichText(tokenRichText, req)), /Unknown macro token/);
 });
 
 test('the interceptor wires rich text and the admin token picker', () => {

@@ -4,7 +4,7 @@
  */
 
 import type { CollectionBeforeChangeHook } from 'payload';
-import { getSiteTimeZone } from '../../../lib/site/site-timezone.js';
+import { getSiteTimeZone } from '../../../src/lib/site/site-timezone.js';
 
 /** Formats a date in the timezone the site configured its presentation with. */
 function siteDateParts(date: Date) {

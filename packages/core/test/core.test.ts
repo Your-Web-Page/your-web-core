@@ -9,7 +9,11 @@ import {
 } from '../src/routing/content-routes.js';
 
 test('defineSite returns the site definition unchanged', () => {
-  const site = { brand: 'Example' } as unknown as SiteDefinition;
+  const site = {
+    brand: 'Example',
+    page: { slug: 'pages', fields: [] },
+    groupCollection: [],
+  } as unknown as SiteDefinition;
   assert.equal(defineSite(site), site);
 });
 

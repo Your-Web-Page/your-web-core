@@ -37,9 +37,9 @@ export interface SiteDefinition extends CorePluginExtensions {
   /** Brand name, used for admin defaults and future log labels. */
   brand: string;
   /** The site's page collection. Core applies the singular-slug contract. */
-  page?: CollectionConfig;
+  page: CollectionConfig;
   /** Landing-page global plus child collection for each generated group. */
-  groupCollection?: GroupCollectionDefinition[];
+  groupCollection: GroupCollectionDefinition[];
   /** Admin panel configuration, including the site's import map and components. */
   admin: SiteAdminConfig;
   /**
@@ -115,12 +115,10 @@ export interface SiteDefinition extends CorePluginExtensions {
  * without any runtime wrapper.
  */
 export function defineSite<T extends SiteDefinition>(site: T): T {
-  if (site.page || site.groupCollection?.length) {
-    configureSiteRuntime({
-      pageSlug: site.page?.slug ?? 'pages',
-      page: site.page,
-      groups: site.groupCollection,
-    });
-  }
+  configureSiteRuntime({
+    pageSlug: String(site.page.slug),
+    page: site.page,
+    groups: site.groupCollection,
+  });
   return site;
 }

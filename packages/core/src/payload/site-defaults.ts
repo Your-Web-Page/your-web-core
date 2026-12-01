@@ -18,12 +18,6 @@ import { createSeoPlugin } from './plugins/seo.js';
 import { createFormBuilderPlugin } from './plugins/formBuilder.js';
 import { createMcpPlugin } from './plugins/mcp.js';
 import { macroValidationPlugin } from './plugins/macroValidation.js';
-import { Pages } from './collections/Pages.js';
-import { Services } from './collections/Services.js';
-import { Projects } from './collections/Projects.js';
-import { Post } from './collections/Posts.js';
-import { Faqs } from './collections/Faqs.js';
-import { Testimonials } from './collections/Testimonials.js';
 import { Macros } from './collections/Macros.js';
 import { ProjectTypes } from './collections/ProjectTypes.js';
 import { PostCategories } from './collections/PostCategories.js';
@@ -37,7 +31,6 @@ import { shadowsSiteCollection } from './site-collection-paths.js';
 import { Navigation } from './globals/Navigation.js';
 import { Footer } from './globals/Footer.js';
 import { Settings } from './globals/Settings.js';
-import { SECTION_PAGE_GLOBALS, SECTION_PAGES } from './globals/SectionPages.js';
 import { migrateContentSections } from '../lib/site/section-migrations.js';
 import { syncCollectionLabels } from '../lib/site/collection-labels.js';
 import { syncSectionFlags } from '../lib/site/section-flags.js';
@@ -149,14 +142,8 @@ export function coreAdmin(site: {
   };
 }
 
-/** The standard content, taxonomy, media and system collections. */
+/** Core-owned taxonomy, media and system collections. */
 export const coreCollections: CollectionConfig[] = [
-  Pages,
-  Services,
-  Projects,
-  Post,
-  Faqs,
-  Testimonials,
   Macros,
   ProjectTypes,
   PostCategories,
@@ -167,12 +154,11 @@ export const coreCollections: CollectionConfig[] = [
   Users,
 ];
 
-/** The standard site globals, including one landing page per content section. */
+/** Core-owned site chrome globals; sites supply their section landing pages. */
 export const coreGlobals: GlobalConfig[] = [
   Navigation,
   Footer,
   Settings,
-  ...SECTION_PAGES,
 ];
 
 /** Site-specific MCP instructions and server label. */
@@ -245,7 +231,6 @@ export function assertExtensionSlugs(
   const coreSeoGlobals = new Set<string>([
     'settings',
     ...runtime.groups.map((group) => group.pageSlug),
-    ...Object.values(SECTION_PAGE_GLOBALS),
   ]);
   const customSeo = [
     ...(options.seoCollections ?? []).filter((slug) => !coreSeoCollections.has(slug)),

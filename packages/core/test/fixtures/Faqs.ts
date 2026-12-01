@@ -3,12 +3,12 @@
  */
 
 import type { CollectionConfig } from 'payload';
-import { isAuthenticated } from '../access.js';
-import { cmsCollectionCacheHooks } from '../../lib/cache/cms-cache.js';
-import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
-import { macroEditor } from '../fields/macroEditor.js';
-import { collectionLabels } from '../../lib/site/collection-labels.js';
-import { isSectionEnabled } from '../../lib/site/section-flags.js';
+import { isAuthenticated } from '../../src/payload/access';
+import { cmsCollectionCacheHooks } from '../../src/cache/cms-cache';
+import { livePreviewBreakpoints, livePreviewUrl } from '../../src/lib/preview/live-preview';
+import { macroEditor } from '../../src/payload/fields/macroEditor';
+import { collectionLabels } from '../../src/lib/site/collection-labels';
+import { isSectionEnabled } from '../../src/lib/site/section-flags';
 
 /** Collection of FAQ entries grouped by category with draft and live-preview support. */
 export const Faqs: CollectionConfig = {

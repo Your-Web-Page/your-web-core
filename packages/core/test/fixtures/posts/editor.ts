@@ -26,18 +26,8 @@ import {
   UploadFeature,
 } from '@payloadcms/richtext-lexical';
 import type { Config } from 'payload';
-/**
- * Lexical rich-text editor configuration for blog post bodies, including
- * formatting, media uploads, macros, and custom content blocks.
- */
-
-import { linkField } from '../../fields/link.js';
-/**
- * Lexical rich-text editor configuration for blog post bodies, including
- * formatting, media uploads, macros, and custom content blocks.
- */
-
-import { MACRO_INLINE_BLOCK } from '../../fields/macroEditor.js';
+import { linkField } from '../../../src/payload/fields/link';
+import { MACRO_INLINE_BLOCK } from '../../../src/payload/fields/macroEditor';
 
 /** Builds the Lexical editor configuration used by the Posts collection. */
 export function postsEditor(): NonNullable<Config['editor']> {

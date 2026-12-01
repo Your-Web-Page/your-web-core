@@ -113,16 +113,36 @@ export function collectMacroReferences(value: unknown): MacroReferenceValue[][] 
   return references;
 }
 
-/** Validate every inline macro block in a rich-text value. */
+/** Collect every `{{macros-key}}` token from string values at any depth. */
+function collectTokenKeys(value: unknown): string[] {
+  const keys = new Set<string>();
+  const walk = (node: unknown) => {
+    if (typeof node === 'string') {
+      extractMacroKeys(node).forEach((key) => keys.add(key));
+      return;
+    }
+    if (Array.isArray(node)) {
+      node.forEach(walk);
+      return;
+    }
+    if (!node || typeof node !== 'object') return;
+    Object.values(node as Record<string, unknown>).forEach(walk);
+  };
+  walk(value);
+  return [...keys];
+}
+
+/** Validate every inline macro block and typed token in a rich-text value. */
 export async function validateMacroRichText(
   value: unknown,
   req: PayloadRequest,
 ): Promise<true | string> {
   const references = collectMacroReferences(value);
-  if (!references.length) return true;
+  const tokenKeys = collectTokenKeys(value);
+  if (!references.length && !tokenKeys.length) return true;
 
   const index = await loadMacroIndex(req);
-  const missing = references.filter((group) => {
+  const missingBlocks = references.filter((group) => {
     if (!group.length) return true;
     return !group.some(
       (reference) =>
@@ -130,7 +150,19 @@ export async function validateMacroRichText(
         (reference.key !== undefined && index.keys.has(normalizeMacroKey(reference.key))),
     );
   });
+  const missingTokens = tokenKeys.filter((key) => !index.keys.has(key));
 
-  if (!missing.length) return true;
-  return `This field contains ${missing.length} macro ${missing.length === 1 ? 'block' : 'blocks'} whose macro no longer exists. Choose another macro or remove the block before saving.`;
+  const errors: string[] = [];
+  if (missingBlocks.length) {
+    errors.push(
+      `This field contains ${missingBlocks.length} macro ${missingBlocks.length === 1 ? 'block' : 'blocks'} whose macro no longer exists. Choose another macro or remove the block before saving.`,
+    );
+  }
+  if (missingTokens.length) {
+    const tokens = missingTokens.map((key) => `{{macros-${key}}}`).join(', ');
+    errors.push(
+      `Unknown macro ${missingTokens.length === 1 ? 'token' : 'tokens'}: ${tokens}. Create the macro or remove the token before saving.`,
+    );
+  }
+  return errors.length ? errors.join(' ') : true;
 }

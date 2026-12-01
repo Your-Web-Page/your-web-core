@@ -23,11 +23,7 @@ import {
 } from './payload/site-collections.js';
 import { registerSiteCollectionPaths } from './payload/site-collection-paths.js';
 import { DEFAULT_CONTENT_ROUTES, reservedSectionSlugs } from './routing/content-routes.js';
-import {
-  configureSiteRuntime,
-  DEFAULT_GROUPS,
-  type GroupCollectionDefinition,
-} from './payload/site-runtime.js';
+import { configureSiteRuntime } from './payload/site-runtime.js';
 import {
   groupChildContract,
   groupLandingContract,
@@ -49,30 +45,6 @@ import {
   coreTypescript,
   coreUpload,
 } from './payload/site-defaults.js';
-
-/** Core's five current groups, kept available as the migration preset. */
-function defaultGroupDefinitions(): GroupCollectionDefinition[] {
-  return DEFAULT_GROUPS.map((group) => {
-    const collection = coreCollections.find(
-      (candidate) => candidate.slug === group.collectionSlug,
-    );
-    const page = coreGlobals.find((candidate) => candidate.slug === group.pageSlug);
-    if (!collection || !page) {
-      throw new Error(`Core is missing the default ${group.key} group schema.`);
-    }
-    return {
-      key: group.key,
-      collection,
-      page,
-      label: group.label,
-      singularLabel: group.singularLabel,
-      pluralLabel: group.pluralLabel,
-      slug:
-        DEFAULT_CONTENT_ROUTES[group.key]?.slug ??
-        group.defaultSlug,
-    };
-  });
-}
 
 /** Whether a group field has the shared link shape (type, internal, section). */
 function isLinkGroup(field: any): boolean {
@@ -164,15 +136,8 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
 
   // Site-owned schema: the page collection and each group pair are actual
   // Payload configs. Core applies its contracts and generates the wiring.
-  const page = pageWithSlugContract(
-    site.page ??
-      (coreCollections.find((collection) => collection.slug === 'pages') as CollectionConfig),
-  );
-  const declaredGroups = (
-    site.groupCollection?.length
-      ? site.groupCollection
-      : defaultGroupDefinitions()
-  ).map((group) => ({
+  const page = pageWithSlugContract(site.page);
+  const declaredGroups = site.groupCollection.map((group) => ({
     ...group,
     page: groupLandingContract(group.page),
     collection: groupChildContract(group.collection),
@@ -183,23 +148,8 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     groups: declaredGroups,
   });
   const groups = runtime.groups;
-  const managedCollectionSlugs = new Set([
-    'pages',
-    ...DEFAULT_GROUPS.map((group) => group.collectionSlug),
-    String(page.slug),
-    ...groups.map((group) => group.collectionSlug),
-  ]);
-  const managedGlobalSlugs = new Set([
-    'settings',
-    ...DEFAULT_GROUPS.map((group) => group.pageSlug),
-    ...groups.map((group) => group.pageSlug),
-  ]);
-  const systemCollections = coreCollections.filter(
-    (collection) => !managedCollectionSlugs.has(String(collection.slug)),
-  );
-  const systemGlobals = coreGlobals.filter(
-    (global) => !managedGlobalSlugs.has(String(global.slug)),
-  );
+  const systemCollections = coreCollections;
+  const systemGlobals = coreGlobals;
 
   const siteCollectionDefinitions = site.siteCollections ?? [];
   assertValidSiteCollections(

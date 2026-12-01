@@ -4,15 +4,15 @@
  */
 
 import type { CollectionConfig } from 'payload';
-import { isAuthenticated } from '../access.js';
-import { cmsCollectionCacheHooks } from '../../lib/cache/cms-cache.js';
-import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
-import { makeSlugHook, slugField } from '../fields/slug.js';
+import { isAuthenticated } from '../../src/payload/access';
+import { cmsCollectionCacheHooks } from '../../src/cache/cms-cache';
+import { livePreviewBreakpoints, livePreviewUrl } from '../../src/lib/preview/live-preview';
+import { makeSlugHook, slugField } from '../../src/payload/fields/slug';
 import { postsEditor } from './posts/editor.js';
 import { stampPostAuthor, stampPublishDate } from './posts/hooks.js';
-import { macroRichText } from '../fields/macroEditor.js';
-import { collectionLabels } from '../../lib/site/collection-labels.js';
-import { isPostsSectionEnabled } from '../../lib/site/section-flags.js';
+import { macroRichText } from '../../src/payload/fields/macroEditor';
+import { collectionLabels } from '../../src/lib/site/collection-labels';
+import { isPostsSectionEnabled } from '../../src/lib/site/section-flags';
 
 /** Collection of blog posts with public read access restricted to published entries. */
 export const Post: CollectionConfig = {

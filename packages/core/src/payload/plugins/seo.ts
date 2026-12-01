@@ -10,7 +10,6 @@ import {
   sectionPath,
   type ContentSectionKey,
 } from '../../lib/routing/content-routes.js';
-import { SECTION_PAGE_GLOBALS } from '../globals/SectionPages.js';
 import { getSiteRuntime } from '../site-runtime.js';
 import { SEO_COLLECTION_SLUGS } from '../collection-slugs.js';
 
@@ -81,9 +80,6 @@ export async function generateSeoURL({
 function sectionForGlobal(globalSlug?: string): ContentSectionKey | null {
   return (
     getSiteRuntime().groups.find((group) => group.pageSlug === globalSlug)?.key ??
-    (Object.keys(SECTION_PAGE_GLOBALS) as Array<keyof typeof SECTION_PAGE_GLOBALS>).find(
-      (section) => SECTION_PAGE_GLOBALS[section] === globalSlug,
-    ) ??
     null
   );
 }

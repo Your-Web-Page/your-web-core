@@ -4,18 +4,23 @@
  * so changing a slug, label or switch needs no page edit.
  */
 import type { GlobalConfig } from 'payload';
-import { cmsGlobalCacheHooks } from '../../lib/cache/cms-cache.js';
-import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
+import { cmsGlobalCacheHooks } from '../../src/cache/cms-cache';
+import { livePreviewBreakpoints, livePreviewUrl } from '../../src/lib/preview/live-preview';
 import {
   DEFAULT_CONTENT_ROUTES,
-  SECTION_PAGE_GLOBALS,
   type ContentSectionKey,
-} from '../../lib/routing/content-routes.js';
-import { sectionPageLabel } from '../../lib/site/collection-labels.js';
-import { pageLayoutField } from '../fields/pageLayout.js';
+} from '../../src/lib/routing/content-routes';
+import { sectionPageLabel } from '../../src/lib/site/collection-labels';
+import { pageLayoutField } from '../../src/payload/fields/pageLayout';
 
-/** Re-export the shared section global slugs for callers that import them here. */
-export { SECTION_PAGE_GLOBALS };
+/** The landing-page global for each section. */
+export const SECTION_PAGE_GLOBALS = {
+  projects: 'projects-page',
+  posts: 'posts-page',
+  services: 'services-page',
+  testimonials: 'testimonials-page',
+  faqs: 'faqs-page',
+} as const;
 
 /** Build one section landing page global with the shared page blocks. */
 function sectionPageGlobal({

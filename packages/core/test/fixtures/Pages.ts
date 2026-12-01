@@ -3,11 +3,11 @@
  */
 
 import type { CollectionConfig } from 'payload';
-import { publicReadAdminWrite } from '../access.js';
-import { cmsCollectionCacheHooks } from '../../lib/cache/cms-cache.js';
-import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
-import { slugField, makeSlugHook } from '../fields/slug.js';
-import { pageLayoutField } from '../fields/pageLayout.js';
+import { publicReadAdminWrite } from '../../src/payload/access';
+import { cmsCollectionCacheHooks } from '../../src/cache/cms-cache';
+import { livePreviewBreakpoints, livePreviewUrl } from '../../src/lib/preview/live-preview';
+import { slugField, makeSlugHook } from '../../src/payload/fields/slug';
+import { pageLayoutField } from '../../src/payload/fields/pageLayout';
 
 /** Collection of block-based pages with draft, live-preview, and cache-invalidation support. */
 export const Pages: CollectionConfig = {

@@ -134,10 +134,10 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
 
   const openPicker = useCallback(async () => {
     // Always read at open time: a macro created after this form mounted must
-    // appear without reloading the admin.
+    // appear without reloading the admin. An empty result still opens the
+    // picker so the editor gets an explanation instead of a dead slash key.
     const list = await loadMacros(api);
     setMacros(list);
-    if (!list.length) return;
     setQuery('');
     setOpen(true);
   }, [api]);
@@ -250,6 +250,28 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
       ) : (
         <TextInput {...inputProps} description={field.admin?.description} />
       )}
+
+      {!disabled && (
+        <button
+          type="button"
+          aria-expanded={open}
+          aria-haspopup="listbox"
+          onClick={() => void openPicker()}
+          style={{
+            marginTop: '6px',
+            padding: '3px 8px',
+            border: '1px solid var(--theme-elevation-150)',
+            borderRadius: '4px',
+            background: 'var(--theme-elevation-50)',
+            color: 'var(--theme-elevation-800)',
+            cursor: 'pointer',
+            fontSize: '12px',
+          }}
+        >
+          Insert macro
+        </button>
+      )}
+
 
       {tokens.length > 0 && (
         <div
