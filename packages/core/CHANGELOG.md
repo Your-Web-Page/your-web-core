@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.14.0
+
+### Minor Changes
+
+- [`5791559`](https://github.com/Your-Web-Page/your-web-core/commit/5791559525f1592ba954a4811e5c1516319424f4) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Move Pages, the five content collections and their landing-page globals out of core so each site owns and passes its actual schema. Core now requires both `page` and `groupCollection`, derives section caches and SEO entirely from those declarations, validates macro tokens typed into rich text, and gives macro text fields an explicit insert control.
+
 ## 0.13.2
 
 ### Patch Changes
