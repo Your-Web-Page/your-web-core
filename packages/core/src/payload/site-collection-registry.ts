@@ -1,7 +1,7 @@
 /**
  * Runtime registry of site-owned collection definitions.
  *
- * The generated Payload schema and the publishing routes must agree on which
+ * The generated Payload schema and the public routes must agree on which
  * collections exist, their public path and their labels. `createPayloadConfig`
  * registers the validated definitions before Payload builds the schema.
  */

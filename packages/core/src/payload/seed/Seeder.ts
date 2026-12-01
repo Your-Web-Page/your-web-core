@@ -33,7 +33,6 @@ export class PayloadSeeder {
     await wipeSearchIndex(this.payload);
 
     await this.pack.seedSettings(this.payload);
-    await this.pack.seedSocial(this.payload);
     this.report.macros = await this.pack.seedMacros(this.payload);
     const macros = await this.pack.getMacroMap(this.payload);
     const forms = await this.pack.seedForms(this.payload);

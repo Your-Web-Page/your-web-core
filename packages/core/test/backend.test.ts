@@ -11,11 +11,9 @@ import {
   type PublicSearchDocument,
 } from '../src/lib/http/routes/search.js';
 import { GET as adminSessionGet } from '../src/lib/http/routes/admin-session.js';
-import { POST as subscribePost } from '../src/lib/http/routes/posts-subscribe.js';
-import { GET as instagramImageGet } from '../src/lib/http/routes/socials-instagram-image.js';
 
 test('core exports the Next route handlers the site mounts', () => {
-  for (const handler of [searchGet, adminSessionGet, subscribePost, instagramImageGet]) {
+  for (const handler of [searchGet, adminSessionGet]) {
     assert.equal(typeof handler, 'function');
   }
 });

@@ -24,10 +24,7 @@ import {
 import { registerSiteCollectionPaths } from './payload/site-collection-paths.js';
 import { reservedSectionSlugs } from './routing/content-routes.js';
 import { createEmailAdapter } from './payload/plugins/email.js';
-import { configurePostEmailRenderer } from './lib/email/renderer.js';
-import { registerCollectionPublishingPolicies } from './lib/publishing/registry.js';
 import { registerSiteCollectionDefinitions } from './payload/site-collection-registry.js';
-import { createPublishingDefaultsGlobals } from './payload/globals/PublishingDefaults.js';
 import { configureSiteTimeZone } from './lib/site/site-timezone.js';
 import { seedEndpoints } from './payload/endpoints/seed.js';
 import {
@@ -63,10 +60,8 @@ function addSiteBlocks(
 
 /** Build one site's Payload configuration. */
 export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof buildConfig> {
-  // The site owns its email HTML and the clock used for published dates.
+  // The site owns the clock used for published dates.
   configureSiteTimeZone(site.timeZone);
-  configurePostEmailRenderer(site.emailRenderer);
-  registerCollectionPublishingPolicies(site.collectionPublishing);
   const serverURL = site.serverURL ?? configuredServerURL();
   const origins = site.cors ?? getAllowedOrigins();
   const endpoints = [
@@ -114,17 +109,8 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     ...siteCollectionConfigs,
     ...(site.collections ?? []),
   ];
-  const publishingDefaultsGlobals = createPublishingDefaultsGlobals([
-    { email: true, label: 'Posts', slug: 'posts' },
-    { label: 'Projects', slug: 'projects' },
-    ...siteCollectionDefinitions.map((definition) => ({
-      label: definition.label,
-      slug: definition.slug,
-    })),
-  ]);
   const baseGlobals = [
     ...coreGlobals,
-    ...publishingDefaultsGlobals,
     ...(site.globals ?? []),
   ];
   const siteBlocks = site.blocks ?? [];

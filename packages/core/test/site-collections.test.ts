@@ -31,58 +31,9 @@ test('a site collection gets the shared entry schema and admin group', () => {
   const fields = collection.fields as Array<{ name?: string; type?: string }>;
   assert.deepEqual(
     fields.flatMap((field) => (field.name ? [field.name] : [])),
-    [
-      'title',
-      'summary',
-      'image',
-      'body',
-      'sortOrder',
-      'publishing',
-      'publishingOverrides',
-      'lastSentAt',
-      'facebookPostId',
-      'facebookPublishedAt',
-      'facebookStoryPostId',
-      'facebookStoryPublishedAt',
-      'instagramPostId',
-      'instagramPublishedAt',
-      'instagramStoryPostId',
-      'instagramStoryPublishedAt',
-      'googleProfilePostId',
-      'googleProfilePublishedAt',
-      'googleUpdatesPostId',
-      'googleUpdatesPublishedAt',
-      'googlePhotosPostId',
-      'googlePhotosPublishedAt',
-      'linkedinPostId',
-      'linkedinPublishedAt',
-      'slug',
-    ],
+    ['title', 'summary', 'image', 'body', 'sortOrder', 'slug'],
   );
   assert.equal(collection.hooks?.beforeValidate?.length, 1);
-
-  const publishing = fields.find((field) => field.name === 'publishingOverrides') as any;
-  assert.equal(publishing.fields[0].name, 'enabled');
-  assert.equal(
-    publishing.fields.some((field: any) => field.name === 'email'),
-    false,
-  );
-  const placementOverrides = publishing.fields.find(
-    (field: any) => field.name === 'placements',
-  );
-  assert.deepEqual(
-    placementOverrides.fields[0].options.map((option: any) => option.value),
-    [
-      'facebook-feed',
-      'facebook-story',
-      'instagram-feed',
-      'instagram-story',
-      'google-updates',
-      'google-photos',
-      'linkedin-feed',
-      'email-feed',
-    ],
-  );
 });
 
 test('a site field replaces the matching default without duplicating it', () => {
@@ -101,44 +52,7 @@ test('a site field replaces the matching default without duplicating it', () => 
   const fields = collection.fields as Array<{ name?: string }>;
   assert.deepEqual(
     fields.flatMap((field) => (field.name ? [field.name] : [])),
-    [
-      'title',
-      'cover',
-      'publishing',
-      'publishingOverrides',
-      'lastSentAt',
-      'facebookPostId',
-      'facebookPublishedAt',
-      'facebookStoryPostId',
-      'facebookStoryPublishedAt',
-      'instagramPostId',
-      'instagramPublishedAt',
-      'instagramStoryPostId',
-      'instagramStoryPublishedAt',
-      'googleProfilePostId',
-      'googleProfilePublishedAt',
-      'googleUpdatesPostId',
-      'googleUpdatesPublishedAt',
-      'googlePhotosPostId',
-      'googlePhotosPublishedAt',
-      'linkedinPostId',
-      'linkedinPublishedAt',
-      'slug',
-    ],
-  );
-});
-
-test('a site can replace the generated publishing field', () => {
-  const collection = createSiteCollection({
-    slug: 'press',
-    label: 'Press',
-    defaults: 'minimal',
-    fields: [{ name: 'publishingOverrides', type: 'json' }],
-  });
-  const fields = collection.fields as Array<{ name?: string; type?: string }>;
-  assert.deepEqual(
-    fields.filter((field) => field.name === 'publishingOverrides').map((field) => field.type),
-    ['json'],
+    ['title', 'cover', 'slug'],
   );
 });
 
@@ -184,17 +98,6 @@ test('duplicate slugs and public paths fail before the schema is built', () => {
         ['services'],
       ),
     /reserved by a core route/,
-  );
-  assert.throws(
-    () =>
-      assertValidSiteCollections([
-        {
-          slug: 'offers',
-          label: 'Offers',
-          publishing: { placements: { 'pinterest-feed': { enabled: true } } as never },
-        },
-      ]),
-    /unknown publishing placement/,
   );
 });
 

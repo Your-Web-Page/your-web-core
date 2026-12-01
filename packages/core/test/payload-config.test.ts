@@ -7,7 +7,6 @@ import { Projects } from '../src/payload/collections/Projects';
 import { ProjectTypes } from '../src/payload/collections/ProjectTypes';
 import { Services } from '../src/payload/collections/Services';
 import { syncCollectionLabels } from '../src/lib/site/collection-labels';
-import { Subscribers } from '../src/payload/collections/Subscribers';
 import { stampPublishDate, stampPostAuthor } from '../src/payload/collections/posts/hooks';
 import {
   makeSlugHook,
@@ -272,7 +271,7 @@ test('project types are their own collection referenced by projects', () => {
   assert.equal(categoryField.admin.allowEdit, true);
 });
 
-test('content collections use natural fallback labels and required subscriber tokens', () => {
+test('content collections use natural fallback labels', () => {
   syncCollectionLabels(null);
 
   assert.equal(resolvedLabel(Post.labels?.singular), 'Post');
@@ -304,12 +303,4 @@ test('content collections use natural fallback labels and required subscriber to
   assert.equal(resolvedLabel(ProjectTypes.labels?.plural), 'Project Types');
   assert.equal(resolvedLabel(PostCategories.labels?.singular), 'Post Category');
   assert.equal(resolvedLabel(PostCategories.labels?.plural), 'Post Categories');
-
-  const tokenField = Subscribers.fields.find(
-    (field): field is any => typeof field === 'object' && (field as any).name === 'unsubscribeToken',
-  );
-  assert.ok(tokenField);
-  assert.equal(tokenField.admin.hidden, true);
-  assert.equal(tokenField.unique, true);
-  assert.equal(tokenField.defaultValue().length, 64);
 });

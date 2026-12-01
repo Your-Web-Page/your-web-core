@@ -9,33 +9,11 @@ export const coreAdminComponents = {
   /** Slug field with auto-generation controls, used by every core slug field. */
   slugField: '@your-web-page/yourweb-core/payload/components/SlugField#SlugField',
 
-  /** Publishing panel for posts and projects. */
-  publishingPanel:
-    '@your-web-page/yourweb-core/payload/components/admin/PublishingPanel#PublishingPanel',
-  projectPublishingPanel:
-    '@your-web-page/yourweb-core/payload/components/admin/PublishingPanel#ProjectPublishingPanel',
-  groupPublishingPanel:
-    '@your-web-page/yourweb-core/payload/components/admin/PublishingPanel#GroupPublishingPanel',
-
   /** HTML preview for email templates and form confirmation messages. */
   htmlRenderer:
     '@your-web-page/yourweb-core/payload/components/admin/HtmlRenderer#HtmlRenderer',
   emailTemplateRenderer:
     '@your-web-page/yourweb-core/payload/components/admin/HtmlRenderer#EmailTemplateRenderer',
-
-  /** Social integration panels and notices. */
-  socialOAuthNotice:
-    '@your-web-page/yourweb-core/payload/components/admin/SocialOAuthNotice#SocialOAuthNotice',
-  socialMetaGuard:
-    '@your-web-page/yourweb-core/payload/components/admin/SocialMetaGuard#SocialMetaGuard',
-  facebookConnection:
-    '@your-web-page/yourweb-core/payload/components/admin/SocialConnection#FacebookConnection',
-  instagramConnection:
-    '@your-web-page/yourweb-core/payload/components/admin/SocialConnection#InstagramConnection',
-  linkedInConnection:
-    '@your-web-page/yourweb-core/payload/components/admin/LinkedInConnection#LinkedInConnection',
-  googleConnection:
-    '@your-web-page/yourweb-core/payload/components/admin/GoogleConnection#GoogleConnection',
 
   /** Admin sidebar helpers every site gets by default. */
   viewSiteLink:

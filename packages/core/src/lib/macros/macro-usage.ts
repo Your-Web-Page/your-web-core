@@ -18,7 +18,6 @@ export interface MacroUsage {
 const SKIPPED_COLLECTIONS = new Set([
   'macros',
   'users',
-  'subscribers',
   'form-submissions',
   'form-uploads',
   'search',

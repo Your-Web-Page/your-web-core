@@ -15,28 +15,8 @@ import { GET as adminResolveDocumentGet } from './routes/admin-resolve-document.
 import { GET as adminSessionGet } from './routes/admin-session.js';
 import { GET as draftDisableGet } from './routes/draft-disable.js';
 import { GET as draftEnableGet } from './routes/draft-enable.js';
-import { POST as postsPublishPost } from './routes/posts-publish.js';
-import { POST as postsSendPost } from './routes/posts-send.js';
-import { POST as postsSubscribePost } from './routes/posts-subscribe.js';
-import { POST as postsUnsubscribePost } from './routes/posts-unsubscribe.js';
-import { POST as publishingPreviewPost } from './routes/publishing-preview.js';
 import { POST as revalidateAllPost } from './routes/revalidate-all.js';
 import { GET as searchGet } from './routes/search.js';
-import { GET as socialsGoogleCallbackGet } from './routes/socials-google-callback.js';
-import { GET as socialsGoogleConnectGet } from './routes/socials-google-connect.js';
-import { POST as socialsGoogleDisconnectPost } from './routes/socials-google-disconnect.js';
-import { POST as socialsGoogleRefreshPost } from './routes/socials-google-refresh.js';
-import { GET as socialsInstagramImageGet } from './routes/socials-instagram-image.js';
-import { GET as socialsLinkedinCallbackGet } from './routes/socials-linkedin-callback.js';
-import { GET as socialsLinkedinConnectGet } from './routes/socials-linkedin-connect.js';
-import { POST as socialsLinkedinDisconnectPost } from './routes/socials-linkedin-disconnect.js';
-import { POST as socialsLinkedinRefreshPost } from './routes/socials-linkedin-refresh.js';
-import { GET as socialsMetaCallbackGet } from './routes/socials-meta-callback.js';
-import { GET as socialsMetaConnectGet } from './routes/socials-meta-connect.js';
-import { POST as socialsMetaDisconnectPost } from './routes/socials-meta-disconnect.js';
-import { POST as socialsMetaRefreshPost } from './routes/socials-meta-refresh.js';
-import { POST as socialsPublishPost } from './routes/socials-publish.js';
-import { GET as socialsStatusGet } from './routes/socials-status.js';
 
 type ApiMethod = 'GET' | 'POST' | 'DELETE' | 'PATCH' | 'PUT';
 type ApiContext = { params: Promise<{ slug?: string[] }> };
@@ -49,15 +29,7 @@ const routes: Record<string, MethodMap> = {
   'admin/resolve-document': { GET: adminResolveDocumentGet },
   'draft/enable': { GET: draftEnableGet },
   'draft/disable': { GET: draftDisableGet },
-  'posts/publish': { POST: postsPublishPost },
-  'posts/send': { POST: postsSendPost },
-  'posts/subscribe': { POST: postsSubscribePost },
-  'posts/unsubscribe': { POST: postsUnsubscribePost },
-  'publishing/preview': { POST: publishingPreviewPost },
   'revalidate-all': { POST: revalidateAllPost },
-  'socials/publish': { POST: socialsPublishPost },
-  'socials/status': { GET: socialsStatusGet },
-  'socials/instagram-image': { GET: socialsInstagramImageGet },
 };
 
 /** Return a 405 with the methods the matched route accepts. */
@@ -73,56 +45,6 @@ function routeFor(segments: string[]): MethodMap | null {
   const path = segments.join('/');
   const fixed = routes[path];
   if (fixed) return fixed;
-
-  if (
-    segments[0] === 'socials' &&
-    (segments[1] === 'google' || segments[1] === 'linkedin') &&
-    segments.length === 3
-  ) {
-    const action = segments[2];
-    if (action === 'connect') {
-      return {
-        GET: segments[1] === 'google' ? socialsGoogleConnectGet : socialsLinkedinConnectGet,
-      };
-    }
-    if (action === 'callback') {
-      return {
-        GET: segments[1] === 'google' ? socialsGoogleCallbackGet : socialsLinkedinCallbackGet,
-      };
-    }
-    if (action === 'disconnect') {
-      return {
-        POST:
-          segments[1] === 'google'
-            ? socialsGoogleDisconnectPost
-            : socialsLinkedinDisconnectPost,
-      };
-    }
-    if (action === 'refresh') {
-      return {
-        POST:
-          segments[1] === 'google' ? socialsGoogleRefreshPost : socialsLinkedinRefreshPost,
-      };
-    }
-  }
-
-  if (segments[0] === 'socials' && segments[1] === 'meta' && segments.length === 4) {
-    const platform = segments[2];
-    const action = segments[3];
-    const context = { params: Promise.resolve({ platform }) };
-    if (action === 'connect') {
-      return { GET: (request) => socialsMetaConnectGet(request, context) };
-    }
-    if (action === 'callback') {
-      return { GET: (request) => socialsMetaCallbackGet(request, context) };
-    }
-    if (action === 'disconnect') {
-      return { POST: (request) => socialsMetaDisconnectPost(request, context) };
-    }
-    if (action === 'refresh') {
-      return { POST: (request) => socialsMetaRefreshPost(request, context) };
-    }
-  }
 
   return null;
 }

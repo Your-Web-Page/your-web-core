@@ -132,7 +132,7 @@ export function HtmlRenderer({
 }
 
 /**
- * EmailTemplateRenderer – preset for the Social Integration global's subscriber email
+ * EmailTemplateRenderer – preset for an HTML email template
  * template field (path: `email.template`).
  */
 export function EmailTemplateRenderer({ path }: { path?: string }) {

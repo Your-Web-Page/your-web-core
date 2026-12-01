@@ -7,15 +7,6 @@
  * its own admin group, and optional public-path SEO and redirect registration.
  */
 import type { CollectionConfig, Field } from 'payload';
-import {
-  assertValidGroupPublishingPolicy,
-  type GroupPublishingPolicy,
-} from '../lib/publishing/policy.js';
-import {
-  publishingFields,
-  publishingStatusFields,
-} from '../lib/publishing/schema.js';
-import { coreAdminComponents } from './components/paths.js';
 import { publicReadAdminWrite } from './access.js';
 import { macroRichText } from './fields/macroEditor.js';
 import { makeSlugHook, slugField } from './fields/slug.js';
@@ -55,11 +46,6 @@ export interface SiteCollectionDefinition {
   seo?: boolean;
   /** Set false to keep a public-path collection out of redirect tracking. */
   redirects?: boolean;
-  /**
-   * Publishing defaults for this group. Entry-level overrides are generated as
-   * a `publishingOverrides` field; omitting a placement leaves it off.
-   */
-  publishing?: GroupPublishingPolicy;
 }
 
 /** Default fields for an entry collection. */
@@ -127,15 +113,6 @@ export function createSiteCollection(
   const base = defaults === 'entry' ? entryFields() : minimalFields();
   const fields = withoutSuppliedDefaults(base, suppliedFields);
   const hasSlug = suppliedFields.some((field) => fieldName(field) === 'slug');
-  const hasPublishing = suppliedFields.some(
-    (field) => fieldName(field) === 'publishingOverrides',
-  );
-  const hasPanel = suppliedFields.some((field) => fieldName(field) === 'publishing');
-  const suppliedNames = new Set(suppliedFields.map(fieldName).filter(Boolean));
-  const statusFields = publishingStatusFields().filter((field) => {
-    const name = fieldName(field);
-    return !name || !suppliedNames.has(name);
-  });
 
   return {
     slug,
@@ -157,21 +134,6 @@ export function createSiteCollection(
     fields: [
       ...fields,
       ...suppliedFields,
-      ...(hasPanel
-        ? []
-        : [
-            {
-              name: 'publishing',
-              type: 'ui' as const,
-              admin: {
-                components: {
-                  Field: coreAdminComponents.groupPublishingPanel,
-                },
-              },
-            },
-          ]),
-      ...(hasPublishing ? [] : [publishingFields({ email: false })]),
-      ...statusFields,
       ...(hasSlug ? [] : [slugField(slugSource)]),
     ],
     timestamps,
@@ -211,7 +173,6 @@ export function assertValidSiteCollections(
       );
     }
     slugs.add(definition.slug);
-    assertValidGroupPublishingPolicy(definition.publishing, definition.slug);
 
     if (!definition.path) continue;
     const key = publicPathKey(definition.path);

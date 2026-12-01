@@ -1,18 +1,6 @@
 /** Module for mcp (payload/plugins/mcp.ts). */
 import { defineTool, mcpPlugin } from '@payloadcms/plugin-mcp';
 import type { CollectionSlug, PayloadRequest } from 'payload';
-import { getServerSideURL } from '../../lib/http/get-url.js';
-import { PostMailer } from '../../lib/posts/PostMailer.js';
-import {
-  isSocialPublishChannel,
-  loadEntry,
-  publishSocialEntry,
-} from '../../lib/socials/publish-request.js';
-import {
-  PUBLISHING_PLACEMENT_IDS,
-  isPublishingPlacement,
-} from '../../lib/publishing/placements.js';
-import { buildSocialStatus } from '../../lib/socials/status.js';
 import { getSiteCollectionDefinitions } from '../site-collection-registry.js';
 
 /**
@@ -38,11 +26,6 @@ interface McpPluginOptions {
 /** createMcpPlugin. *//** createMcpPlugin. */
 export function createMcpPlugin(options: McpPluginOptions = {}) {
   const contentGuide = options.contentGuide ?? DEFAULT_CONTENT_GUIDE;
-  const publishableCollections = [
-    'posts',
-    'projects',
-    ...getSiteCollectionDefinitions().map((definition) => definition.slug),
-  ];
   return mcpPlugin({
     mcp: {
       serverOptions: {
@@ -56,15 +39,15 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
       },
       posts: {
         description:
-          'Posts: title, excerpt, category, tags, publishDate/isoDate, readTime and lexical rich-text content. Each post can be emailed to subscribers via sendPost, and published to Facebook or Instagram feeds and stories, LinkedIn or Google Business Profile updates via publishToSocial. Pass placement for stories. Drafts and scheduled publish are supported.',
+          'Posts: title, excerpt, category, tags, publishDate/isoDate, readTime and lexical rich-text content. Drafts and scheduled publish are supported.',
       },
       services: {
         description:
-          'Service detail pages: short summary, meta description, intro, overview, what is included, who it is for, and numbered steps. Services do not have a social publishing tab.',
+          'Service detail pages: short summary, meta description, intro, overview, what is included, who it is for, and numbered steps.',
       },
       projects: {
         description:
-          'Projects: type (relationship to project-types), tags, role, summary, challenge, approach and outcomes. Each entry can be published to Facebook or Instagram feeds and stories, LinkedIn, Google Business Profile updates, or Google Business photos via publishToSocial. Pass placement for stories or Google (facebook-story, instagram-story, google-updates, google-photos). The Publishing tab in the admin shows each destination status.',
+          'Projects: type (relationship to project-types), tags, role, summary, challenge, approach and outcomes.',
       },
       'project-types': {
         description:
@@ -97,16 +80,11 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
           '(1) uploadMediaFromUrl — preferred for any https:// URL including ChatGPT/Claude attachments; ' +
           '(2) uploadMedia with base64 bytes when only file bytes are available; ' +
           '(3) createDocuments with file { source: "externalURL", url } for pre-approved domains. ' +
-          'If all fail, ask the user for a URL or an admin upload. ' +
-          'Social publishing reads images from this collection via the entry image → SEO image → Settings SEO image → /og-default.jpg fallback chain.',
+          'If all fail, ask the user for a URL or an admin upload.',
       },
       'post-categories': {
         description:
           'Post categories: title, slug and sortOrder. Posts reference a category; add rows here to extend the category filter on the Posts page.',
-      },
-      subscribers: {
-        description:
-          'Post subscribers: email, status (subscribed or unsubscribed) and a hidden unsubscribe token. Only add an email address the user has given you. The sendPost tool emails every subscriber with status "subscribed".',
       },
       users: {
         description:
@@ -120,7 +98,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
     globals: {
       settings: {
         description:
-          'Site-wide settings: brand, structured location, price range, legal entity and social profiles, plus contentRoutes (enabled, label, singularLabel, pluralLabel and slug) for Projects, Posts, Services, Testimonials and FAQs. Contact details and the displayed postal address live in Macros; the map address, pin and Google/Apple links live on each page\'s map block. The SEO meta image here is the last-resort fallback for social publishing when neither the entry image nor its SEO image is set. These values feed the Organization JSON-LD.',
+          'Site-wide settings: brand, structured location, price range, legal entity and social profiles, plus contentRoutes (enabled, label, singularLabel, pluralLabel and slug) for Projects, Posts, Services, Testimonials and FAQs. Contact details and the displayed postal address live in Macros; the map address, pin and Google/Apple links live on each page\'s map block. These values feed the Organization JSON-LD.',
       },
       'projects-page': {
         description:
@@ -150,16 +128,12 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
         description:
           'Footer tagline, contact rich text, link columns and the small bottom links (Accessibility, Sitemap) shown on every page.',
       },
-      'social-integration': {
-        description:
-          'Social Integration (formerly Social): the site-wide email switch, Meta app plus Facebook and Instagram accounts, LinkedIn, and Google Business Profile credentials. Subscriber email subject, sender and HTML live on the Posts publishing page (publishing-posts). Hidden credentials must never be read back or written through MCP. Use the socialStatus resource for connection state; OAuth connections and secret changes happen in the admin panel.',
-      },
     },
     resources: {
       contentGuide: {
-        title: 'Content model, social publishing, and house rules',
+        title: 'Content model and house rules',
         description:
-          'Read before creating or editing anything: required fields per collection, allowed select values, draft rules, how Facebook/Instagram/LinkedIn/Google Business Profile publishing works, how the email send flow works, and tone.',
+          'Read before creating or editing anything: required fields per collection, allowed select values, draft rules and tone.',
         uri: 'payload://content-guide',
         mimeType: 'text/markdown',
         handler: () => ({
@@ -196,15 +170,6 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
                 slug: true,
                 _status: true,
                 updatedAt: true,
-                lastSentAt: true,
-                facebookPublishedAt: true,
-                facebookStoryPublishedAt: true,
-                instagramPublishedAt: true,
-                instagramStoryPublishedAt: true,
-                linkedinPublishedAt: true,
-                googleProfilePublishedAt: true,
-                googleUpdatesPublishedAt: true,
-                googlePhotosPublishedAt: true,
               },
               overrideAccess: false,
               req,
@@ -220,14 +185,6 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
                 slug: true,
                 _status: true,
                 updatedAt: true,
-                facebookPublishedAt: true,
-                facebookStoryPublishedAt: true,
-                instagramPublishedAt: true,
-                instagramStoryPublishedAt: true,
-                linkedinPublishedAt: true,
-                googleProfilePublishedAt: true,
-                googleUpdatesPublishedAt: true,
-                googlePhotosPublishedAt: true,
               },
               overrideAccess: false,
               req,
@@ -244,14 +201,6 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
                   slug: true,
                   _status: true,
                   updatedAt: true,
-                  facebookPublishedAt: true,
-                  facebookStoryPublishedAt: true,
-                  instagramPublishedAt: true,
-                  instagramStoryPublishedAt: true,
-                  linkedinPublishedAt: true,
-                  googleProfilePublishedAt: true,
-                  googleUpdatesPublishedAt: true,
-                  googlePhotosPublishedAt: true,
                 },
                 overrideAccess: false,
                 req,
@@ -276,32 +225,6 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
                       ]),
                     ),
                   },
-                  null,
-                  2,
-                ),
-              },
-            ],
-          };
-        },
-      },
-      socialStatus: {
-        title: 'Social channel connection status',
-        description:
-          'Live status of every social publishing channel: Facebook, Instagram, LinkedIn, Google Business Profile and email. Shows whether each channel is connected and which account is active.',
-        uri: 'payload://social-status',
-        mimeType: 'application/json',
-        handler: async ({ req }: { req: PayloadRequest }) => {
-          const social = await req.payload
-            .findGlobal({ slug: 'social-integration', depth: 0, overrideAccess: true, showHiddenFields: true })
-            .catch(() => null);
-
-          return {
-            contents: [
-              {
-                uri: 'payload://social-status',
-                mimeType: 'application/json',
-                text: JSON.stringify(
-                  buildSocialStatus(social, Boolean(process.env.SMTP_HOST)),
                   null,
                   2,
                 ),
@@ -502,173 +425,6 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
         };
       }),
 
-      sendPost: defineTool({
-        description:
-          'Email one published Post (Thread) to every subscriber with status "subscribed". This sends real email that cannot be recalled: call it only when the user explicitly asks to send this specific Post. It refuses drafts, refuses a second send unless resend is true, and stamps lastSentAt on success.',
-        annotations: { destructiveHint: true, idempotentHint: false, openWorldHint: false },
-        input: {
-          type: 'object',
-          properties: {
-            id: { type: 'string', description: 'The Post document id.' },
-            resend: {
-              type: 'boolean',
-              description:
-                'Send again even though lastSentAt is already set. Only when the user explicitly asks to resend.',
-            },
-          },
-          required: ['id'],
-          additionalProperties: false,
-        },
-      }).handler(async ({ input, req }) => {
-        const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true });
-        const id = typeof input.id === 'string' ? input.id.trim() : '';
-        if (!id) return fail('A Post id is required.');
-
-        const posts = await req.payload
-          .findByID({
-            collection: 'posts',
-            id,
-            depth: 2,
-            draft: false,
-            overrideAccess: false,
-            req,
-          })
-          .catch(() => null);
-
-        if (!posts) return fail(`No Post found with id ${id}.`);
-        if (posts._status !== 'published') {
-          return fail('This Post is still a draft. Publish it before sending.');
-        }
-        if (posts.lastSentAt && input.resend !== true) {
-          return fail(
-            `Already sent on ${new Date(posts.lastSentAt).toUTCString()}. Pass resend: true only if the user asked to send it again.`,
-          );
-        }
-        if (!process.env.SMTP_HOST) {
-          return fail('No email provider is configured (SMTP_HOST).');
-        }
-
-        let result;
-        try {
-          result = await new PostMailer(req.payload, getServerSideURL()).send(posts);
-        } catch (error) {
-          return fail(
-            error instanceof Error
-              ? `Unable to send this Post: ${error.message} Check delivery before retrying.`
-              : 'Unable to send this Post. Check delivery before retrying.',
-          );
-        }
-
-        if (result.sent > 0) {
-          await req.payload.update({
-            collection: 'posts',
-            id,
-            data: { lastSentAt: new Date().toISOString() },
-            overrideAccess: true,
-            depth: 0,
-          });
-        }
-
-        if (result.sent === 0) {
-          return fail(
-            `Nothing was sent: no subscribers have status "subscribed"${result.failed ? `, and ${result.failed} deliveries failed` : ''}. No email went out and lastSentAt was not stamped. Add or re-subscribe a subscriber, then call sendPost again.`,
-          );
-        }
-
-        return {
-          content: [
-            {
-              type: 'text' as const,
-              text: result.failed
-                ? `Sent to ${result.sent} subscriber${result.sent === 1 ? '' : 's'}; ${result.failed} deliver${result.failed === 1 ? 'y' : 'ies'} failed.`
-                : `Sent to ${result.sent} subscriber${result.sent === 1 ? '' : 's'}.`,
-            },
-          ],
-          isError: result.failed > 0,
-        };
-      }),
-
-      publishToSocial: defineTool({
-        description:
-          'Publish a post, project or registered site collection entry to Facebook, Instagram, LinkedIn, or Google Business Profile. The entry must already be published (not a draft) and its placement must be enabled in the publishing policy. The image fallback chain is: entry image → entry SEO image → group default → Settings SEO image → /og-default.jpg. Pass placement for Facebook/Instagram stories. Google Business Profile requires placement: google-updates creates a Local Post and google-photos uploads a business photo. Saves the placement-specific platform postId and timestamp on the document.',
-        annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
-        input: {
-          type: 'object',
-          properties: {
-            id: {
-              type: 'string',
-              description: 'The document id of the post or project to publish.',
-            },
-            collection: {
-              type: 'string',
-              enum: publishableCollections,
-              description:
-                '"posts", "projects", or a registered site collection slug.',
-            },
-            channel: {
-              type: 'string',
-              enum: ['facebook', 'instagram', 'linkedin', 'googleProfile'],
-              description:
-                '"facebook" or "instagram" for Meta platforms; "linkedin" for LinkedIn; "googleProfile" for Google Business Profile.',
-            },
-            placement: {
-              type: 'string',
-              enum: PUBLISHING_PLACEMENT_IDS,
-              description:
-                'Optional for feeds. Use facebook-story or instagram-story for a Story. Required for Google Business Profile: google-updates for a Local Post, google-photos for a business photo.',
-            },
-          },
-          required: ['id', 'collection', 'channel'],
-          additionalProperties: false,
-        },
-      }).handler(async ({ input, req }) => {
-        const fail = (text: string) => ({ content: [{ type: 'text' as const, text }], isError: true });
-
-        const id = typeof input.id === 'string' ? input.id.trim() : '';
-        const collection = input.collection as string;
-        const channel = input.channel as string;
-        const placement = isPublishingPlacement(input.placement)
-          ? input.placement
-          : undefined;
-
-        if (channel === 'googleProfile' && !placement) {
-          return fail(
-            'Google Business Profile requires placement "google-updates" or "google-photos".',
-          );
-        }
-
-        if (!id) return fail('A document id is required.');
-        if (!publishableCollections.includes(collection)) {
-          return fail(
-            `collection must be ${publishableCollections.map((value) => `"${value}"`).join(', ')}.`,
-          );
-        }
-        if (!isSocialPublishChannel(channel)) {
-          return fail('channel must be "facebook", "instagram", "linkedin", or "googleProfile".');
-        }
-
-        const base = getServerSideURL();
-        if (!base) return fail('NEXT_PUBLIC_SERVER_URL is not configured.');
-
-        try {
-          const entry = await loadEntry(req.payload, collection, id, true);
-          const result = await publishSocialEntry({
-            base,
-            channel,
-            entry,
-            payload: req.payload,
-            ...(placement ? { placement } : {}),
-          });
-          return {
-            content: [{ type: 'text' as const, text: result.message }],
-            structuredContent: result,
-          };
-        } catch (err: unknown) {
-          const message =
-            err instanceof Error ? err.message : 'An unexpected error occurred during publishing.';
-          return fail(message);
-        }
-      }),
     },
   });
 }

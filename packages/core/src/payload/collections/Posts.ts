@@ -8,13 +8,11 @@ import { isAuthenticated } from '../access.js';
 import { cmsCollectionCacheHooks } from '../../lib/cache/cms-cache.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
 import { makeSlugHook, slugField } from '../fields/slug.js';
-import { coreAdminComponents } from '../components/paths.js';
 import { postsEditor } from './posts/editor.js';
 import { stampPostAuthor, stampPublishDate } from './posts/hooks.js';
 import { macroRichText } from '../fields/macroEditor.js';
 import { collectionLabels } from '../../lib/site/collection-labels.js';
 import { isPostsSectionEnabled } from '../../lib/site/section-flags.js';
-import { publishingFields } from '../../lib/publishing/schema.js';
 
 /** Collection of blog posts with public read access restricted to published entries. */
 export const Post: CollectionConfig = {
@@ -113,21 +111,6 @@ export const Post: CollectionConfig = {
                 },
               ],
             },
-          ],
-        },
-        {
-          label: 'Publishing',
-          fields: [
-            {
-              name: 'publishing',
-              type: 'ui',
-              admin: {
-                components: {
-                  Field: coreAdminComponents.publishingPanel,
-                },
-              },
-            },
-            publishingFields({ email: true }),
           ],
         },
       ],

@@ -19,7 +19,6 @@ export interface SeedTotals {
 /** The site-owned content and seed functions consumed by the core seeder. */
 export interface SeedPack {
   seedSettings(payload: Payload): Promise<void>;
-  seedSocial(payload: Payload): Promise<void>;
   seedMacros(payload: Payload): Promise<number>;
   getMacroMap(payload: Payload): Promise<MacroMap>;
   seedForms(payload: Payload): Promise<{ contactFormId: string | number | null; count: number }>;

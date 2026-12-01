@@ -4,11 +4,9 @@ import { isAuthenticated } from '../access.js';
 import { cmsCollectionCacheHooks } from '../../lib/cache/cms-cache.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
 import { slugField, makeSlugHook } from '../fields/slug.js';
-import { coreAdminComponents } from '../components/paths.js';
 import { macroEditor, macroRichText } from '../fields/macroEditor.js';
 import { collectionLabels } from '../../lib/site/collection-labels.js';
 import { isSectionEnabled } from '../../lib/site/section-flags.js';
-import { publishingFields } from '../../lib/publishing/schema.js';
 
 /** Projects. */
 export const Projects: CollectionConfig = {
@@ -100,22 +98,6 @@ export const Projects: CollectionConfig = {
               required: true,
               fields: [macroRichText({ name: 'text', required: true })],
             },
-          ],
-        },
-        {
-          label: 'Publishing',
-          fields: [
-            {
-              name: 'publishing',
-              type: 'ui',
-              admin: {
-                components: {
-                  Field:
-                    coreAdminComponents.projectPublishingPanel,
-                },
-              },
-            },
-            publishingFields({ email: false }),
           ],
         },
       ],

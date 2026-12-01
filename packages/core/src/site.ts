@@ -7,8 +7,6 @@
 import type { Block, CollectionConfig, Config, GlobalConfig, Plugin } from 'payload';
 import type { SeedPack } from './payload/seed/index.js';
 import type { SeoUrlResolver } from './payload/plugins/seo.js';
-import type { PostEmailRenderer } from './lib/email/renderer.js';
-import type { GroupPublishingPolicy } from './lib/publishing/policy.js';
 import type { SiteCollectionDefinition } from './payload/site-collections.js';
 
 /** Admin settings where core can supply the auth collection default. */
@@ -48,11 +46,6 @@ export interface SiteDefinition extends CorePluginExtensions {
    * access, admin labels, slugs, SEO and redirects stay consistent.
    */
   siteCollections?: SiteCollectionDefinition[];
-  /**
-   * Publishing defaults for core content collections (`posts`, `projects`).
-   * Site-defined group collections supply theirs on the definition instead.
-   */
-  collectionPublishing?: Record<string, GroupPublishingPolicy>;
   /** Extra collections appended to core's standard schema after siteCollections. */
   collections?: CollectionConfig[];
   /** Extra globals appended to core's standard globals. */
@@ -86,11 +79,6 @@ export interface SiteDefinition extends CorePluginExtensions {
   db: Config['db'];
   /** Defaults to core's SMTP/Nodemailer adapter when omitted. */
   email?: Config['email'];
-  /**
-   * The complete HTML renderer for a site's post announcement email. Core owns
-   * delivery and subscriber paging, but never renders email HTML itself.
-   */
-  emailRenderer?: PostEmailRenderer;
   /** Default recipient for newly created form notification emails. */
   defaultToEmail?: string;
   /** IANA timezone for post dates, feeds, structured data and email dates. */
