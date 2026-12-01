@@ -438,6 +438,16 @@ test('createPayloadConfig accepts typed site collections, globals and plugin cov
 
   const collectionSlugs = config.collections.map((collection) => String(collection.slug));
   const globalSlugs = config.globals.map((global) => String(global.slug));
+  assert.equal(
+    new Set(globalSlugs).size,
+    globalSlugs.length,
+    `duplicate globals: ${globalSlugs.join(', ')}`,
+  );
+  assert.equal(
+    globalSlugs.filter((slug) => slug === 'settings').length,
+    1,
+    'Settings must be generated once from the site groups',
+  );
   assert.ok(collectionSlugs.includes('press'));
   assert.ok(collectionSlugs.includes('plugin-owned'));
   assert.ok(globalSlugs.includes('announcements'));

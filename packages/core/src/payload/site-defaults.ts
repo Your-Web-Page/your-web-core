@@ -30,7 +30,6 @@ import { coreAdminComponents } from './components/paths.js';
 import { shadowsSiteCollection } from './site-collection-paths.js';
 import { Navigation } from './globals/Navigation.js';
 import { Footer } from './globals/Footer.js';
-import { Settings } from './globals/Settings.js';
 import { migrateContentSections } from '../lib/site/section-migrations.js';
 import { syncCollectionLabels } from '../lib/site/collection-labels.js';
 import { syncSectionFlags } from '../lib/site/section-flags.js';
@@ -154,11 +153,15 @@ export const coreCollections: CollectionConfig[] = [
   Users,
 ];
 
-/** Core-owned site chrome globals; sites supply their section landing pages. */
+/**
+ * Core-owned site chrome globals; sites supply their section landing pages.
+ * Settings is generated per site from its declared groups by createPayloadConfig,
+ * so it must not also be appended here or Payload registers two `settings`
+ * globals and fails with a duplicate discriminator.
+ */
 export const coreGlobals: GlobalConfig[] = [
   Navigation,
   Footer,
-  Settings,
 ];
 
 /** Site-specific MCP instructions and server label. */
