@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.11.0
+
+### Minor Changes
+
+- [`d80ff37`](https://github.com/Your-Web-Page/your-web-core/commit/d80ff379ff57fe16671e749a215be4a5490fa784) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Finish removing publishing leftovers: drop the Posts block subscribe flag, the unused post-image fallback helper, the empty jobs export, and the subscriber/social declarations from the generated types. Documentation and generated types now match the stripped backend.
+
 ## 0.10.0
 
 ### Minor Changes
