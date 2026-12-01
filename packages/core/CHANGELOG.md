@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.14.6
+
+### Patch Changes
+
+- [`42acf9b`](https://github.com/Your-Web-Page/your-web-core/commit/42acf9b0217d970d1603d157372cae0db04f8aa2) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Merge the inline macro block into a site's existing lexical `BlocksFeature`. Appending a second `blocks` feature made Payload keep only the last one, silently dropping site blocks such as `mediaBlock` and `linkBlock` from a macro-aware editor.
+
 ## 0.14.5
 
 ### Patch Changes
