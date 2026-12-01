@@ -1,5 +1,27 @@
 # @your-web-page/yourweb-core
 
+## 0.9.0
+
+### Minor Changes
+
+- [`c360f9c`](https://github.com/Your-Web-Page/your-web-core/commit/c360f9c82647309b1b1e4841dda45387840fc45e) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Give every publishing group its own `publishing-{collection}` defaults page. Editors can enable the group, enable each placement separately, and set default copy, image and subscriber email copy there; entries still override those values. The publish panel is now one section and one button per placement instead of a single publish-all composer, and the email action edits its subject, sender and HTML for that send. Subscriber email copy moved out of Social Integration, which now only owns the site-wide switch and the account connections. Existing Social Integration email values are copied onto the Posts defaults once at startup so an installed site keeps its copy.
+
+- [`1f2473d`](https://github.com/Your-Web-Page/your-web-core/commit/1f2473dc94085f8d16dbf848620160e614411d19) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Add a data-driven publishing policy for group collections. Placements are independent destinations (`facebook-feed`, `facebook-story`, `instagram-feed`, `instagram-story`, `google-updates`, `google-photos`, `linkedin-feed`, `email-feed`), not channel booleans. Generated site collections now carry entry-level overrides, and the resolver applies group defaults, entry overrides, Handlebars copy, per-placement limits and the placement → entry → SEO → group → Settings → OG image chain. Unknown placements fail before the schema is built.
+
+- [`7bafcd5`](https://github.com/Your-Web-Page/your-web-core/commit/7bafcd5536ba19784c079b0b51c74ef200b50893) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Add `SiteDefinition.siteCollections` and `createSiteCollection`, a reusable
+  foundation for site-owned public collections. One definition now generates the
+  standard entry fields (or minimal fields), public-read/admin-write access, admin
+  group, automatic slug hook, SEO fields, redirect tracking and page-path
+  reservation. Public paths are validated for duplicate and core-route collisions,
+  Pages and Settings slugs cannot shadow them, and startup warns about existing
+  Pages that do. `lib/cms/site-collections` supplies the matching read layer with
+  macro resolution. Sites still own their routes and presentation; see
+  `docs/site-collections.md` for the full API and integration contract.
+
+- [`9b72cdc`](https://github.com/Your-Web-Page/your-web-core/commit/9b72cdcf7948036004a919de4817881ab37d9dc3) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Export the reusable `linkField` generator and let a site pass its own document collections and section options. The built-in five collections and sections remain the defaults, so existing fields are unchanged; a group collection can now expose its own targets without copying the link editor.
+
+- [`7bafcd5`](https://github.com/Your-Web-Page/your-web-core/commit/7bafcd5536ba19784c079b0b51c74ef200b50893) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Let each site own its email design and region. `SiteDefinition.emailPresentation` is gone: core now has no email layout, brand palette or fallback template. A site supplies a complete `emailRenderer` callback, and core keeps only delivery mechanics (subscriber paging, SMTP, unsubscribe headers). The Posts publishing defaults now drive the subject template, From name/address and HTML, with a site-wide enable switch in Social Integration; core falls back to the Post title and the transport's default sender when they are absent. Post publication dates, RSS/article dates and form-email timestamps use the new `SiteDefinition.timeZone`. The generated forms plugin uses the site's `defaultToEmail` instead of `EMAIL_TO`, and the admin timezone default stays `UTC`; structured-data page IDs and service areas no longer contain one site's brand or province.
+
 ## 0.8.15
 
 ### Patch Changes
