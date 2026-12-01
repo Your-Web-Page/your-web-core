@@ -144,6 +144,16 @@ test('createPayloadConfig assembles the standard backend without site schema boi
   assert.ok(slugs.length > coreCollections.length);
   assert.ok(config.globals.some((global) => global.slug === 'settings'));
   assert.ok((config.plugins?.length ?? 0) >= 6);
+  assert.ok(!slugs.includes('subscribers'), 'publishing subscriber collection returned');
+  assert.ok(
+    !config.globals.some((global) => String(global.slug) === 'social-integration'),
+    'publishing social global returned',
+  );
+  assert.equal(
+    Array.isArray(config.jobs?.autoRun) ? config.jobs.autoRun[0]?.queue : undefined,
+    'default',
+    'scheduled draft publishing needs a jobs autoRun worker',
+  );
 });
 
 test('extension slugs must point at real site collections and globals', () => {

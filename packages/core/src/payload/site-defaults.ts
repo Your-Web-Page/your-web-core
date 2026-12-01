@@ -306,6 +306,10 @@ export function coreUpload(): NonNullable<Config['upload']> {
 }
 
 
+export const coreJobs: NonNullable<Config['jobs']> = {
+  autoRun: [{ cron: '* * * * *', queue: 'default', limit: 10 }],
+};
+
 /** Keep Payload's generated schema in the site's ignored build cache. */
 export function coreTypescript(): NonNullable<Config['typescript']> {
   return {

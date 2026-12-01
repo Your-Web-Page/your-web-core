@@ -40,13 +40,9 @@ function methodNotAllowed(methods: MethodMap): Response {
   );
 }
 
-/** Match a custom path, including the provider-specific social routes. */
+/** Match a custom path in the dispatcher table. */
 function routeFor(segments: string[]): MethodMap | null {
-  const path = segments.join('/');
-  const fixed = routes[path];
-  if (fixed) return fixed;
-
-  return null;
+  return routes[segments.join('/')] ?? null;
 }
 
 /**
