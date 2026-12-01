@@ -1,5 +1,12 @@
 # @your-web-page/yourweb-core
 
+## 0.9.1
+
+### Patch Changes
+
+- [`3f1d871`](https://github.com/Your-Web-Page/your-web-core/commit/3f1d87122d4a37a5b5de207cb1b9d519c2881469) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Publish through the repository release workflow, so a release no longer
+  depends on a pull request the organization does not allow.
+
 ## 0.9.0
 
 ### Minor Changes
