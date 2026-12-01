@@ -143,7 +143,9 @@ export function configureSiteRuntime(options: {
   runtime = {
     pageSlug: options.pageSlug,
     page: options.page,
-    groups: options.groups?.length ? options.groups.map(resolveGroup) : DEFAULT_GROUPS,
+    // An explicit empty declaration means the site has no sections; only an
+    // omitted list falls back to the legacy default runtime.
+    groups: options.groups ? options.groups.map(resolveGroup) : DEFAULT_GROUPS,
   };
   return runtime;
 }

@@ -29,7 +29,8 @@ type MacroEditorLexical = MacroEditorArgs['lexical'];
 
 /**
  * Wrap a site's lexical editor provider so its features stay intact and core's
- * macro inline block is appended. Non-lexical providers are returned as-is.
+ * macro inline block is appended. A provider that cannot expose its feature
+ * list is rejected instead of being marked macro-aware without a macro block.
  */
 export function withMacroEditor(editor: NonNullable<Config['editor']>): NonNullable<Config['editor']> {
   const wrapped: NonNullable<Config['editor']> = (args) => {
@@ -37,7 +38,12 @@ export function withMacroEditor(editor: NonNullable<Config['editor']>): NonNulla
       editorConfig?: { lexical?: MacroEditorLexical };
       features?: unknown;
     };
-    if (!Array.isArray(adapter.features)) return adapter as never;
+    if (!Array.isArray(adapter.features)) {
+      throw new Error(
+        '[yourweb] macroField rich text needs a Lexical editor that exposes its features, ' +
+          'or an editor built with macroEditor().',
+      );
+    }
     return lexicalEditor({
       features: [...adapter.features, BlocksFeature({ inlineBlocks: [MACRO_INLINE_BLOCK] })],
       ...(adapter.editorConfig?.lexical ? { lexical: adapter.editorConfig.lexical } : {}),

@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { defineSite, type SiteDefinition } from '../src/site.js';
+import { resetSiteRuntime } from '../src/payload/site-runtime.js';
 import {
   DEFAULT_CONTENT_ROUTES,
   sectionPath,
@@ -15,6 +16,9 @@ test('defineSite returns the site definition unchanged', () => {
     groupCollection: [],
   } as unknown as SiteDefinition;
   assert.equal(defineSite(site), site);
+  // defineSite installs a process-wide runtime; do not leak an empty one into
+  // the route-model test that follows.
+  resetSiteRuntime();
 });
 
 test('the section route model is owned by core', () => {

@@ -11,12 +11,18 @@ import { fileURLToPath } from 'node:url';
 import { mongooseAdapter } from '@payloadcms/db-mongodb';
 import { createPayloadConfig, defineSite } from '@your-web-page/yourweb-core';
 import { requireEnv } from '@your-web-page/yourweb-core/lib/http/env';
+// The site owns these schema files.
+import { Pages } from './collections/Pages';
+import { Services } from './collections/Services';
+import { ServicesPage } from './globals/SectionPages';
 
 const dirname = path.dirname(fileURLToPath(import.meta.url));
 
 export default createPayloadConfig(
   defineSite({
     brand: 'Example',
+    page: Pages,
+    groupCollection: [{ page: ServicesPage, collection: Services, slug: 'services' }],
     admin: {
       user: 'users',
       importMap: { baseDir: dirname },
@@ -26,13 +32,14 @@ export default createPayloadConfig(
 );
 ```
 
-`createPayloadConfig` supplies the standard collections, globals, plugins,
-uploads, jobs, generated-types path and startup migrations. It also supplies
-the admin title, default auth collection, timezone choices, live-preview wiring
-and the standard admin components; sites add their import map, icons,
-brand components, database adapter, content pack, MCP copy and deliberate
-overrides. Core appends its View site, cache-clear and section-visibility
-components to the sidebar, and a site can add its own entries around them.
+`createPayloadConfig` supplies the shared taxonomies, media, forms, users,
+Navigation, Footer, plugins, uploads, jobs, generated-types path and startup
+migrations. It also supplies the admin title, default auth collection, timezone
+choices, live-preview wiring and the standard admin components; sites add their
+import map, icons, brand components, database adapter, page/content schema,
+content pack, MCP copy and deliberate overrides. Core appends its View site,
+cache-clear and section-visibility components to the sidebar, and a site can add
+its own entries around them.
 
 ## The site contract
 

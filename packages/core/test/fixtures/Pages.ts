@@ -27,23 +27,6 @@ export const Pages: CollectionConfig = {
   access: publicReadAdminWrite,
   hooks: {
     ...cmsCollectionCacheHooks('pages'),
-    beforeOperation: [
-      async ({ operation, req }) => {
-        // Payload v4 + MongoDB driver 7 can send the first transaction command
-        // more than once when field validation runs concurrently, which makes
-        // macro relationships fail with a false validation error. One
-        // unpaginated read establishes the transaction before validation.
-        if (operation !== 'create' || !req.transactionID) return;
-        await req.payload.find({
-          collection: 'pages',
-          limit: 1,
-          pagination: false,
-          depth: 0,
-          overrideAccess: true,
-          req,
-        });
-      },
-    ],
     beforeValidate: [makeSlugHook('title', false)],
   },
   fields: [

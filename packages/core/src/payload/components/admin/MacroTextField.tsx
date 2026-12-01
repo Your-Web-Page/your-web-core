@@ -92,7 +92,7 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
   const [open, setOpen] = useState(false);
   const [query, setQuery] = useState('');
   const [active, setActive] = useState(0);
-  const inputRef = useRef<HTMLInputElement | HTMLTextAreaElement | null>(null);
+  const selectionRef = useRef<{ start: number; end: number } | null>(null);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
 
   const text = typeof value === 'string' ? value : '';
@@ -130,7 +130,17 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
   const close = useCallback(() => {
     setOpen(false);
     setQuery('');
+    selectionRef.current = null;
   }, []);
+
+  /** The actual input/textarea Payload rendered, including for textareas. */
+  const fieldElement = useCallback(
+    () =>
+      wrapperRef.current?.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+        'input, textarea',
+      ) ?? null,
+    [],
+  );
 
   const openPicker = useCallback(async () => {
     // Always read at open time: a macro created after this form mounted must
@@ -144,26 +154,27 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
 
   const insert = useCallback(
     (macro: MacroOption) => {
-      const input = inputRef.current;
-      const start = input?.selectionStart ?? text.length;
-      const end = input?.selectionEnd ?? text.length;
+      const input = fieldElement();
+      const selection = selectionRef.current;
+      const start = selection?.start ?? input?.selectionStart ?? text.length;
+      const end = selection?.end ?? input?.selectionEnd ?? text.length;
       const token = `{{macros-${macro.key}}}`;
       const next = `${text.slice(0, start)}${token}${text.slice(end)}`;
       setValue(next);
       close();
       requestAnimationFrame(() => {
-        const target = inputRef.current;
+        const target = fieldElement();
         if (!target) return;
         const caret = start + token.length;
         target.focus();
         target.setSelectionRange(caret, caret);
       });
     },
-    [close, setValue, text],
+    [close, fieldElement, setValue, text],
   );
 
   const handleKeyDown = useCallback(
-    (event: React.KeyboardEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+    (event: React.KeyboardEvent<HTMLElement>) => {
       if (disabled) return;
 
       if (open) {
@@ -203,16 +214,20 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
 
       if (event.key !== '/' || event.metaKey || event.ctrlKey || event.altKey) return;
 
-      const input = inputRef.current;
+      const input = fieldElement();
       const caret = input?.selectionStart ?? text.length;
       const before = text.slice(0, caret);
       // A slash in a URL or right after an escape is literal text.
       if (insideUrl(before) || afterEscape(before)) return;
 
+      selectionRef.current = {
+        start: input?.selectionStart ?? caret,
+        end: input?.selectionEnd ?? caret,
+      };
       event.preventDefault();
       void openPicker();
     },
-    [active, close, disabled, filtered, insert, open, openPicker, query, text],
+    [active, close, disabled, fieldElement, filtered, insert, open, openPicker, query, text],
   );
 
   const handleChange = useCallback(
@@ -233,14 +248,19 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
     readOnly: disabled,
     showError,
     value: text,
-    onKeyDown: handleKeyDown,
     onChange: handleChange,
-    inputRef: inputRef as React.RefObject<HTMLInputElement>,
     placeholder: field.admin?.placeholder,
   };
 
   return (
-    <div ref={wrapperRef} style={{ position: 'relative' }}>
+    <div
+      ref={wrapperRef}
+      style={{ position: 'relative' }}
+      // Capture at the wrapper: Payload's TextareaInput does not forward its
+      // ref or onKeyDown to the native textarea, so listening there misses the
+      // slash picker entirely.
+      onKeyDownCapture={handleKeyDown}
+    >
       {isTextarea ? (
         <TextareaInput
           {...inputProps}

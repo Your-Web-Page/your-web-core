@@ -9,7 +9,6 @@ import {
   contentRoutesWithDefaults,
   newsSitemapPath,
   publicPagePath,
-  SECTION_PAGE_GLOBALS,
   sectionPath,
   sectionSitemapPath,
   type ContentRoutes,
