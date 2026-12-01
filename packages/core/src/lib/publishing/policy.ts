@@ -7,6 +7,8 @@
  * composer, preview and publisher all agree.
  */
 import Handlebars from 'handlebars';
+import type { Setting } from '../../payload-types.js';
+import { resolvePublishingImage } from './image.js';
 import {
   PUBLISHING_PLACEMENTS,
   PUBLISHING_PLACEMENT_IDS,
@@ -52,6 +54,8 @@ export interface PublishingContent {
   image?: unknown;
   imageUrl?: string | null;
   metaImage?: unknown;
+  /** The Settings image, used by the placement resolver when supplied. */
+  settingsImage?: unknown;
   title: string;
   url?: string | null;
 }
@@ -143,13 +147,19 @@ export function renderPublishingText(
 
 /** Resolve group defaults and entry overrides into one plan. */
 export function resolvePublishingPolicy({
+  base,
   content,
   entry,
   group,
+  settings,
 }: {
+  /** Site origin; pass it with Settings to resolve the final image URL. */
+  base?: string;
   content: PublishingContent;
   entry?: EntryPublishingPolicy | null;
   group?: GroupPublishingPolicy | null;
+  /** Payload Settings; pass it with the base to resolve the final image. */
+  settings?: Setting;
 }): ResolvedPublishingPolicy {
   const groupEnabled = group?.enabled !== false;
   const entryEnabled = entry?.enabled !== false;
@@ -159,9 +169,19 @@ export function resolvePublishingPolicy({
     const definition = PUBLISHING_PLACEMENTS[placement];
     const groupOverride = group?.placements?.[placement];
     const entryOverride = entryPlacements[placement];
+    const explicitImage =
+      entryOverride?.image ??
+      content.image ??
+      content.metaImage ??
+      group?.defaultImage ??
+      content.settingsImage ??
+      null;
+    const hasRequiredImage =
+      definition.image !== 'required' || Boolean(explicitImage);
     const enabled =
       groupEnabled &&
       entryEnabled &&
+      hasRequiredImage &&
       (entryOverride?.enabled ?? groupOverride?.enabled ?? false) === true;
     // A disabled placement must not be able to break the whole plan with a
     // malformed template; its copy is rendered only once it can publish.
@@ -172,19 +192,24 @@ export function resolvePublishingPolicy({
           content,
         )
       : '';
+    // When the caller supplies the Settings document, resolve the same chain
+    // the publisher will use (including Settings and the OG default).
+    const image =
+      base && settings
+        ? resolvePublishingImage({
+            base,
+            entryImage: content.image,
+            groupImage: group?.defaultImage,
+            metaImage: content.metaImage,
+            placementImage: entryOverride?.image,
+            settings,
+          })
+        : explicitImage;
 
     return {
       channel: definition.channel,
       enabled,
-      // The full SEO/Settings fallback needs a Payload Settings document, so
-      // the plan exposes the content candidates and `resolvePublishingImage`
-      // finishes the chain at preview/publish time.
-      image:
-        entryOverride?.image ??
-        content.image ??
-        content.metaImage ??
-        group?.defaultImage ??
-        null,
+      image,
       imageRequired: definition.image === 'required',
       label: definition.label,
       placement,

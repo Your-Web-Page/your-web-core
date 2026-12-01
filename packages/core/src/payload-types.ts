@@ -3286,19 +3286,6 @@ export interface Setting {
  */
 export interface SocialIntegration {
   id: string;
-  email?: {
-    enabled?: boolean | null;
-    /**
-     * Use {{title}} to insert the Post title.
-     */
-    title?: string | null;
-    fromName?: string | null;
-    fromEmail?: string | null;
-    /**
-     * Tokens: {{articleUrl}}, {{content}}, {{excerpt}}, {{heroAlt}}, {{heroUrl}}, {{project-display-name}}, {{project-plural}}, {{project-singular}}, {{project-slug}}, {{post-display-name}}, {{post-plural}}, {{post-singular}}, {{post-slug}}, {{service-display-name}}, {{service-plural}}, {{service-singular}}, {{service-slug}}, {{testimonial-display-name}}, {{testimonial-plural}}, {{testimonial-singular}}, {{testimonial-slug}}, {{faq-display-name}}, {{faq-plural}}, {{faq-singular}}, {{faq-slug}}, {{publishDate}}, {{title}}, {{unsubscribeUrl}}, plus {{macros-key}}.
-     */
-    template?: string | null;
-  };
   meta?: {
     enabled?: boolean | null;
     /**
@@ -3828,15 +3815,6 @@ export interface SettingsSelect<T extends boolean = true> {
  * via the `definition` "social-integration_select".
  */
 export interface SocialIntegrationSelect<T extends boolean = true> {
-  email?:
-    | T
-    | {
-        enabled?: T;
-        title?: T;
-        fromName?: T;
-        fromEmail?: T;
-        template?: T;
-      };
   meta?:
     | T
     | {

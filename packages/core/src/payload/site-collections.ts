@@ -53,7 +53,7 @@ export interface SiteCollectionDefinition {
   redirects?: boolean;
   /**
    * Publishing defaults for this group. Entry-level overrides are generated as
-   * a `publishing` field on the collection; omitting a placement leaves it off.
+   * a `publishingOverrides` field; omitting a placement leaves it off.
    */
   publishing?: GroupPublishingPolicy;
 }

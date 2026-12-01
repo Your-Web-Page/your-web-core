@@ -12,6 +12,7 @@ import {
   publishingChannelFor,
 } from '../src/lib/publishing/placements.js';
 import { resolvePublishingImage } from '../src/lib/publishing/image.js';
+import type { SocialImage } from '../src/lib/media/post-image.js';
 
 test('the placement catalog keeps feed, story and photo destinations separate', () => {
   assert.deepEqual(PUBLISHING_PLACEMENT_IDS, [
@@ -38,6 +39,7 @@ test('group defaults and entry overrides resolve per placement', () => {
   const plan = resolvePublishingPolicy({
     content: {
       excerpt: 'A short note.',
+      image: { alt: 'Spring', url: '/images/spring.jpg' },
       title: 'Spring notes',
       url: 'https://example.com/threads/spring',
     },
@@ -66,8 +68,21 @@ test('group defaults and entry overrides resolve per placement', () => {
   assert.equal(byId['email-feed'].text, 'Read https://example.com/threads/spring');
   assert.equal(byId['instagram-feed'].enabled, false);
   assert.equal(byId['instagram-feed'].imageRequired, true);
+  assert.equal((byId['instagram-feed'].image as SocialImage).url, '/images/spring.jpg');
   assert.equal(byId['facebook-feed'].imageRequired, false);
   assert.equal(byId['linkedin-feed'].enabled, false);
+});
+
+test('a required-image placement is off when no image can be resolved', () => {
+  const plan = resolvePublishingPolicy({
+    content: { title: 'No photo' },
+    group: { placements: { 'instagram-feed': { enabled: true } } },
+  });
+  const instagram = plan.placements.find((item) => item.placement === 'instagram-feed');
+
+  assert.equal(instagram?.enabled, false);
+  assert.equal(instagram?.imageRequired, true);
+  assert.equal(instagram?.image, null);
 });
 
 test('the group and entry master switches suppress every placement', () => {

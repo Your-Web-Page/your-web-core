@@ -103,17 +103,25 @@ existing callers keep their current behaviour.
 
 ```ts
 const plan = resolvePublishingPolicy({
-  content: { excerpt, title, url, image },
+  base: 'https://example.com',
+  content: { excerpt, title, url, image, metaImage, settingsImage: settings.meta?.image },
   group: pressDefinition.publishing,
   entry: doc.publishingOverrides,
+  settings,
 });
 
 const enabled = plan.placements.filter((placement) => placement.enabled);
 ```
 
-The result still carries the content image candidate; the preview or publisher
-finishes the image chain with `resolvePublishingImage` because that needs the
-Settings document and the site origin.
+Pass `base` and `settings` when resolving a plan for preview: the plan's
+`image` then goes through the same full chain as the publisher. Without them,
+`image` is the last explicit candidate (placement, entry, SEO, group or
+Settings image).
+
+A placement whose catalog entry requires an image is disabled when that chain
+has no explicit image; `imageRequired` records the rule for the composer. This
+prevents a story, Instagram or Google photo destination from being offered
+without a usable image.
 
 ## Current boundary
 
