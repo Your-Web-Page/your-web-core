@@ -506,12 +506,12 @@ function PublishingPanelFor({
     <div className="field-type">
       <FieldLabel as="h3" label={`Publish this ${noun}`} />
       <FieldDescription
-        description={`Each placement has its own preview and button. Group defaults are on the ${effectiveCollection} publishing page.`}
+        description="Each placement has its own preview and button. Group defaults are on this group's publishing page."
         path="publishing"
       />
 
       <p style={{ margin: '8px 0 18px' }}>
-        <a href={defaultsHref}>Edit {effectiveCollection} publishing defaults</a>
+        <a href={defaultsHref}>Edit this group&apos;s publishing defaults</a>
       </p>
 
       {statusError ? (

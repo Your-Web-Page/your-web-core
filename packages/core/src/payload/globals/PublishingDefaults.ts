@@ -282,8 +282,8 @@ export function createPublishingDefaultsGlobal(
     label: `${group.label} publishing`,
     admin: {
       group: group.label,
-      description: `Defaults for every ${group.label.toLowerCase()} entry. Entries can override these values.${
-        group.email ? '' : ' Subscriber email sends from Posts only.'
+      description: `Defaults for every entry in this group. An entry can override these values.${
+        group.email ? '' : ' Subscriber email is not part of this group.'
       }`,
     },
     access: {
