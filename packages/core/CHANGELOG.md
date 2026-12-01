@@ -1,5 +1,16 @@
 # @your-web-page/yourweb-core
 
+## 0.13.0
+
+### Minor Changes
+
+- [`71e47b5`](https://github.com/Your-Web-Page/your-web-core/commit/71e47b583d57292a00c3a483b23bc3f834fd5063) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Generate the page and content-group schema from the collection and global configs a site passes to `defineSite`, instead of core owning fixed Pages and section schemas.
+  
+  - `page` and `groupCollection` accept actual Payload configs; core applies singular-slug contracts and builds Settings, routing, links, SEO, search, redirects, cache plans and seed wiping around them.
+  - Settings generates one editable group per declaration, with live reserved-route validation.
+  - Core exports its current five groups as presets so existing sites move without content rewrites.
+  - Macro-aware fields now validate unknown tokens and stale inline blocks on save, and text/textarea fields get the macro slash picker and hover preview.
+
 ## 0.12.1
 
 ### Patch Changes
