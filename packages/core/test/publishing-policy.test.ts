@@ -9,7 +9,9 @@ import {
   PUBLISHING_PLACEMENTS,
   PUBLISHING_PLACEMENT_IDS,
   isPublishingPlacement,
+  isPublishingPlacementAvailable,
   publishingChannelFor,
+  publishingPlacementUnavailableReason,
 } from '../src/lib/publishing/placements.js';
 import { resolvePublishingImage } from '../src/lib/publishing/image.js';
 import type { SocialImage } from '../src/lib/media/post-image.js';
@@ -33,6 +35,13 @@ test('the placement catalog keeps feed, story and photo destinations separate', 
   assert.equal(publishingChannelFor('email-feed'), 'email');
   assert.equal(isPublishingPlacement('google-photos'), true);
   assert.equal(isPublishingPlacement('google-images'), false);
+  assert.equal(isPublishingPlacementAvailable('projects', 'google-photos'), true);
+  assert.equal(isPublishingPlacementAvailable('posts', 'google-photos'), false);
+  assert.equal(isPublishingPlacementAvailable('press', 'facebook-story'), false);
+  assert.match(
+    publishingPlacementUnavailableReason('press', 'instagram-story'),
+    /adapter/,
+  );
 });
 
 test('group defaults and entry overrides resolve per placement', () => {

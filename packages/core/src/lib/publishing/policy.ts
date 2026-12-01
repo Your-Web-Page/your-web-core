@@ -8,6 +8,8 @@
  */
 import Handlebars from 'handlebars';
 import type { Setting } from '../../payload-types.js';
+import type { MacroMap } from '../macros/macros.js';
+import { renderEmailMacrosText } from '../email/macros.js';
 import { resolvePublishingImage } from './image.js';
 import {
   PUBLISHING_PLACEMENTS,
@@ -31,6 +33,19 @@ export interface EntryPlacementOverride extends PlacementOverride {
   placement: PublishingPlacement;
 }
 
+/** Editable email copy and sender values at the group or entry level. */
+export interface PublishingEmailSettings {
+  enabled?: boolean | null;
+  fromEmail?: string | null;
+  fromName?: string | null;
+  /** Handlebars subject, defaulting to `{{title}}`. */
+  subject?: string | null;
+  /** Handlebars HTML template. */
+  template?: string | null;
+  /** Legacy Social Integration subject name, read only as a fallback. */
+  title?: string | null;
+}
+
 /** Group-level defaults and the group master switch. */
 export interface GroupPublishingPolicy {
   /** Set false to disable every placement for the group. Defaults to true. */
@@ -39,12 +54,16 @@ export interface GroupPublishingPolicy {
   defaultImage?: unknown;
   /** Per-placement defaults. An omitted placement is off. */
   placements?: Partial<Record<PublishingPlacement, PlacementOverride>>;
+  /** Default email subject, sender and HTML for this group. */
+  email?: PublishingEmailSettings;
 }
 
 /** Entry-level policy stored by the generated `publishing` field. */
 export interface EntryPublishingPolicy {
   /** Set false to suppress every placement for this entry. */
   enabled?: boolean | null;
+  /** Per-send email copy; blank fields fall back to the group default. */
+  email?: PublishingEmailSettings | null;
   placements?: EntryPlacementOverride[] | null;
 }
 
@@ -56,6 +75,8 @@ export interface PublishingContent {
   metaImage?: unknown;
   /** The Settings image, used by the placement resolver when supplied. */
   settingsImage?: unknown;
+  /** Site macros available to the copy as `{{macros-key}}`. */
+  macros?: MacroMap;
   title: string;
   url?: string | null;
 }
@@ -117,7 +138,10 @@ export function renderPublishingText(
   template: string | null | undefined,
   content: PublishingContent,
 ): string {
-  const source = stringValue(template) || DEFAULT_PLACEMENT_TEXT;
+  const source = renderEmailMacrosText(
+    stringValue(template) || DEFAULT_PLACEMENT_TEXT,
+    content.macros ?? {},
+  );
   const definition = PUBLISHING_PLACEMENTS[placement];
   const context = {
     excerpt: stringValue(content.excerpt),

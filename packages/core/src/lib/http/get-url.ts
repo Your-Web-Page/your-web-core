@@ -38,3 +38,16 @@ export const getAllowedOrigins = (): string[] => {
 
   return [...origins];
 };
+
+/**
+ * True when a mutating request comes from an allowed admin origin.
+ *
+ * The site URL is always allowed. In development the loopback admin origins
+ * are allowed too, so the same composer works when the admin is opened at
+ * `localhost` instead of the public domain. Production still accepts only the
+ * configured site URL.
+ */
+export const isAllowedRequestOrigin = (request: Request): boolean => {
+  const origin = request.headers.get('origin');
+  return Boolean(origin && getServerSideURL() && getAllowedOrigins().includes(origin));
+};

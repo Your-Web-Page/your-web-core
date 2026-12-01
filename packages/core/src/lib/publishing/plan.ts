@@ -11,10 +11,16 @@ import { getPostEmailRenderer } from '../email/renderer.js';
 import { getSiteCollectionDefinition } from '../../payload/site-collection-registry.js';
 import {
   isPostEmailEnabled,
+  isValidEmailAddress,
   postEmailFrom,
   renderPostEmailSubject,
   type SiteSocialEmail,
 } from '../email/settings.js';
+import {
+  defaultGroupPolicy,
+  effectiveEmailSettings,
+  loadGroupPublishingPolicyDetailed,
+} from './defaults.js';
 import { cleanEmailText } from '../email/text.js';
 import { lexicalToPlainText } from '../lexical/text.js';
 import type { SocialImage } from '../media/post-image.js';
@@ -43,10 +49,16 @@ export type PublishingPreviewPlacement = ResolvedPlacement & {
 /** The site email envelope preview, when the entry has an email placement. */
 export type PublishingPreviewEmail = {
   enabled: boolean;
-  from?: string;
-  html?: string;
-  subject?: string;
   error?: string;
+  from?: string;
+  fromEmail?: string;
+  fromName?: string;
+  html?: string;
+  /** The editable subject template, before tokens are filled. */
+  subjectTemplate?: string;
+  subject?: string;
+  /** The editable HTML template, before tokens are filled. */
+  template?: string;
 };
 
 /** The complete composer payload. */
@@ -67,14 +79,6 @@ function imageUrl(image: unknown): string | null {
   if (!image || typeof image !== 'object') return null;
   const url = (image as { url?: unknown }).url;
   return typeof url === 'string' && url.trim() ? url : null;
-}
-
-/** The default policy keeps every placement off until a site configures one. */
-function policyFor(
-  collection: string,
-  policy: GroupPublishingPolicy | undefined,
-): GroupPublishingPolicy {
-  return policy ?? { enabled: false, placements: {} };
 }
 
 /** Build a preview for a Post or Project. */
@@ -101,10 +105,24 @@ export async function buildPublishingPreview({
       showHiddenFields: true,
     }),
   ]);
+  const {
+    configured: groupDefaultsConfigured,
+    policy: groupPolicy,
+  } = await loadGroupPublishingPolicyDetailed(
+    payload,
+    collection,
+    policy ??
+      defaultGroupPolicy(
+        collection,
+        getSiteCollectionDefinition(collection)?.publishing,
+      ),
+  );
   const settingsDoc = settings as Setting;
+  const macros = await queryMacroMap(payload).catch(() => ({}));
   const content = {
     excerpt: entry.excerpt,
     image: entry.image,
+    macros,
     metaImage: entry.metaImage,
     settingsImage: settingsDoc.meta?.image,
     title: entry.title,
@@ -123,7 +141,7 @@ export async function buildPublishingPreview({
           overrideAccess: true,
         })) as { publishingOverrides?: EntryPublishingPolicy | null }
       ).publishingOverrides ?? null,
-    group: policyFor(collection, policy),
+    group: groupPolicy ?? defaultGroupPolicy(collection, policy),
     settings: settingsDoc,
   });
 
@@ -146,10 +164,23 @@ export async function buildPublishingPreview({
   let email: PublishingPreviewEmail | undefined;
 
   if (collection === 'posts' && emailPlacement?.enabled) {
-    const emailSettings = (social as { email?: SiteSocialEmail }).email;
+    const legacy = (social as { email?: SiteSocialEmail }).email;
+    const emailSettings = effectiveEmailSettings({
+      entry: entry.publishingOverrides?.email,
+      group: groupPolicy?.email,
+      legacy,
+    });
 
-    if (!isPostEmailEnabled(emailSettings)) {
+    if (!isPostEmailEnabled(legacy) || !emailSettings.enabled) {
       email = { enabled: false };
+    } else if (
+      emailSettings.fromEmail.trim() &&
+      !isValidEmailAddress(emailSettings.fromEmail)
+    ) {
+      email = {
+        enabled: true,
+        error: 'The From email address is not valid.',
+      };
     } else {
       try {
         const post = (await payload.findByID({
@@ -159,24 +190,31 @@ export async function buildPublishingPreview({
           depth: 2,
           overrideAccess: true,
         })) as Post;
-        const macros = await queryMacroMap(payload);
         const renderEmail = await getPostEmailRenderer()({
           base,
           macros,
           payload,
           post,
           settings: settingsDoc,
-          template: emailSettings?.template || '',
+          template: emailSettings.template,
         });
         email = {
           enabled: true,
           from: postEmailFrom(emailSettings),
+          fromEmail: emailSettings.fromEmail || undefined,
+          fromName: emailSettings.fromName || undefined,
           html: renderEmail(`${base}/unsubscribe?token=preview`),
-          subject: renderPostEmailSubject(emailSettings, {
-            excerpt: cleanEmailText(lexicalToPlainText(post.excerpt)),
-            publishDate: post.publishDate,
-            title: post.title,
-          }),
+          subject: renderPostEmailSubject(
+            { ...emailSettings, title: emailSettings.subject },
+            {
+              excerpt: cleanEmailText(lexicalToPlainText(post.excerpt)),
+              publishDate: post.publishDate,
+              title: post.title,
+            },
+            macros,
+          ),
+          subjectTemplate: emailSettings.subject,
+          template: emailSettings.template,
         };
       } catch (error) {
         email = {
@@ -208,7 +246,9 @@ export async function buildPublishingPreview({
     id: entry.id,
     noun: entry.noun,
     placements,
-    policyEnforced: Boolean(policy || getSiteCollectionDefinition(collection)),
+    policyEnforced: Boolean(
+      groupDefaultsConfigured || policy || getSiteCollectionDefinition(collection),
+    ),
     title: entry.title,
   };
 }

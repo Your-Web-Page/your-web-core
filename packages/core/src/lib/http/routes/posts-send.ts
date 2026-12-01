@@ -1,13 +1,29 @@
 /** Handler for `api/core/posts/send`, called by the universal API dispatcher. */
 import { getPayloadClient } from '../../cms/client.js';
-import { getServerSideURL } from '../../http/get-url.js';
-import { PostMailer } from '../../posts/PostMailer.js';
+import { getServerSideURL, isAllowedRequestOrigin } from '../../http/get-url.js';
+import { isValidEmailAddress } from '../../email/settings.js';
+import { PostMailer, type PostEmailOverride } from '../../posts/PostMailer.js';
 import { isPostEmailPlacementEnabled } from '../../publishing/post-email-policy.js';
+
+/** Read the editable email values a send may carry. */
+function parseEmailOverride(value: unknown): PostEmailOverride | undefined {
+  if (!value || typeof value !== 'object') return undefined;
+  const input = value as Record<string, unknown>;
+  const text = (name: string) =>
+    typeof input[name] === 'string' ? input[name].trim() : undefined;
+  return {
+    ...(text('fromEmail') !== undefined ? { fromEmail: text('fromEmail') } : {}),
+    ...(text('fromName') !== undefined ? { fromName: text('fromName') } : {}),
+    ...(text('subject') !== undefined ? { subject: text('subject') } : {}),
+    ...(text('template') !== undefined ? { template: text('template') } : {}),
+    ...(typeof input.enabled === 'boolean' ? { enabled: input.enabled } : {}),
+  };
+}
 
 /** POST. */
 export async function POST(request: Request) {
   const base = getServerSideURL();
-  if (!base || request.headers.get('origin') !== base) {
+  if (!base || !isAllowedRequestOrigin(request)) {
     return Response.json(
       { message: 'Invalid request origin or site URL configuration.' },
       { status: 403 },
@@ -40,14 +56,24 @@ export async function POST(request: Request) {
   }
 
   let id: unknown;
+  let email: PostEmailOverride | undefined;
   try {
-    id = (await request.json()).id;
+    const body = (await request.json()) as { email?: unknown; id?: unknown };
+    id = body.id;
+    email = parseEmailOverride(body.email);
   } catch {
     return Response.json({ message: 'Invalid post.' }, { status: 400 });
   }
 
   if (typeof id !== 'string' && typeof id !== 'number') {
     return Response.json({ message: 'Invalid post.' }, { status: 400 });
+  }
+
+  if (email?.fromEmail && !isValidEmailAddress(email.fromEmail)) {
+    return Response.json(
+      { message: 'The From email address is not valid.' },
+      { status: 400 },
+    );
   }
 
   try {
@@ -75,7 +101,7 @@ export async function POST(request: Request) {
       );
     }
 
-    const result = await new PostMailer(payload, base).send(posts);
+    const result = await new PostMailer(payload, base).send(posts, email);
 
     const lastSentAt = result.sent > 0 ? new Date().toISOString() : null;
     let statusSaved = true;

@@ -170,7 +170,7 @@ export function createSiteCollection(
               },
             },
           ]),
-      ...(hasPublishing ? [] : [publishingFields()]),
+      ...(hasPublishing ? [] : [publishingFields({ email: false })]),
       ...statusFields,
       ...(hasSlug ? [] : [slugField(slugSource)]),
     ],

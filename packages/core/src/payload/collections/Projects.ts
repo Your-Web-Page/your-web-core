@@ -115,7 +115,7 @@ export const Projects: CollectionConfig = {
                 },
               },
             },
-            publishingFields(),
+            publishingFields({ email: false }),
           ],
         },
       ],

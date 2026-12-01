@@ -57,6 +57,13 @@ defineSite({
 Omitting a placement leaves it off. `enabled: false` on the group suppresses
 every placement regardless of entry overrides.
 
+These compiled values are the fallback. Every publishing group also gets a
+`publishing-{collection}` CMS global under the same admin group, where an editor
+can turn the group on or off, enable each placement independently, and edit its
+default text and image. The global is authoritative after it is saved. The
+Pages are `publishing-posts`, `publishing-projects` and one for every generated
+site collection such as `publishing-press`.
+
 `createSiteCollection` appends a `publishingOverrides` group to the generated
 collection:
 
@@ -77,6 +84,7 @@ Available values:
 - `{{excerpt}}`
 - `{{url}}`
 - `{{imageUrl}}`
+- `{{macros-key}}` (resolved from the site's Macros global; unknown keys stay literal)
 
 The default copy is `{{title}}\n\n{{excerpt}}\n\n{{url}}`. Extra blank lines are
 collapsed, the result is trimmed, and it is cut to the placement's limit.
@@ -123,6 +131,29 @@ has no explicit image; `imageRequired` records the rule for the composer. This
 prevents a story, Instagram or Google photo destination from being offered
 without a usable image.
 
+## Per-group defaults and email
+
+Social Integration stays the connection and site-wide switch page. Subscriber
+email has a site-wide `email.enabled` switch there, but its subject, sender and
+HTML belong to the Posts publishing defaults (`publishing-posts` → Email), not
+Social Integration. The old hidden Social Integration email fields are read
+only once at startup as a compatibility fallback, so an existing site keeps its
+copy; the startup migration copies them onto `publishing-posts` without
+afterwards overwriting a page that already has a template.
+
+Email values resolve in this order:
+
+1. the values edited in one send from the entry's publish panel;
+2. the entry's `publishingOverrides.email`;
+3. the group's `publishing-posts` Email defaults;
+4. the legacy Social Integration email fields.
+
+A blank value falls through to the next level. The site-wide switch and the
+group Email switch must both be on for a send. All sends go to every active
+subscriber. Subjects are Handlebars and accept `{{title}}`, `{{excerpt}}`,
+`{{publishDate}}` and `{{macros-key}}`; the HTML also accepts the full
+subscriber token set and macros.
+
 ## Preview and composer
 
 `POST /api/core/publishing/preview` takes `{ collection, id }` for Posts,
@@ -134,11 +165,14 @@ the entry, resolves the same policy and image chain, and returns:
 - for Posts, the exact subscriber email HTML, subject and sender produced by the
   site's `emailRenderer` (or a clear rendering error).
 
-The admin publishing buttons call this route before showing their confirmation,
-and they send the previewed placement text with the publish request. The server
-publish path accepts that caption, so a site template is not re-rendered with a
-different default between preview and publish. Email still renders once inside
-`PostMailer`; the preview is a rendered copy of that same site renderer.
+The admin panel renders one section per placement, each with its own button and
+confirmation dialog. There is no publish-all composer: each request includes
+exactly one placement and its previewed text, so the server does not re-render a
+different default between preview and publish. A placement with no provider
+adapter is shown as unavailable instead of falling through to another channel.
+Email has its own dialog with editable subject, sender and HTML; it still
+renders once inside `PostMailer`, and the preview is a rendered copy of that
+same site renderer.
 
 ## Collection coverage
 
@@ -153,9 +187,10 @@ composer panel. Their public entry URL is `{path}/{slug}`; a collection without
 Placements that require an image remain off until an explicit image candidate
 exists. Facebook and Instagram feed publishing, LinkedIn feed publishing and
 Google updates are wired to the existing adapters. Story placements, Google
-photos for generated groups, and subscriber email for non-Posts groups are
-policy-enabled but have no provider path yet; a site that enables them would
-need the corresponding adapter before offering a publish button.
+photos, and subscriber email for non-Posts groups are policy-enabled but have
+no provider path yet; the panel shows them with a clear reason instead of
+offering a working button. A site that implements the corresponding adapter
+can enable them.
 
 ## Current boundary
 

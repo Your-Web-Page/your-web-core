@@ -1,20 +1,27 @@
 /** Module for publish request (lib/socials/publish-request.ts). */
 import type { CollectionSlug, Payload } from 'payload';
 import { cleanEmailText } from '../email/text.js';
+import { queryMacroMap } from '../cms/macros.js';
 import { getServerSideURL } from '../http/get-url.js';
 import { contentRoutes, sectionPath } from '../routing/content-routes.js';
 import { lexicalToPlainText } from '../lexical/text.js';
 import { resolveEntryImage, type SocialImage } from '../media/post-image.js';
 import { getSiteCollectionDefinition } from '../../payload/site-collection-registry.js';
+import { isAllowedRequestOrigin } from '../http/get-url.js';
 import {
   PUBLISHING_PLACEMENTS,
   isPublishingPlacement,
+  isPublishingPlacementAvailable,
   type PublishingPlacement,
 } from '../publishing/placements.js';
 import {
   resolvePublishingPolicy,
   type EntryPublishingPolicy,
 } from '../publishing/policy.js';
+import {
+  defaultGroupPolicy,
+  loadGroupPublishingPolicy,
+} from '../publishing/defaults.js';
 import { getCollectionPublishingPolicy } from '../publishing/registry.js';
 import {
   publishFacebookPagePhoto,
@@ -489,30 +496,48 @@ export async function publishSocialEntry({
     depth: 2,
     overrideAccess: true,
   });
-  const groupPolicy =
+  const configuredGroup =
     getCollectionPublishingPolicy(entry.collection) ??
     getSiteCollectionDefinition(entry.collection)?.publishing;
+  const groupPolicy = await loadGroupPublishingPolicy(
+    payload,
+    entry.collection,
+    defaultGroupPolicy(entry.collection, configuredGroup),
+  );
   const enforcePolicy = Boolean(
     groupPolicy || getSiteCollectionDefinition(entry.collection),
   );
   const placementId = requestedPlacement ?? publishingPlacement(channel, entry.collection);
-  const placementChannel = PUBLISHING_PLACEMENTS[placementId].channel;
+  const placementDefinition = PUBLISHING_PLACEMENTS[placementId];
+  const placementChannel = placementDefinition.channel;
   if (
     (placementChannel === 'facebook' && channel !== 'facebook') ||
     (placementChannel === 'instagram' && channel !== 'instagram') ||
     (placementChannel === 'linkedin' && channel !== 'linkedin') ||
-    (placementChannel === 'google' && channel !== 'googleProfile')
+    (placementChannel === 'google' && channel !== 'googleProfile') ||
+    placementChannel === 'email'
   ) {
     throw new SocialPublishError(
-      `${PUBLISHING_PLACEMENTS[placementId].label} does not belong to ${channel}.`,
+      `${placementDefinition.label} does not belong to ${channel}.`,
     );
   }
+  // A placement without an adapter must never fall through to a feed or update
+  // call. This is explicit so enabling a future placement cannot silently
+  // publish to the wrong surface.
+  if (!isPublishingPlacementAvailable(entry.collection, placementId)) {
+    throw new SocialPublishError(
+      `${placementDefinition.label} has no provider adapter yet.`,
+      409,
+    );
+  }
+  const macros = await queryMacroMap(payload).catch(() => ({}));
   const plan = enforcePolicy
     ? resolvePublishingPolicy({
         base,
         content: {
           excerpt: entry.excerpt,
           image: entry.image,
+          macros,
           metaImage: entry.metaImage,
           settingsImage: (settings as { meta?: { image?: unknown } }).meta?.image,
           title: entry.title,
@@ -886,7 +911,7 @@ export async function handleSocialPublishRequest({
 }): Promise<Response> {
   const base = getServerSideURL();
 
-  if (!base || request.headers.get('origin') !== base) {
+  if (!base || !isAllowedRequestOrigin(request)) {
     return Response.json(
       { message: 'Invalid request origin or site URL configuration.' },
       { status: 403 },

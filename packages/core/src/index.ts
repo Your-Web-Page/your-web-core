@@ -65,6 +65,11 @@ export {
 } from './lib/publishing/placements.js';
 export { resolvePublishingImage } from './lib/publishing/image.js';
 export {
+  defaultGroupPolicy,
+  effectiveEmailSettings,
+  loadGroupPublishingPolicy,
+} from './lib/publishing/defaults.js';
+export {
   buildPublishingPreview,
   defaultPlacementForChannel,
   type PublishingPreview,

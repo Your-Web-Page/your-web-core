@@ -6,10 +6,16 @@ import { queryMacroMap } from '../cms/macros.js';
 import { getPostEmailRenderer } from '../email/renderer.js';
 import {
   isPostEmailEnabled,
+  isValidEmailAddress,
   postEmailFrom,
   renderPostEmailSubject,
   type SiteSocialEmail,
 } from '../email/settings.js';
+import {
+  effectiveEmailSettings,
+  loadGroupPublishingPolicy,
+  type PublishingEmailSettings,
+} from '../publishing/defaults.js';
 import { cleanEmailText } from '../email/text.js';
 import { lexicalToPlainText } from '../lexical/text.js';
 import { normalizeEmailAddress } from '../site/contact.js';
@@ -21,6 +27,9 @@ export interface PostDelivery {
   sent: number;
 }
 
+/** One send's editable email values, overriding the group defaults. */
+export type PostEmailOverride = PublishingEmailSettings;
+
 /** Sends a published post announcement email to all active subscribers. */
 export class PostMailer {
   constructor(
@@ -28,8 +37,8 @@ export class PostMailer {
     private readonly base: string,
   ) {}
 
-  async send(posts: Post): Promise<PostDelivery> {
-    const [settings, social] = await Promise.all([
+  async send(posts: Post, override?: PostEmailOverride): Promise<PostDelivery> {
+    const [settings, social, groupPolicy] = await Promise.all([
       this.payload.findGlobal({
         slug: 'settings',
         depth: 2,
@@ -39,18 +48,50 @@ export class PostMailer {
         slug: 'social-integration',
         depth: 0,
         overrideAccess: true,
+        showHiddenFields: true,
       }),
+      loadGroupPublishingPolicy(this.payload, 'posts'),
     ]);
     // Email fields are site-owned; core only knows this structural shape.
-    const email = (social as { email?: SiteSocialEmail }).email;
-    if (!isPostEmailEnabled(email)) {
+    const legacy = (social as { email?: SiteSocialEmail }).email;
+    const storedEmail = (
+      posts as Post & {
+        publishingOverrides?: { email?: PostEmailOverride | null } | null;
+      }
+    ).publishingOverrides?.email;
+    // A partial one-send override keeps the stored per-entry values it did
+    // not name, instead of dropping them on the floor.
+    const email = effectiveEmailSettings({
+      entry: { ...(storedEmail ?? {}), ...(override ?? {}) },
+      group: groupPolicy?.email,
+      legacy,
+    });
+    if (groupPolicy?.enabled === false) {
       throw new Error(
-        'Email publishing is disabled. Enable it in the Social Integration settings before sending.',
+        'Publishing is disabled for Posts. Enable it on the Posts publishing defaults before sending.',
       );
     }
-    if (!isPostEmailPlacementEnabled(posts)) {
+    if (
+      (posts as { publishingOverrides?: { enabled?: boolean | null } | null })
+        .publishingOverrides?.enabled === false
+    ) {
+      throw new Error(
+        'Publishing is disabled for this post in its publishing overrides.',
+      );
+    }
+    if (!isPostEmailEnabled(legacy) || !email.enabled) {
+      throw new Error(
+        'Email publishing is disabled. Enable it in Social Integration and the Posts publishing defaults before sending.',
+      );
+    }
+    if (!isPostEmailPlacementEnabled(posts, groupPolicy)) {
       throw new Error(
         'Email is not enabled for this post in the publishing policy.',
+      );
+    }
+    if (!email.template.trim()) {
+      throw new Error(
+        'The subscriber email HTML is empty. Set it on the Posts publishing defaults or in this send.',
       );
     }
     // Replies go to the site's contact address, which lives in Macros.
@@ -58,12 +99,19 @@ export class PostMailer {
     // content, not core configuration.
     const macros = await queryMacroMap(this.payload);
     const replyTo = normalizeEmailAddress(macros.email?.value);
+    if (email.fromEmail.trim() && !isValidEmailAddress(email.fromEmail)) {
+      throw new Error('The From email address is not valid.');
+    }
     const from = postEmailFrom(email);
-    const subject = renderPostEmailSubject(email, {
-      excerpt: cleanEmailText(lexicalToPlainText(posts.excerpt)),
-      publishDate: posts.publishDate,
-      title: posts.title,
-    });
+    const subject = renderPostEmailSubject(
+      { ...email, title: email.subject },
+      {
+        excerpt: cleanEmailText(lexicalToPlainText(posts.excerpt)),
+        publishDate: posts.publishDate,
+        title: posts.title,
+      },
+      macros,
+    );
     // The site owns the complete email HTML. Core only supplies the Post data,
     // macros, settings and the editable template, then sends the result.
     const renderEmail = await getPostEmailRenderer()({
@@ -72,7 +120,7 @@ export class PostMailer {
       payload: this.payload,
       post: posts,
       settings,
-      template: email?.template || '',
+      template: email.template,
     });
 
     let sent = 0;

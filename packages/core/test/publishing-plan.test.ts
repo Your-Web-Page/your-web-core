@@ -49,15 +49,17 @@ function fakePayload(overrides: Record<string, unknown> = {}) {
     findGlobal: async ({ slug }: { slug: string }) =>
       slug === 'settings'
         ? settings
-        : {
-            email: {
-              enabled: true,
-              fromEmail: 'hello@example.com',
-              fromName: 'Example',
-              template: '<p>{{title}}</p>',
-              title: '{{title}} announcement',
-            },
-          },
+        : slug === 'social-integration'
+          ? {
+              email: {
+                enabled: true,
+                fromEmail: 'hello@example.com',
+                fromName: 'Example',
+                template: '<p>{{title}}</p>',
+                title: '{{title}} announcement',
+              },
+            }
+          : null,
     logger: { error: () => undefined },
   } as never;
 }
@@ -103,6 +105,26 @@ test('a preview uses the same placement text and image as the policy', async () 
   assert.equal(preview.email?.html, '<p>Hello</p>');
 });
 
+test('a site without a configured policy keeps the legacy channels', async () => {
+  const preview = await buildPublishingPreview({
+    base: 'https://example.com',
+    collection: 'posts',
+    id: 'post-1',
+    payload: fakePayload(),
+  });
+
+  assert.equal(preview.policyEnforced, false);
+  assert.equal(
+    preview.placements.find((placement) => placement.placement === 'facebook-feed')
+      ?.enabled,
+    true,
+  );
+  assert.equal(
+    preview.placements.find((placement) => placement.placement === 'email-feed')?.enabled,
+    true,
+  );
+});
+
 test('a preview never offers a placement whose group policy is off', async () => {
   const preview = await buildPublishingPreview({
     base: 'https://example.com',
@@ -118,6 +140,32 @@ test('a preview never offers a placement whose group policy is off', async () =>
     false,
   );
   assert.equal(preview.email, undefined);
+});
+
+test('a malformed sender is surfaced in the preview instead of looking ready', async () => {
+  const payload = fakePayload();
+  const realFindGlobal = (payload as any).findGlobal;
+  (payload as any).findGlobal = async (args: { slug: string }) =>
+    args.slug === 'social-integration'
+      ? {
+          email: {
+            enabled: true,
+            fromEmail: 'not-an-address',
+            template: '<p>{{title}}</p>',
+          },
+        }
+      : realFindGlobal(args);
+
+  const preview = await buildPublishingPreview({
+    base: 'https://example.com',
+    collection: 'posts',
+    id: 'post-1',
+    payload,
+    policy: { placements: { 'email-feed': { enabled: true } } },
+  });
+
+  assert.equal(preview.email?.enabled, true);
+  assert.match(preview.email?.error ?? '', /From email address is not valid/);
 });
 
 test('an unpublished entry is rejected before a preview is rendered', async () => {
@@ -153,7 +201,6 @@ test('a generated group collection gets a preview and a public entry URL', async
       summary: 'A press mention.',
       title: 'Studio feature',
     }),
-    policy: { placements: { 'facebook-feed': { enabled: true } } },
   });
 
   assert.equal(preview.policyEnforced, true);

@@ -1,6 +1,6 @@
 /** Authenticated composer preview for a Post or Project. */
 import { getPayloadClient } from '../../cms/client.js';
-import { getServerSideURL } from '../../http/get-url.js';
+import { getServerSideURL, isAllowedRequestOrigin } from '../../http/get-url.js';
 import { getSiteCollectionDefinition } from '../../../payload/site-collection-registry.js';
 import { buildPublishingPreview } from '../../publishing/plan.js';
 import { getCollectionPublishingPolicy } from '../../publishing/registry.js';
@@ -9,7 +9,7 @@ import { SocialPublishError } from '../../socials/publish-request.js';
 /** Return the current policy plan and rendered email without publishing. */
 export async function POST(request: Request) {
   const base = getServerSideURL();
-  if (!base || request.headers.get('origin') !== base) {
+  if (!base || !isAllowedRequestOrigin(request)) {
     return Response.json(
       { message: 'Invalid request origin or site URL configuration.' },
       { status: 403 },

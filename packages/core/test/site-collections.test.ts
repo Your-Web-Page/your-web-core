@@ -55,8 +55,15 @@ test('a site collection gets the shared entry schema and admin group', () => {
 
   const publishing = fields.find((field) => field.name === 'publishingOverrides') as any;
   assert.equal(publishing.fields[0].name, 'enabled');
+  assert.equal(
+    publishing.fields.some((field: any) => field.name === 'email'),
+    false,
+  );
+  const placementOverrides = publishing.fields.find(
+    (field: any) => field.name === 'placements',
+  );
   assert.deepEqual(
-    publishing.fields[1].fields[0].options.map((option: any) => option.value),
+    placementOverrides.fields[0].options.map((option: any) => option.value),
     [
       'facebook-feed',
       'facebook-story',

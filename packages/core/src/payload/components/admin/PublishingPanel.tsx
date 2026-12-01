@@ -1,6 +1,12 @@
 'use client';
 
-/** Module for publishing panel (payload/components/admin/PublishingPanel.tsx). */
+/**
+ * Per-placement publishing controls.
+ *
+ * Social Integration owns the site-wide switches and account connections. This
+ * panel gives each placement its own section, preview and button; group
+ * defaults live on the generated `publishing-{collection}` page.
+ */
 
 import {
   Banner,
@@ -15,9 +21,12 @@ import {
   useModal,
 } from '@payloadcms/ui';
 import { useEffect, useRef, useState } from 'react';
+import {
+  isPublishingPlacementAvailable,
+  publishingPlacementUnavailableReason,
+  type PublishingPlacement,
+} from '../../../lib/publishing/placements.js';
 
-/** PublishChannel type. */
-type PublishChannel = 'email' | 'facebook' | 'instagram' | 'googleProfile' | 'linkedin';
 /** PublishingMode type. */
 type PublishingMode = 'post' | 'project' | 'group';
 
@@ -45,6 +54,7 @@ type Notice = {
 
 /** One rendered placement returned by the preview endpoint. */
 type PreviewPlacement = {
+  channel: string;
   enabled: boolean;
   imageId?: string | number;
   imageRequired: boolean;
@@ -60,16 +70,28 @@ type Preview = {
     enabled: boolean;
     error?: string;
     from?: string;
+    fromEmail?: string;
+    fromName?: string;
     html?: string;
     subject?: string;
+    subjectTemplate?: string;
+    template?: string;
   };
   fields: { key: string; label: string; value: string }[];
   placements: PreviewPlacement[];
-  policyEnforced?: boolean;
   title: string;
 };
 
+/** The editable values for one email send. */
+type EmailDraft = {
+  fromEmail: string;
+  fromName: string;
+  subject: string;
+  template: string;
+};
+
 const PUBLISH_TIMEOUT_MS = 120_000;
+const MODAL = 'publishing-placement';
 
 /** formatWhen. */
 function formatWhen(value: string | null | undefined): string {
@@ -80,181 +102,26 @@ function formatWhen(value: string | null | undefined): string {
 }
 
 /** channelLabel. */
-function channelLabel(channel: PublishChannel): string {
+function channelLabel(channel: string): string {
   if (channel === 'facebook') return 'Facebook';
   if (channel === 'instagram') return 'Instagram';
   if (channel === 'linkedin') return 'LinkedIn';
-  if (channel === 'googleProfile') return 'Google Profile';
+  if (channel === 'google') return 'Google Profile';
+  return 'Email';
+}
+
+/** The channel name the publish endpoint expects. */
+function apiChannel(channel: string): string {
+  return channel === 'google' ? 'googleProfile' : channel;
+}
+
+/** The status connection a placement's channel uses. */
+function statusChannel(channel: string): keyof Omit<SocialStatus, 'email'> | 'email' {
+  if (channel === 'google') return 'googleProfile';
+  if (channel === 'facebook' || channel === 'instagram' || channel === 'linkedin') {
+    return channel;
+  }
   return 'email';
-}
-
-/** joinChannels. */
-function joinChannels(channels: string[]): string {
-  if (channels.length <= 1) return channels[0] || '';
-  if (channels.length === 2) return `${channels[0]} and ${channels[1]}`;
-  return `${channels.slice(0, -1).join(', ')}, and ${channels.at(-1)}`;
-}
-
-/** The placement a legacy channel previews. */
-function placementForChannel(
-  channel: PublishChannel,
-  isProject: boolean,
-): string | null {
-  if (channel === 'email') return 'email-feed';
-  if (channel === 'googleProfile') {
-    return isProject ? 'google-photos' : 'google-updates';
-  }
-  if (channel === 'facebook') return 'facebook-feed';
-  if (channel === 'instagram') return 'instagram-feed';
-  return 'linkedin-feed';
-}
-
-/** The preview body shared by every channel confirmation. */
-function PreviewBody({
-  caption,
-  channel,
-  isProject,
-  noun,
-  onCaptionChange,
-  preview,
-  repeatWarning,
-}: {
-  caption?: string;
-  channel: PublishChannel;
-  isProject: boolean;
-  noun: string;
-  onCaptionChange?: (value: string) => void;
-  preview: Preview | null;
-  repeatWarning?: string;
-}) {
-  if (!preview) {
-    return <p>Loading the generated preview…</p>;
-  }
-
-  if (channel === 'email') {
-    if (preview.email?.error) {
-      return <Banner type="danger">{preview.email.error}</Banner>;
-    }
-    if (!preview.email?.html) {
-      return (
-        <Banner type="warning">
-          Email is not enabled for this entry in the group publishing policy.
-        </Banner>
-      );
-    }
-
-    return (
-      <div>
-        <p style={{ margin: '0 0 8px' }}>
-          <strong>Subject:</strong> {preview.email.subject}
-        </p>
-        {preview.email.from ? (
-          <p style={{ margin: '0 0 14px' }}>
-            <strong>From:</strong> {preview.email.from}
-          </p>
-        ) : null}
-        <iframe
-          sandbox=""
-          srcDoc={preview.email.html}
-          style={{
-            background: '#fff',
-            border: '1px solid var(--theme-elevation-150)',
-            borderRadius: 4,
-            height: 420,
-            width: '100%',
-          }}
-          title={`${preview.title} email preview`}
-        />
-        {repeatWarning ? (
-          <p style={{ margin: '12px 0 0', opacity: 0.75 }}>{repeatWarning}</p>
-        ) : null}
-        <p style={{ margin: '12px 0 0', opacity: 0.75 }}>
-          This is the exact HTML each subscriber receives. Send it only after checking
-          the copy and image.
-        </p>
-      </div>
-    );
-  }
-
-  const placementId = placementForChannel(channel, isProject);
-  const placement = preview.placements.find((item) => item.placement === placementId);
-
-  if (!placement) {
-    return (
-      <Banner type="warning">
-        This channel is not enabled for the {noun} group. Enable its placement in the
-        publishing policy before publishing.
-      </Banner>
-    );
-  }
-
-  if (!placement.enabled) {
-    return (
-      <Banner type="warning">
-        {placement.label} is disabled for this entry. Enable it in the Publishing
-        overrides before publishing.
-      </Banner>
-    );
-  }
-
-  return (
-    <div>
-      <dl style={{ display: 'grid', gap: 6, gridTemplateColumns: 'auto 1fr', margin: '0 0 16px' }}>
-        {preview.fields.map((field) => (
-          <div key={field.key} style={{ display: 'contents' }}>
-            <dt style={{ fontWeight: 600 }}>{field.label}</dt>
-            <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{field.value}</dd>
-          </div>
-        ))}
-      </dl>
-      {onCaptionChange ? (
-        <label style={{ display: 'block' }}>
-          <span style={{ display: 'block', fontSize: 12, fontWeight: 600, marginBottom: 6 }}>
-            Post text (generated, editable)
-          </span>
-          <textarea
-            onChange={(event) => onCaptionChange(event.target.value)}
-            rows={Math.min(12, Math.max(4, (caption ?? placement.text).split('\n').length))}
-            style={{
-              border: '1px solid var(--theme-elevation-150)',
-              borderRadius: 4,
-              font: 'inherit',
-              padding: 12,
-              resize: 'vertical',
-              width: '100%',
-            }}
-            value={caption ?? placement.text}
-          />
-        </label>
-      ) : (
-        <div
-          style={{
-            border: '1px solid var(--theme-elevation-150)',
-            borderRadius: 4,
-            padding: 14,
-            whiteSpace: 'pre-line',
-          }}
-        >
-          {placement.text}
-        </div>
-      )}
-      {placement.imageUrl ? (
-        <img
-          alt={`${preview.title} preview`}
-          src={placement.imageUrl}
-          style={{ borderRadius: 4, marginTop: 14, maxHeight: 260, maxWidth: '100%' }}
-        />
-      ) : placement.imageRequired ? (
-        <Banner type="warning">
-          This placement needs an image. Choose a custom image, an entry image, a group
-          default, or a Settings image before publishing.
-        </Banner>
-      ) : null}
-      {repeatWarning ? (
-        <p style={{ margin: '14px 0 0', opacity: 0.75 }}>{repeatWarning}</p>
-      ) : null}
-    </div>
-  );
 }
 
 /** PublishingPanel. */
@@ -309,19 +176,33 @@ function PublishingPanelFor({
   const [status, setStatus] = useState<SocialStatus | null>(null);
   const [statusError, setStatusError] = useState('');
   const [notice, setNotice] = useState<Notice | null>(null);
-  const [busyChannel, setBusyChannel] = useState<PublishChannel | null>(null);
   const [preview, setPreview] = useState<Preview | null>(null);
+  const [previewError, setPreviewError] = useState('');
+  const [loadingPreview, setLoadingPreview] = useState(false);
+  const [publishingId, setPublishingId] = useState('');
+  const [active, setActive] = useState<PreviewPlacement | null>(null);
   const [caption, setCaption] = useState('');
-  const [previewing, setPreviewing] = useState<PublishChannel | null>(null);
+  const [emailDraft, setEmailDraft] = useState<EmailDraft>({
+    fromEmail: '',
+    fromName: '',
+    subject: '',
+    template: '',
+  });
   const publishingRef = useRef(false);
 
   const isGroup = mode === 'group';
   const isProject = mode === 'project';
   const effectiveCollection = collection ?? (isProject ? 'projects' : 'posts');
   const noun = isGroup ? 'entry' : isProject ? 'project' : 'post';
-  const sendTarget = isProject || isGroup ? 'sharing it to social' : 'sending it to email or social';
+  const defaultsHref = `/admin/globals/publishing-${effectiveCollection}`;
   const endpoint =
     isProject || isGroup ? '/api/core/socials/publish' : '/api/core/posts/publish';
+  const hasUnpublishedChanges = Boolean(id) && (modified || unpublishedVersionCount > 0);
+  const canPublish = isGroup
+    ? Boolean(id) && !hasUnpublishedChanges
+    : Boolean(id && hasPublishedDoc && !hasUnpublishedChanges);
+  const emailConfigured =
+    status?.email?.configured === true && status.email.enabled !== false;
 
   useEffect(() => {
     let cancelled = false;
@@ -344,128 +225,109 @@ function PublishingPanelFor({
     };
   }, []);
 
-  const hasUnpublishedChanges = Boolean(id) && (modified || unpublishedVersionCount > 0);
-  const canPublish = isGroup
-    ? Boolean(id) && !modified
-    : Boolean(id && hasPublishedDoc && !hasUnpublishedChanges);
-  const busy = busyChannel !== null || previewing !== null;
-  const emailConfigured =
-    status?.email?.configured === true && status.email.enabled !== false;
-  const facebookConnected = status?.facebook?.connected === true;
-  const instagramConnected = status?.instagram?.connected === true;
-  const googleProfileConnected = status?.googleProfile?.connected === true;
-  const linkedinConnected = status?.linkedin?.connected === true;
-  const disconnectedChannels = [
-    status?.facebook?.enabled === true && !facebookConnected ? 'Facebook' : '',
-    status?.instagram?.enabled === true && !instagramConnected ? 'Instagram' : '',
-    status?.linkedin?.enabled === true && !linkedinConnected ? 'LinkedIn' : '',
-    status?.googleProfile?.enabled === true && !googleProfileConnected ? 'Google Profile' : '',
-  ].filter(Boolean);
-  const availableChannels = [
-    !isProject && !isGroup && emailConfigured ? 'email subscribers' : '',
-    facebookConnected ? 'Facebook' : '',
-    instagramConnected ? 'Instagram' : '',
-    linkedinConnected ? 'LinkedIn' : '',
-    googleProfileConnected ? 'Google Profile' : '',
-  ].filter(Boolean);
+  useEffect(() => {
+    if (!id || (!isGroup && (!hasPublishedDoc || hasUnpublishedChanges))) return;
+    let cancelled = false;
 
-  async function requestPublish(channel: PublishChannel) {
-    if (!id) {
-      setNotice({ type: 'danger', text: `Save this ${noun} before publishing it.` });
-      return;
-    }
-    if (!isGroup && !hasPublishedDoc) {
-      setNotice({
-        type: 'danger',
-        text: `Publish this ${noun} before ${sendTarget}.`,
-      });
-      return;
-    }
-    if (hasUnpublishedChanges) {
-      setNotice({
-        type: 'danger',
-        text: `Publish the latest changes before ${sendTarget}.`,
-      });
-      return;
-    }
-    if (channel === 'email' && !emailConfigured) {
-      setNotice({
-        type: 'danger',
-        text: status?.email?.enabled === false
-          ? 'Enable email in Social Integration settings before sending.'
-          : 'Configure SMTP_HOST before sending email.',
-      });
-      return;
-    }
-    if (channel === 'facebook' && !facebookConnected) {
-      setNotice({
-        type: 'danger',
-        text: 'Connect Facebook in the Social Integration settings before publishing.',
-      });
-      return;
-    }
-    if (channel === 'instagram' && !instagramConnected) {
-      setNotice({
-        type: 'danger',
-        text: 'Connect Instagram in the Social Integration settings before publishing.',
-      });
-      return;
-    }
-    if (channel === 'linkedin' && !linkedinConnected) {
-      setNotice({
-        type: 'danger',
-        text: 'Connect LinkedIn in the Social Integration settings before publishing.',
-      });
-      return;
-    }
-    if (channel === 'googleProfile' && !googleProfileConnected) {
-      setNotice({
-        type: 'danger',
-        text: 'Connect Google Profile in the Social Integration settings before publishing.',
-      });
-      return;
-    }
-    setNotice(null);
-    setPreviewing(channel);
-
-    try {
-      const response = await fetch('/api/core/publishing/preview', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          collection: effectiveCollection,
-          id,
-        }),
-      });
-      const result = (await response.json().catch(() => ({}))) as Preview & {
-        message?: unknown;
-      };
-
-      if (!response.ok) {
-        setNotice({
-          type: 'danger',
-          text:
-            typeof result.message === 'string'
-              ? result.message
-              : 'Could not build the publishing preview.',
+    async function loadPreview() {
+      setLoadingPreview(true);
+      setPreviewError('');
+      try {
+        const response = await fetch('/api/core/publishing/preview', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ collection: effectiveCollection, id }),
         });
-        return;
+        const result = (await response.json().catch(() => ({}))) as Preview & {
+          message?: unknown;
+        };
+        if (!response.ok) {
+          if (!cancelled) {
+            setPreviewError(
+              typeof result.message === 'string'
+                ? result.message
+                : 'Could not build the publishing preview.',
+            );
+          }
+          return;
+        }
+        if (!cancelled) setPreview(result);
+      } catch {
+        if (!cancelled) {
+          setPreviewError(
+            'Could not build the publishing preview. Check the connection and try again.',
+          );
+        }
+      } finally {
+        if (!cancelled) setLoadingPreview(false);
       }
-
-      setPreview(result);
-      const requestedPlacement = result.placements.find(
-        (item) => item.placement === placementForChannel(channel, isProject),
-      );
-      setCaption(channel === 'email' ? '' : (requestedPlacement?.text ?? ''));
-      openModal(`publishing-${channel}`);
-    } catch {
-      setNotice({
-        type: 'danger',
-        text: 'Could not build the publishing preview. Check the connection and try again.',
-      });
-    } finally {
-      setPreviewing(null);
     }
+
+    void loadPreview();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [effectiveCollection, hasPublishedDoc, hasUnpublishedChanges, id, isGroup]);
+
+  function channelConnected(channel: string): boolean {
+    const key = statusChannel(channel);
+    if (key === 'email') return false;
+    return status?.[key]?.connected === true;
+  }
+
+  function previousFor(placement: PreviewPlacement): string {
+    if (placement.channel === 'email') return lastSentAt ?? '';
+    if (placement.channel === 'facebook') return facebookPublishedAt ?? '';
+    if (placement.channel === 'instagram') return instagramPublishedAt ?? '';
+    if (placement.channel === 'linkedin') return linkedinPublishedAt ?? '';
+    return googleProfilePublishedAt ?? '';
+  }
+
+  function blockedReason(placement: PreviewPlacement): string {
+    if (!placement.enabled) {
+      return 'Off in the group defaults or this entry’s publishing overrides.';
+    }
+    if (placement.channel === 'email') {
+      if (!emailConfigured) {
+        return status?.email?.enabled === false
+          ? 'Email is disabled in Social Integration settings.'
+          : 'Configure SMTP_HOST before sending email.';
+      }
+      if (preview?.email?.error) return preview.email.error;
+      if (!preview?.email?.enabled) {
+        return 'Email is disabled for this group in its publishing defaults.';
+      }
+      return '';
+    }
+    const placementId = placement.placement as PublishingPlacement;
+    if (!isPublishingPlacementAvailable(effectiveCollection, placementId)) {
+      return (
+        publishingPlacementUnavailableReason(effectiveCollection, placementId) ||
+        'No provider adapter is connected for this placement yet.'
+      );
+    }
+    if (!channelConnected(placement.channel)) {
+      return `Connect ${channelLabel(placement.channel)} in the Social Integration settings.`;
+    }
+    if (placement.imageRequired && !placement.imageUrl) {
+      return 'This placement needs an image. Choose a custom image, an entry image, a group default, or a Settings image.';
+    }
+    return '';
+  }
+
+  function openPlacement(placement: PreviewPlacement) {
+    setActive(placement);
+    setCaption(placement.text);
+    if (placement.channel === 'email' && preview?.email) {
+      setEmailDraft({
+        fromEmail: preview.email.fromEmail ?? '',
+        fromName: preview.email.fromName ?? '',
+        subject: preview.email.subjectTemplate ?? preview.email.subject ?? '{{title}}',
+        template: preview.email.template ?? '',
+      });
+    }
+    openModal(MODAL);
   }
 
   async function postJson(url: string, body: Record<string, unknown>) {
@@ -486,52 +348,53 @@ function PublishingPanelFor({
     return { response, result };
   }
 
-  async function publish(channel: PublishChannel) {
-    if (!id || publishingRef.current) return;
+  function dispatchPublishedAt(placement: PreviewPlacement, value: string) {
+    const path =
+      placement.channel === 'facebook'
+        ? 'facebookPublishedAt'
+        : placement.channel === 'instagram'
+          ? 'instagramPublishedAt'
+          : placement.channel === 'linkedin'
+            ? 'linkedinPublishedAt'
+            : 'googleProfilePublishedAt';
+    dispatchFields({ type: 'UPDATE', path, value, initialValue: value });
+  }
 
-    if (channel === 'email') {
-      if (preview?.policyEnforced && preview.email?.enabled !== true) {
-        setNotice({
-          type: 'danger',
-          text: 'Email is not enabled for this entry in the publishing policy.',
-        });
-        closeModal(`publishing-${channel}`);
-        return;
-      }
-      if (preview?.email?.error) {
-        setNotice({ type: 'danger', text: preview.email.error });
-        closeModal(`publishing-${channel}`);
-        return;
-      }
-    } else {
-      const selectedPlacement = preview?.placements.find(
-        (item) => item.placement === placementForChannel(channel, isProject),
-      );
-      if (preview?.policyEnforced && selectedPlacement && !selectedPlacement.enabled) {
-        setNotice({
-          type: 'danger',
-          text: `${selectedPlacement.label} is disabled for this entry in the publishing policy.`,
-        });
-        closeModal(`publishing-${channel}`);
-        return;
-      }
-      if (selectedPlacement?.imageRequired && !selectedPlacement.imageUrl) {
-        setNotice({
-          type: 'danger',
-          text: `${selectedPlacement.label} needs an image before it can publish.`,
-        });
-        closeModal(`publishing-${channel}`);
-        return;
-      }
+  function dispatchPostId(placement: PreviewPlacement, value: string) {
+    const path =
+      placement.channel === 'facebook'
+        ? 'facebookPostId'
+        : placement.channel === 'instagram'
+          ? 'instagramPostId'
+          : placement.channel === 'linkedin'
+            ? 'linkedinPostId'
+            : 'googleProfilePostId';
+    dispatchFields({ type: 'UPDATE', path, value, initialValue: value });
+  }
+
+  async function publishActive() {
+    if (!id || !active || publishingRef.current) return;
+    const reason = blockedReason(active);
+    if (reason) {
+      closeModal(MODAL);
+      setNotice({ type: 'danger', text: reason });
+      return;
     }
 
     publishingRef.current = true;
-    setBusyChannel(channel);
+    setPublishingId(active.placement);
     setNotice(null);
-
     try {
-      if (channel === 'email') {
-        const { response, result } = await postJson('/api/core/posts/send', { id });
+      if (active.channel === 'email') {
+        const { response, result } = await postJson('/api/core/posts/send', {
+          email: {
+            fromEmail: emailDraft.fromEmail,
+            fromName: emailDraft.fromName,
+            subject: emailDraft.subject,
+            template: emailDraft.template,
+          },
+          id,
+        });
         const message =
           typeof result.message === 'string'
             ? result.message
@@ -544,7 +407,6 @@ function PublishingPanelFor({
               : 'success',
           text: message,
         });
-
         if (typeof result.lastSentAt === 'string') {
           dispatchFields({
             type: 'UPDATE',
@@ -553,86 +415,50 @@ function PublishingPanelFor({
             initialValue: result.lastSentAt,
           });
         }
-        setModified(false);
+        if (response.ok) setModified(false);
         return;
       }
 
-      const previewPlacement = preview?.placements.find(
-        (item) => item.placement === placementForChannel(channel, isProject),
-      );
       const { response, result } = await postJson(endpoint, {
         ...(isProject || isGroup ? { collection: effectiveCollection } : {}),
-        ...((caption.trim() || previewPlacement?.text)
-          ? { caption: caption.trim() || previewPlacement?.text }
-          : {}),
-        ...(previewPlacement?.imageId !== undefined
-          ? { imageId: previewPlacement.imageId }
-          : {}),
-        channel,
+        caption: caption.trim() || active.text,
+        ...(active.imageId !== undefined ? { imageId: active.imageId } : {}),
+        channel: apiChannel(active.channel),
         id,
+        placement: active.placement,
       });
       const message =
         typeof result.message === 'string'
           ? result.message
-          : `Could not publish to ${channelLabel(channel)}.`;
-
-      if (!response.ok) {
-        setNotice({ type: 'danger', text: message });
-        return;
-      }
-
+          : `Could not publish to ${active.label}.`;
       setNotice({
-        type: result.warning === true ? 'warning' : 'success',
+        type: !response.ok
+          ? 'danger'
+          : result.warning === true
+            ? 'warning'
+            : 'success',
         text: message,
       });
-
+      if (!response.ok) return;
       if (typeof result.publishedAt === 'string') {
-        const atPath =
-          channel === 'facebook'
-            ? 'facebookPublishedAt'
-            : channel === 'instagram'
-              ? 'instagramPublishedAt'
-              : channel === 'linkedin'
-                ? 'linkedinPublishedAt'
-                : 'googleProfilePublishedAt';
-        dispatchFields({
-          type: 'UPDATE',
-          path: atPath,
-          value: result.publishedAt,
-          initialValue: result.publishedAt,
-        });
+        dispatchPublishedAt(active, result.publishedAt);
       }
-
       if (typeof result.postId === 'string') {
-        const idPath =
-          channel === 'facebook'
-            ? 'facebookPostId'
-            : channel === 'instagram'
-              ? 'instagramPostId'
-              : channel === 'linkedin'
-                ? 'linkedinPostId'
-                : 'googleProfilePostId';
-        dispatchFields({
-          type: 'UPDATE',
-          path: idPath,
-          value: result.postId,
-          initialValue: result.postId,
-        });
+        dispatchPostId(active, result.postId);
       }
-
       setModified(false);
     } catch (error) {
       setNotice({
         type: 'danger',
         text:
           error instanceof Error && error.name === 'TimeoutError'
-            ? 'Publishing timed out. Check the social account before retrying.'
-            : 'The publishing request failed. Check the social account before retrying.',
+            ? `${active.label} timed out. Check the account before retrying.`
+            : `${active.label} failed. Check the account before retrying.`,
       });
     } finally {
       publishingRef.current = false;
-      setBusyChannel(null);
-      closeModal(`publishing-${channel}`);
+      setPublishingId('');
+      closeModal(MODAL);
     }
   }
 
@@ -640,13 +466,13 @@ function PublishingPanelFor({
     <div className="field-type">
       <FieldLabel as="h3" label={`Publish this ${noun}`} />
       <FieldDescription
-        description={
-          availableChannels.length
-            ? `Send ${title ? `“${title}”` : `this ${noun}`} to ${joinChannels(availableChannels)}.`
-            : `Send this ${noun} to its available publishing channels.`
-        }
+        description={`Each placement has its own preview and button. Group defaults are on the ${effectiveCollection} publishing page.`}
         path="publishing"
       />
+
+      <p style={{ margin: '8px 0 18px' }}>
+        <a href={defaultsHref}>Edit {effectiveCollection} publishing defaults</a>
+      </p>
 
       {statusError ? (
         <div style={{ marginTop: '16px' }}>
@@ -654,34 +480,18 @@ function PublishingPanelFor({
         </div>
       ) : null}
 
-      {status && disconnectedChannels.length ? (
-        <div style={{ marginTop: '16px' }}>
-          <Banner type="warning">
-            {joinChannels(disconnectedChannels)}{' '}
-            {disconnectedChannels.length === 1 ? 'is' : 'are'} enabled but not connected, so{' '}
-            {disconnectedChannels.length === 1 ? 'it is' : 'they are'} not offered here. Connect{' '}
-            {disconnectedChannels.length === 1 ? 'it' : 'them'} in the Social Integration settings,
-            then publish this {noun} again.
-          </Banner>
-        </div>
-      ) : null}
-
       {!id ? (
         <div style={{ marginTop: '16px' }}>
-          <Banner type="warning">
-            Save this {noun} before {sendTarget}.
-          </Banner>
+          <Banner type="warning">Save this {noun} before publishing it.</Banner>
         </div>
       ) : !isGroup && !hasPublishedDoc ? (
         <div style={{ marginTop: '16px' }}>
-          <Banner type="warning">
-            Publish this {noun} before {sendTarget}.
-          </Banner>
+          <Banner type="warning">Publish this {noun} before sharing it.</Banner>
         </div>
       ) : !isGroup && hasUnpublishedChanges ? (
         <div style={{ marginTop: '16px' }}>
           <Banner type="warning">
-            Publish the latest changes before {sendTarget}.
+            Publish the latest changes before sharing this {noun}.
           </Banner>
         </div>
       ) : null}
@@ -692,255 +502,277 @@ function PublishingPanelFor({
         </div>
       ) : null}
 
-      {!isProject && !isGroup && emailConfigured ? (
-        <section style={{ marginTop: '22px' }}>
-          <FieldLabel as="h3" label="Email" />
-          <Banner type={lastSentAt ? 'success' : 'default'}>
-            {lastSentAt
-              ? `Last sent for email ${formatWhen(lastSentAt)}.`
-              : 'Email has not been sent yet.'}
-          </Banner>
-          <div style={{ marginTop: '10px' }}>
-            <Button
-              buttonStyle="secondary"
-              disabled={!canPublish || busy}
-              loading={busyChannel === 'email' || previewing === 'email'}
-              onClick={() => requestPublish('email')}
-              type="button"
-            >
-              Publish to email
-            </Button>
-          </div>
-        </section>
+      {previewError ? (
+        <div style={{ marginTop: '16px' }}>
+          <Banner type="danger">{previewError}</Banner>
+        </div>
       ) : null}
 
-      {facebookConnected ? (
-        <section style={{ marginTop: '22px' }}>
-          <FieldLabel as="h3" label="Facebook" />
-          <Banner type={facebookPublishedAt ? 'success' : 'default'}>
-            {facebookPublishedAt
-              ? `${isProject ? 'Last published to' : 'Last sent for'} Facebook ${formatWhen(facebookPublishedAt)}.`
-              : `Facebook has not been ${isProject ? 'published' : 'sent'} yet.`}
-          </Banner>
-          <div style={{ marginTop: '10px' }}>
-            <Button
-              buttonStyle="secondary"
-              disabled={!canPublish || busy}
-              loading={busyChannel === 'facebook' || previewing === 'facebook'}
-              onClick={() => requestPublish('facebook')}
-              type="button"
-            >
-              Publish to Facebook
-            </Button>
-          </div>
-        </section>
+      {loadingPreview && !preview ? (
+        <p style={{ marginTop: '16px', opacity: 0.7 }}>Loading publishing options…</p>
       ) : null}
 
-      {instagramConnected ? (
-        <section style={{ marginTop: '22px' }}>
-          <FieldLabel as="h3" label="Instagram" />
-          <Banner type={instagramPublishedAt ? 'success' : 'default'}>
-            {instagramPublishedAt
-              ? `${isProject ? 'Last published to' : 'Last sent for'} Instagram ${formatWhen(instagramPublishedAt)}.`
-              : `Instagram has not been ${isProject ? 'published' : 'sent'} yet.`}
-          </Banner>
-          <div style={{ marginTop: '10px' }}>
-            <Button
-              buttonStyle="secondary"
-              disabled={!canPublish || busy}
-              loading={busyChannel === 'instagram' || previewing === 'instagram'}
-              onClick={() => requestPublish('instagram')}
-              type="button"
+      <div style={{ display: 'grid', gap: 18, marginTop: 18 }}>
+        {(preview?.placements ?? [])
+          .filter(
+            (placement) =>
+              placement.channel !== 'email' || effectiveCollection === 'posts',
+          )
+          .map((placement) => {
+          const reason = blockedReason(placement);
+          const previous = previousFor(placement);
+          return (
+            <section
+              key={placement.placement}
+              style={{
+                border: '1px solid var(--theme-elevation-150)',
+                borderRadius: 4,
+                padding: 16,
+              }}
             >
-              Publish to Instagram
-            </Button>
-          </div>
-        </section>
-      ) : null}
-      {linkedinConnected ? (
-        <section style={{ marginTop: '22px' }}>
-          <FieldLabel as="h3" label="LinkedIn" />
-          <Banner type={linkedinPublishedAt ? 'success' : 'default'}>
-            {linkedinPublishedAt
-              ? `${isProject ? 'Last published to' : 'Last sent for'} LinkedIn ${formatWhen(linkedinPublishedAt)}.`
-              : `LinkedIn has not been ${isProject ? 'published' : 'sent'} yet.`}
-          </Banner>
-          <div style={{ marginTop: '10px' }}>
-            <Button
-              buttonStyle="secondary"
-              disabled={!canPublish || busy}
-              loading={busyChannel === 'linkedin' || previewing === 'linkedin'}
-              onClick={() => requestPublish('linkedin')}
-              type="button"
-            >
-              Publish to LinkedIn
-            </Button>
-          </div>
-        </section>
-      ) : null}
-      {googleProfileConnected ? (
-        <section style={{ marginTop: '22px' }}>
-          <FieldLabel as="h3" label="Google Profile" />
-          <Banner type={googleProfilePublishedAt ? 'success' : 'default'}>
-            {googleProfilePublishedAt
-              ? `${isProject ? 'Last published to' : 'Last sent for'} Google Profile ${formatWhen(googleProfilePublishedAt)}.`
-              : `Google Profile has not been ${isProject ? 'published' : 'sent'} yet.`}
-          </Banner>
-          <div style={{ marginTop: '10px' }}>
-            <Button
-              buttonStyle="secondary"
-              disabled={!canPublish || busy}
-              loading={busyChannel === 'googleProfile' || previewing === 'googleProfile'}
-              onClick={() => requestPublish('googleProfile')}
-              type="button"
-            >
-              Publish to Google Profile
-            </Button>
-          </div>
-        </section>
-      ) : null}
+              <div
+                style={{
+                  alignItems: 'center',
+                  display: 'flex',
+                  gap: 10,
+                  justifyContent: 'space-between',
+                }}
+              >
+                <div>
+                  <FieldLabel as="span" label={placement.label} />
+                  <p style={{ margin: '2px 0 0', opacity: 0.65 }}>
+                    {channelLabel(placement.channel)}
+                  </p>
+                </div>
+                <Button
+                  buttonStyle="secondary"
+                  disabled={!canPublish || Boolean(reason) || publishingId !== ''}
+                  loading={publishingId === placement.placement}
+                  onClick={() => openPlacement(placement)}
+                  type="button"
+                >
+                  {placement.channel === 'email' ? 'Edit and send' : 'Preview and publish'}
+                </Button>
+              </div>
+              <p style={{ margin: '10px 0 0', opacity: 0.75 }}>
+                {reason
+                  ? reason
+                  : previous
+                    ? `Last published ${formatWhen(previous)}. Publishing again creates another post.`
+                    : placement.channel === 'email'
+                      ? 'Sends to every active subscriber. It cannot be recalled.'
+                      : 'Ready to publish.'}
+              </p>
+            </section>
+          );
+          })}
+      </div>
 
-      {status &&
-      (isProject || isGroup
-        ? !facebookConnected &&
-          !instagramConnected &&
-          !linkedinConnected &&
-          !googleProfileConnected
-        : !emailConfigured &&
-          !facebookConnected &&
-          !instagramConnected &&
-          !linkedinConnected &&
-          !googleProfileConnected) ? (
-        <div style={{ marginTop: '22px' }}>
-          <Banner type="default">
-            {isProject || isGroup
-              ? 'No publishing channels are available. Connect Facebook, Instagram, LinkedIn or Google Profile in the Social Integration settings.'
-              : 'No publishing channels are available. Configure email or connect a social account in the Social Integration settings.'}
+      {preview && !preview.placements.length ? (
+        <div style={{ marginTop: 16 }}>
+          <Banner type="warning">
+            No placements are configured for this {noun}. Enable them on the publishing
+            defaults page.
           </Banner>
         </div>
       ) : null}
 
-      {!isProject && !isGroup ? (
-        <ConfirmationModal
-          modalSlug="publishing-email"
-          heading={lastSentAt ? 'Send this post again?' : 'Send this post?'}
-          body={
-            <PreviewBody
-              channel="email"
-              isProject={isProject}
-              noun={noun}
-              preview={preview}
-              repeatWarning={
-                lastSentAt
-                  ? `It was sent on ${formatWhen(lastSentAt)}. Sending again emails every subscriber a second time, and it cannot be recalled.`
-                  : 'This sends the published post to every subscriber. It cannot be recalled once it is sent.'
-              }
-            />
-          }
-          confirmLabel={lastSentAt ? 'Send again' : 'Send to subscribers'}
-          confirmingLabel="Sending…"
-          cancelLabel="Cancel"
-          onCancel={() => closeModal('publishing-email')}
-          onConfirm={() => publish('email')}
-        />
-      ) : null}
+      <ConfirmationModal
+        modalSlug={MODAL}
+        heading={
+          active
+            ? active.channel === 'email'
+              ? 'Send this email?'
+              : `Publish to ${active.label}?`
+            : 'Publish?'
+        }
+        body={
+          active && preview ? (
+            <div>
+              <dl
+                style={{
+                  display: 'grid',
+                  gap: 6,
+                  gridTemplateColumns: 'auto 1fr',
+                  margin: '0 0 18px',
+                }}
+              >
+                {preview.fields.map((field) => (
+                  <div key={field.key} style={{ display: 'contents' }}>
+                    <dt style={{ fontWeight: 600 }}>{field.label}</dt>
+                    <dd style={{ margin: 0, overflowWrap: 'anywhere' }}>{field.value}</dd>
+                  </div>
+                ))}
+              </dl>
 
-      <ConfirmationModal
-        modalSlug="publishing-facebook"
-        heading="Publish to Facebook?"
-        body={
-          <PreviewBody
-            caption={caption}
-            onCaptionChange={setCaption}
-            channel="facebook"
-            isProject={isProject}
-            noun={noun}
-            preview={preview}
-            repeatWarning={
-              facebookPublishedAt
-                ? `This ${noun} was already published on ${formatWhen(facebookPublishedAt)}. Publishing again creates a new Facebook post.`
-                : 'This creates a post on the connected Facebook Page.'
-            }
-          />
+              {active.channel === 'email' ? (
+                <div>
+                  <Banner type="warning">
+                    This sends to every active subscriber and cannot be recalled.
+                  </Banner>
+                  <p style={{ margin: '12px 0' }}>
+                    <strong>To:</strong> all active subscribers
+                  </p>
+                  <label style={{ display: 'block', marginTop: 12 }}>
+                    <span style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
+                      Subject
+                    </span>
+                    <input
+                      onChange={(event) =>
+                        setEmailDraft((current) => ({
+                          ...current,
+                          subject: event.target.value,
+                        }))
+                      }
+                      style={{
+                        border: '1px solid var(--theme-elevation-150)',
+                        borderRadius: 4,
+                        font: 'inherit',
+                        padding: 10,
+                        width: '100%',
+                      }}
+                      type="text"
+                      value={emailDraft.subject}
+                    />
+                  </label>
+                  <div style={{ display: 'grid', gap: 12, gridTemplateColumns: '1fr 1fr' }}>
+                    <label style={{ display: 'block', marginTop: 12 }}>
+                      <span style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
+                        From name
+                      </span>
+                      <input
+                        onChange={(event) =>
+                          setEmailDraft((current) => ({
+                            ...current,
+                            fromName: event.target.value,
+                          }))
+                        }
+                        style={{
+                          border: '1px solid var(--theme-elevation-150)',
+                          borderRadius: 4,
+                          font: 'inherit',
+                          padding: 10,
+                          width: '100%',
+                        }}
+                        type="text"
+                        value={emailDraft.fromName}
+                      />
+                    </label>
+                    <label style={{ display: 'block', marginTop: 12 }}>
+                      <span style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
+                        From email
+                      </span>
+                      <input
+                        onChange={(event) =>
+                          setEmailDraft((current) => ({
+                            ...current,
+                            fromEmail: event.target.value,
+                          }))
+                        }
+                        style={{
+                          border: '1px solid var(--theme-elevation-150)',
+                          borderRadius: 4,
+                          font: 'inherit',
+                          padding: 10,
+                          width: '100%',
+                        }}
+                        type="email"
+                        value={emailDraft.fromEmail}
+                      />
+                    </label>
+                  </div>
+                  <label style={{ display: 'block', marginTop: 14 }}>
+                    <span style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
+                      Email HTML
+                    </span>
+                    <textarea
+                      onChange={(event) =>
+                        setEmailDraft((current) => ({
+                          ...current,
+                          template: event.target.value,
+                        }))
+                      }
+                      rows={12}
+                      style={{
+                        border: '1px solid var(--theme-elevation-150)',
+                        borderRadius: 4,
+                        fontFamily: 'monospace',
+                        fontSize: 12,
+                        padding: 10,
+                        resize: 'vertical',
+                        width: '100%',
+                      }}
+                      value={emailDraft.template}
+                    />
+                  </label>
+                  <p style={{ margin: '6px 0 0', opacity: 0.65 }}>
+                    Subject and HTML accept {'{{title}}'}, {'{{excerpt}}'},{' '}
+                    {'{{publishDate}}'} and {'{{macros-key}}'}. HTML also accepts the
+                    subscriber tokens such as {'{{content}}'} and {'{{articleUrl}}'}.
+                  </p>
+                  {preview.email?.html ? (
+                    <details style={{ marginTop: 12 }}>
+                      <summary style={{ cursor: 'pointer' }}>
+                        Preview the group default HTML
+                      </summary>
+                      <iframe
+                        sandbox=""
+                        srcDoc={preview.email.html}
+                        style={{
+                          background: '#fff',
+                          border: '1px solid var(--theme-elevation-150)',
+                          borderRadius: 4,
+                          height: 360,
+                          marginTop: 10,
+                          width: '100%',
+                        }}
+                        title={`${preview.title} email preview`}
+                      />
+                    </details>
+                  ) : null}
+                </div>
+              ) : (
+                <div>
+                  <label style={{ display: 'block' }}>
+                    <span style={{ display: 'block', fontWeight: 600, marginBottom: 6 }}>
+                      Placement text (generated, editable)
+                    </span>
+                    <textarea
+                      onChange={(event) => setCaption(event.target.value)}
+                      rows={Math.min(12, Math.max(4, caption.split('\n').length))}
+                      style={{
+                        border: '1px solid var(--theme-elevation-150)',
+                        borderRadius: 4,
+                        font: 'inherit',
+                        padding: 12,
+                        resize: 'vertical',
+                        width: '100%',
+                      }}
+                      value={caption}
+                    />
+                  </label>
+                  {active.imageUrl ? (
+                    <img
+                      alt={`${preview.title} ${active.label} preview`}
+                      src={active.imageUrl}
+                      style={{
+                        borderRadius: 4,
+                        marginTop: 14,
+                        maxHeight: 260,
+                        maxWidth: '100%',
+                      }}
+                    />
+                  ) : null}
+                </div>
+              )}
+            </div>
+          ) : null
         }
-        confirmLabel={facebookPublishedAt ? 'Publish again' : 'Publish to Facebook'}
-        confirmingLabel="Publishing…"
+        confirmLabel={active?.channel === 'email' ? 'Send to subscribers' : 'Publish'}
+        confirmingLabel={active?.channel === 'email' ? 'Sending…' : 'Publishing…'}
         cancelLabel="Cancel"
-            onCancel={() => closeModal('publishing-facebook')}
-        onConfirm={() => publish('facebook')}
-      />
-
-      <ConfirmationModal
-        modalSlug="publishing-instagram"
-        heading="Publish to Instagram?"
-        body={
-          <PreviewBody
-            caption={caption}
-            onCaptionChange={setCaption}
-            channel="instagram"
-            isProject={isProject}
-            noun={noun}
-            preview={preview}
-            repeatWarning={
-              instagramPublishedAt
-                ? `This ${noun} was already published on ${formatWhen(instagramPublishedAt)}. Publishing again creates a new Instagram post.`
-                : 'This creates a post on the connected Instagram account using the selected image.'
-            }
-          />
-        }
-        confirmLabel={instagramPublishedAt ? 'Publish again' : 'Publish to Instagram'}
-        confirmingLabel="Publishing…"
-        cancelLabel="Cancel"
-            onCancel={() => closeModal('publishing-instagram')}
-        onConfirm={() => publish('instagram')}
-      />
-      <ConfirmationModal
-        modalSlug="publishing-linkedin"
-        heading="Publish to LinkedIn?"
-        body={
-          <PreviewBody
-            caption={caption}
-            onCaptionChange={setCaption}
-            channel="linkedin"
-            isProject={isProject}
-            noun={noun}
-            preview={preview}
-            repeatWarning={
-              linkedinPublishedAt
-                ? `This ${noun} was already published on ${formatWhen(linkedinPublishedAt)}. Publishing again creates a new LinkedIn post.`
-                : 'This creates a post on the connected LinkedIn company page.'
-            }
-          />
-        }
-        confirmLabel={linkedinPublishedAt ? 'Publish again' : 'Publish to LinkedIn'}
-        confirmingLabel="Publishing…"
-        cancelLabel="Cancel"
-            onCancel={() => closeModal('publishing-linkedin')}
-        onConfirm={() => publish('linkedin')}
-      />
-      <ConfirmationModal
-        modalSlug="publishing-googleProfile"
-        heading="Publish to Google Profile?"
-        body={
-          <PreviewBody
-            caption={caption}
-            onCaptionChange={setCaption}
-            channel="googleProfile"
-            isProject={isProject}
-            noun={noun}
-            preview={preview}
-            repeatWarning={
-              googleProfilePublishedAt
-                ? `This ${noun} was already published on ${formatWhen(googleProfilePublishedAt)}. Publishing again creates another Google Business Profile update.`
-                : 'This creates a post on the connected Google Business Profile using the selected image.'
-            }
-          />
-        }
-        confirmLabel={googleProfilePublishedAt ? 'Publish again' : 'Publish to Google Profile'}
-        confirmingLabel="Publishing…"
-        cancelLabel="Cancel"
-            onCancel={() => closeModal('publishing-googleProfile')}
-        onConfirm={() => publish('googleProfile')}
+        onCancel={() => closeModal(MODAL)}
+        onConfirm={publishActive}
       />
     </div>
   );

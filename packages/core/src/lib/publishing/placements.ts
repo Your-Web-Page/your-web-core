@@ -122,3 +122,48 @@ export function publishingChannelFor(
 ): PublishingChannel {
   return PUBLISHING_PLACEMENTS[placement].channel;
 }
+
+/**
+ * Whether a real provider adapter can publish this placement for a collection.
+ *
+ * The catalog intentionally keeps story and photo destinations separate even
+ * before their adapters exist. This is the one place that answers whether a
+ * configured destination can actually be sent today.
+ */
+export function isPublishingPlacementAvailable(
+  collection: string,
+  placement: PublishingPlacement,
+): boolean {
+  if (
+    placement === 'facebook-feed' ||
+    placement === 'instagram-feed' ||
+    placement === 'google-updates' ||
+    placement === 'linkedin-feed'
+  ) {
+    return true;
+  }
+  // Projects use the existing Google Business Profile photo upload.
+  return placement === 'google-photos' && collection === 'projects';
+}
+
+/** A short reason shown when a configurable placement has no adapter yet. */
+export function publishingPlacementUnavailableReason(
+  collection: string,
+  placement: PublishingPlacement,
+): string {
+  if (placement === 'google-photos') {
+    return collection === 'projects'
+      ? ''
+      : 'Google Business Profile photos currently upload for Projects only.';
+  }
+  if (placement === 'facebook-story') {
+    return 'No Facebook story adapter is connected yet.';
+  }
+  if (placement === 'instagram-story') {
+    return 'No Instagram story adapter is connected yet.';
+  }
+  if (placement === 'email-feed') {
+    return 'Subscriber email is available for Posts only.';
+  }
+  return 'No provider adapter is connected for this placement yet.';
+}

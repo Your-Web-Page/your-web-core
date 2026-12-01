@@ -6,6 +6,8 @@
  * making core's schema own the design or the copy.
  */
 import Handlebars from 'handlebars';
+import { renderEmailMacrosText } from './macros.js';
+import type { MacroMap } from '../macros/macros.js';
 import { normalizeEmailAddress } from '../site/contact.js';
 import { cleanEmailText } from './text.js';
 
@@ -25,6 +27,12 @@ export interface PostEmailSubjectContent {
   title: string;
 }
 
+/** Whether a sender address is syntactically usable in a From header. */
+export function isValidEmailAddress(value: unknown): boolean {
+  const address = normalizeEmailAddress(value);
+  return Boolean(address) && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(address);
+}
+
 /** Whether email publishing is switched on. Missing means legacy/on. */
 export function isPostEmailEnabled(email: SiteSocialEmail | null | undefined): boolean {
   return email?.enabled !== false;
@@ -34,8 +42,12 @@ export function isPostEmailEnabled(email: SiteSocialEmail | null | undefined): b
 export function renderPostEmailSubject(
   email: SiteSocialEmail | null | undefined,
   content: PostEmailSubjectContent,
+  macros: MacroMap = {},
 ): string {
-  const source = email?.title?.trim() || '{{title}}';
+  const source = renderEmailMacrosText(
+    email?.title?.trim() || '{{title}}',
+    macros,
+  );
 
   let rendered: string;
   try {

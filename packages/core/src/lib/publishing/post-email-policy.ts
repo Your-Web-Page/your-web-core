@@ -3,7 +3,9 @@ import type { Post } from '../../payload-types.js';
 import {
   resolvePublishingPolicy,
   type EntryPublishingPolicy,
+  type GroupPublishingPolicy,
 } from './policy.js';
+import { defaultGroupPolicy } from './defaults.js';
 import { getCollectionPublishingPolicy } from './registry.js';
 
 /**
@@ -17,9 +19,15 @@ export function isPostEmailPlacementEnabled(
   posts: Pick<Post, 'title'> & {
     publishingOverrides?: EntryPublishingPolicy | null;
   },
+  groupPolicy?: GroupPublishingPolicy,
 ): boolean {
-  const policy = getCollectionPublishingPolicy('posts');
-  if (!policy) return true;
+  const policy =
+    groupPolicy ??
+    defaultGroupPolicy('posts', getCollectionPublishingPolicy('posts'));
+
+  // The CMS group switch is authoritative. A per-entry or per-send override
+  // may opt out, but must not bypass an explicitly disabled group.
+  if (groupPolicy?.email?.enabled === false) return false;
 
   const plan = resolvePublishingPolicy({
     content: { title: posts.title },

@@ -127,7 +127,7 @@ export const Post: CollectionConfig = {
                 },
               },
             },
-            publishingFields(),
+            publishingFields({ email: true }),
           ],
         },
       ],

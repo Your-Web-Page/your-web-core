@@ -27,6 +27,7 @@ import { createEmailAdapter } from './payload/plugins/email.js';
 import { configurePostEmailRenderer } from './lib/email/renderer.js';
 import { registerCollectionPublishingPolicies } from './lib/publishing/registry.js';
 import { registerSiteCollectionDefinitions } from './payload/site-collection-registry.js';
+import { createPublishingDefaultsGlobals } from './payload/globals/PublishingDefaults.js';
 import { configureSiteTimeZone } from './lib/site/site-timezone.js';
 import { seedEndpoints } from './payload/endpoints/seed.js';
 import {
@@ -113,7 +114,19 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     ...siteCollectionConfigs,
     ...(site.collections ?? []),
   ];
-  const baseGlobals = [...coreGlobals, ...(site.globals ?? [])];
+  const publishingDefaultsGlobals = createPublishingDefaultsGlobals([
+    { email: true, label: 'Posts', slug: 'posts' },
+    { label: 'Projects', slug: 'projects' },
+    ...siteCollectionDefinitions.map((definition) => ({
+      label: definition.label,
+      slug: definition.slug,
+    })),
+  ]);
+  const baseGlobals = [
+    ...coreGlobals,
+    ...publishingDefaultsGlobals,
+    ...(site.globals ?? []),
+  ];
   const siteBlocks = site.blocks ?? [];
   const collections = (site.extendCollections ? site.extendCollections(baseCollections) : baseCollections).map(
     (collection) =>

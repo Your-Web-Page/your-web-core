@@ -29,7 +29,7 @@ export function publishingStatusFields(): Field[] {
 }
 
 /** Return the publishing group appended to every generated group collection. */
-export function publishingFields(): Field {
+export function publishingFields({ email = true }: { email?: boolean } = {}): Field {
   return {
     // Core's Posts/Projects already register a UI-only `publishing` field for
     // their publish panel. Generated groups use a data field with a distinct
@@ -48,6 +48,46 @@ export function publishingFields(): Field {
         label: 'Allow publishing this entry',
         defaultValue: true,
       },
+      ...(email
+        ? [
+            {
+              name: 'email',
+              type: 'group' as const,
+              label: 'Email overrides',
+              admin: {
+                description:
+                  'Optional per-send subject, sender and HTML. Blank fields use the group publishing defaults.',
+              },
+              fields: [
+                {
+                  name: 'subject',
+                  type: 'text',
+                  label: 'Subject',
+                  admin: {
+                    description:
+                      'Handlebars. {{title}}, {{excerpt}}, {{publishDate}} and {{macros-key}} are available.',
+                  },
+                },
+                {
+                  name: 'fromName',
+                  type: 'text',
+                  label: 'From name',
+                },
+                {
+                  name: 'fromEmail',
+                  type: 'email',
+                  label: 'From email',
+                },
+                {
+                  name: 'template',
+                  type: 'code',
+                  label: 'Email HTML',
+                  admin: { language: 'html' },
+                },
+              ] as Field[],
+            },
+          ]
+        : []),
       {
         name: 'placements',
         type: 'array',
