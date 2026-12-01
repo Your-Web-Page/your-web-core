@@ -6,6 +6,7 @@ import {
   reservedSectionSlugs,
 } from '../../lib/routing/content-routes.js';
 import { coreAdminComponents } from '../components/paths.js';
+import { siteCollectionPathRoots } from '../site-collection-paths.js';
 
 /** SingleTextField type. */
 type SingleTextField = Extract<TextField, { hasMany?: false }>;
@@ -38,7 +39,18 @@ export function validatePageSlug(slug: string, sectionSlugs: string[] = []): tru
   const segments = slug.split('/');
   // /preview owns its whole subtree (draft previews mirror public paths there),
   // so no page may start with that segment.
-  if (['preview', 'unsubscribe', 'admin', 'api', 'robotstxt', 'sitemapxml', '_next', 'projects'].includes(segments[0])) {
+  const reservedRoots = new Set([
+    'preview',
+    'unsubscribe',
+    'admin',
+    'api',
+    'robotstxt',
+    'sitemapxml',
+    '_next',
+    'projects',
+    ...siteCollectionPathRoots(),
+  ]);
+  if (reservedRoots.has(segments[0])) {
     return `/${slug} is reserved for an existing site route. Choose another page slug.`;
   }
 

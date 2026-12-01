@@ -3,14 +3,36 @@ import { Readable } from 'node:stream';
 import { Feed } from 'feed';
 import { ErrorLevel, SitemapStream, streamToPromise } from 'sitemap';
 import type { PostEntry } from '../cms/types.js';
+import { getSiteTimeZone } from '../site/site-timezone.js';
 
 const DC_NAMESPACE = 'http://purl.org/dc/elements/1.1/';
 const DCTERMS_NAMESPACE = 'http://purl.org/dc/terms/';
 const MEDIA_NAMESPACE = 'http://search.yahoo.com/mrss/';
 
-/** Parse an ISO date string into an Atlantic-timezone publication Date, or undefined if invalid. */
+/**
+ * Parse an ISO date as 9am in the site's configured timezone.
+ *
+ * A post is published on a calendar day, not at a UTC instant; reading the
+ * day at 9am keeps feeds and article structured data on that same day without
+ * baking one region's offset into core. Returns undefined for an invalid date.
+ */
 export function getPostPublishedDate(isoDate: string): Date | undefined {
-  const date = new Date(`${isoDate}T09:00:00-04:00`);
+  const timeZone = getSiteTimeZone();
+  const noonUtc = new Date(`${isoDate}T12:00:00Z`);
+  if (!Number.isFinite(noonUtc.getTime())) return undefined;
+
+  const offsetPart = new Intl.DateTimeFormat('en-US', {
+    timeZone,
+    timeZoneName: 'longOffset',
+  })
+    .formatToParts(noonUtc)
+    .find((part) => part.type === 'timeZoneName')?.value;
+  const match = offsetPart?.match(/^GMT([+-])(\d{2}):(\d{2})$/);
+  const offsetMinutes = match
+    ? (match[1] === '-' ? -1 : 1) * (Number(match[2]) * 60 + Number(match[3]))
+    : 0;
+  const [year, month, day] = isoDate.split('-').map(Number);
+  const date = new Date(Date.UTC(year, month - 1, day, 9, 0) - offsetMinutes * 60_000);
   return Number.isFinite(date.getTime()) ? date : undefined;
 }
 

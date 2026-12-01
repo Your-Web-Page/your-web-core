@@ -1,3 +1,5 @@
+import { siteCollectionPathRoots } from '../payload/site-collection-paths.js';
+
 /**
  * The content sections whose public URL, labels and visibility are edited in
  * Settings. Projects, Posts, Services, Testimonials and FAQs each render a
@@ -165,6 +167,9 @@ export function validateSectionSlug(
   }
   if (reservedSectionSlugs(configured).has(slug) && !allowedReserved.includes(slug)) {
     return `/${slug} is already used by the site. Choose another slug.`;
+  }
+  if (siteCollectionPathRoots().includes(slug) && !allowedReserved.includes(slug)) {
+    return `/${slug} is owned by a site collection. Choose another slug.`;
   }
   return true;
 }

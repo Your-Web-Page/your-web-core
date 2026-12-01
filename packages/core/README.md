@@ -78,6 +78,94 @@ export default createPayloadConfig(
 );
 ```
 
+### Own the email design in the site
+
+Core has no email layout, palette, tagline or fallback template. It owns the
+transport and subscriber mechanics; the site owns every rendered email.
+
+```ts
+import { createPayloadConfig, defineSite } from '@your-web-page/yourweb-core';
+import { renderPostEmail } from '@/content/email/post-email';
+
+defineSite({
+  // ...
+  timeZone: 'America/Halifax',
+  defaultToEmail: '{{macros-email}}',
+  emailRenderer: renderPostEmail,
+});
+```
+
+`emailRenderer` receives the Post, Settings, base URL, macros and the editable
+subscriber template, and returns a function that renders the complete HTML for
+one unsubscribe URL. Core's `PostMailer` pages subscribers, sends through the
+configured adapter and adds `List-Unsubscribe` headers; it never injects its own
+markup. A missing renderer throws instead of sending an unstyled email.
+
+`timeZone` is shared by post publication labels, RSS dates, structured data and
+form-email timestamps. The core admin default remains UTC.
+
+### Add site-owned collections without repeating the boilerplate
+
+See [docs/site-collections.md](../../docs/site-collections.md) for the full API,
+all definition options, validation rules, the read layer, and a complete
+site-side integration recipe.
+
+Use `siteCollections` for a new public content group such as Locations,
+Galleries or Press. Core generates the Payload collection with public-read /
+admin-write access, its own admin group, shared title/summary/image/body/slug
+fields, automatic slugs, SEO fields, redirect tracking and a reserved Pages
+path. Supplying `path` also gives the collection a canonical
+`/{path}/{slug}` SEO URL.
+
+```ts
+defineSite({
+  // ...
+  siteCollections: [
+    {
+      slug: 'galleries',
+      label: 'Galleries',
+      singularLabel: 'Gallery',
+      path: '/galleries',
+      fields: [
+        { name: 'summary', type: 'textarea', required: true },
+        { name: 'gallery', type: 'array', fields: [{ name: 'image', type: 'upload', relationTo: 'media' }] },
+      ],
+    },
+  ],
+})
+```
+
+The `entry` default supplies title, summary, image, body, slug and sort order;
+`defaults: 'minimal'` supplies only title and slug. A field with the same name
+replaces the default, so a site can make `summary` required or use a different
+field type. `createSiteCollection` is exported for sites that need the
+collection config outside the `siteCollections` registration path, and
+`siteCollectionSeoUrl` / `siteCollectionUsesSeo` are exported for custom
+resolvers and tests.
+
+Read a generated collection through
+`@your-web-page/yourweb-core/lib/cms/site-collections`:
+
+```ts
+const docs = await getSiteCollectionDocuments({
+  collection: 'galleries',
+  pagination: false,
+  sort: 'sortOrder',
+});
+const gallery = await getSiteCollectionDocument('galleries', slug);
+```
+
+The helper owns the Payload client, access-checked read, macro resolution and
+the collection-slug type boundary. Site code still maps documents to its own
+view models.
+
+Routes and public components remain site-owned because they carry the site's
+design. Register a new definition, add its read module and route files, and it
+is immediately available in the admin alongside core content. A definition's
+`path` is a contract: the site's route folder and sitemap must use the same
+path. `assertValidSiteCollections` rejects duplicate slugs or public path roots
+at startup, and Pages saved after registration cannot shadow those paths.
+
 `extendCollections` and `extendGlobals` run after core and site additions, so a
 site can add a field to Pages, Posts or Settings without copying the whole
 definition. `blocks` appends site blocks to the page and section landing-page

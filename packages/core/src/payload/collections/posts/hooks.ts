@@ -1,18 +1,18 @@
 /**
  * Payload CMS lifecycle hooks for blog posts, handling automatic publish
- * date formatting in Atlantic time and default author assignment.
+ * date formatting in the site's timezone and default author assignment.
  */
 
 import type { CollectionBeforeChangeHook } from 'payload';
+import { getSiteTimeZone } from '../../../lib/site/site-timezone.js';
 
-const ATLANTIC_TIMEZONE = 'America/Halifax';
-
-/** Formats a Date into an ISO date string and human-readable label in Atlantic time. */
-function atlanticDateParts(date: Date) {
+/** Formats a date in the timezone the site configured its presentation with. */
+function siteDateParts(date: Date) {
+  const timeZone = getSiteTimeZone();
   const parts = new Intl.DateTimeFormat('en-CA', {
     day: '2-digit',
     month: '2-digit',
-    timeZone: ATLANTIC_TIMEZONE,
+    timeZone,
     year: 'numeric',
   }).formatToParts(date);
   const part = (type: Intl.DateTimeFormatPartTypes) =>
@@ -23,7 +23,7 @@ function atlanticDateParts(date: Date) {
     label: new Intl.DateTimeFormat('en-CA', {
       day: 'numeric',
       month: 'long',
-      timeZone: ATLANTIC_TIMEZONE,
+      timeZone,
       year: 'numeric',
     }).format(date),
   };
@@ -43,7 +43,7 @@ export const stampPublishDate: CollectionBeforeChangeHook = ({
     Boolean(data?.isoDate) && data.isoDate !== originalDoc?.isoDate;
 
   if (becomingPublished && !editorChangedDate) {
-    const now = atlanticDateParts(new Date());
+    const now = siteDateParts(new Date());
     data.isoDate = now.iso;
     data.publishDate = now.label;
   }

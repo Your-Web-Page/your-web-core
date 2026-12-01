@@ -3,7 +3,7 @@
 import type { Payload } from 'payload';
 import type { Post } from '../../payload-types.js';
 import { queryMacroMap } from '../cms/macros.js';
-import { PostEmail } from './PostEmail.js';
+import { getPostEmailRenderer } from '../email/renderer.js';
 import { normalizeEmailAddress } from '../site/contact.js';
 
 /** Summary counts of succeeded and failed subscriber email deliveries. */
@@ -33,15 +33,17 @@ export class PostMailer {
       }),
     ]);
     // Replies go to the site's contact address, which lives in Macros.
+    // There is deliberately no environment fallback: a site's address is
+    // content, not core configuration.
     const macros = await queryMacroMap(this.payload);
-    const replyTo = normalizeEmailAddress(
-      macros.email?.value || process.env.EMAIL_TO || '',
-    );
-    const email = await PostEmail.create({
+    const replyTo = normalizeEmailAddress(macros.email?.value);
+    // The site owns the complete email HTML. Core only supplies the Post data,
+    // macros, settings and the editable template, then sends the result.
+    const renderEmail = await getPostEmailRenderer()({
       base: this.base,
       macros,
-      posts,
       payload: this.payload,
+      post: posts,
       settings,
       template: social.email?.template || '',
     });
@@ -83,7 +85,7 @@ export class PostMailer {
             to: current.email,
             ...(replyTo ? { replyTo } : {}),
             subject: posts.title,
-            html: email.render(unsubscribeUrl),
+            html: renderEmail(unsubscribeUrl),
             headers: {
               'List-Unsubscribe': `<${oneClickUrl}>`,
               'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',

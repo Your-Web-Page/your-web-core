@@ -14,7 +14,18 @@ import { registerPayloadConfig } from './payload/config-registry.js';
 import { withCmsCacheInvalidationSuppressed } from './lib/cache/cms-cache.js';
 import { getAllowedOrigins, getServerSideURL } from './lib/http/get-url.js';
 import { macroEditor } from './payload/fields/macroEditor.js';
+import {
+  assertValidSiteCollections,
+  createSiteCollection,
+  siteCollectionSeoUrl,
+  siteCollectionUsesRedirects,
+  siteCollectionUsesSeo,
+} from './payload/site-collections.js';
+import { registerSiteCollectionPaths } from './payload/site-collection-paths.js';
+import { reservedSectionSlugs } from './routing/content-routes.js';
 import { createEmailAdapter } from './payload/plugins/email.js';
+import { configurePostEmailRenderer } from './lib/email/renderer.js';
+import { configureSiteTimeZone } from './lib/site/site-timezone.js';
 import { seedEndpoints } from './payload/endpoints/seed.js';
 import {
   assertExtensionSlugs,
@@ -49,6 +60,9 @@ function addSiteBlocks(
 
 /** Build one site's Payload configuration. */
 export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof buildConfig> {
+  // The site owns its email HTML and the clock used for published dates.
+  configureSiteTimeZone(site.timeZone);
+  configurePostEmailRenderer(site.emailRenderer);
   const serverURL = site.serverURL ?? configuredServerURL();
   const origins = site.cors ?? getAllowedOrigins();
   const endpoints = [
@@ -56,7 +70,45 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     ...(site.endpoints ?? []),
   ];
   const siteOnInit = site.onInit;
-  const baseCollections = [...coreCollections, ...(site.collections ?? [])];
+  const siteCollectionDefinitions = site.siteCollections ?? [];
+  assertValidSiteCollections(
+    siteCollectionDefinitions,
+    [
+      ...coreCollections.map((collection) => String(collection.slug)),
+      ...(site.collections ?? []).map((collection) => String(collection.slug)),
+    ],
+    [...reservedSectionSlugs()],
+  );
+  const siteCollectionConfigs = siteCollectionDefinitions.map(createSiteCollection);
+  registerSiteCollectionPaths(
+    siteCollectionDefinitions.flatMap((definition) =>
+      definition.path ? [definition.path] : [],
+    ),
+  );
+  const seoCollections = siteCollectionDefinitions
+    .filter(siteCollectionUsesSeo)
+    .map((definition) => definition.slug);
+  const redirectCollections = siteCollectionDefinitions
+    .filter(siteCollectionUsesRedirects)
+    .map((definition) => definition.slug);
+  const siteSeoResolver = site.resolveSeoURL;
+  const resolveSeoURL = seoCollections.length
+    ? (args: Parameters<NonNullable<typeof siteSeoResolver>>[0]) => {
+        const siteResolved = siteSeoResolver?.(args);
+        if (siteResolved) return siteResolved;
+        const definition = siteCollectionDefinitions.find(
+          (candidate) => candidate.slug === args.collectionSlug,
+        );
+        return definition
+          ? siteCollectionSeoUrl(definition, args.origin, args.doc)
+          : undefined;
+      }
+    : siteSeoResolver;
+  const baseCollections = [
+    ...coreCollections,
+    ...siteCollectionConfigs,
+    ...(site.collections ?? []),
+  ];
   const baseGlobals = [...coreGlobals, ...(site.globals ?? [])];
   const siteBlocks = site.blocks ?? [];
   const collections = (site.extendCollections ? site.extendCollections(baseCollections) : baseCollections).map(
@@ -98,11 +150,12 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
       ...(site.schemaPlugins ?? []),
       ...corePlugins({
         mcp: site.mcp,
-        redirectCollections: site.redirectCollections,
+        defaultToEmail: site.defaultToEmail,
+        redirectCollections: [...(site.redirectCollections ?? []), ...redirectCollections],
         searchCollections: site.searchCollections,
-        seoCollections: site.seoCollections,
+        seoCollections: [...(site.seoCollections ?? []), ...seoCollections],
         seoGlobals: site.seoGlobals,
-        resolveSeoURL: site.resolveSeoURL,
+        resolveSeoURL,
       }),
       ...(site.plugins ?? []),
       validateExtensions,

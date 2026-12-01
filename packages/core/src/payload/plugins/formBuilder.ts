@@ -236,9 +236,10 @@ const validateSubmissionValues: CollectionBeforeValidateHook = async ({ data, op
 };
 
 /** createFormBuilderPlugin. */
-export function createFormBuilderPlugin() {
+/** Build the form builder plugin, using the site's configured notification address. */
+export function createFormBuilderPlugin(defaultToEmail?: string) {
   return formBuilderPlugin({
-    defaultToEmail: process.env.EMAIL_TO,
+    ...(defaultToEmail ? { defaultToEmail } : {}),
     redirectRelationships: ['pages'],
     uploadCollections: ['form-uploads'],
     fields: {

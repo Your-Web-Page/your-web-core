@@ -1,16 +1,6 @@
 /** Module for social (payload/globals/Social.ts). */
 import type { GlobalConfig } from 'payload';
-import { SUBSCRIBER_EMAIL_TOKEN_HELP } from '../../lib/posts/template.js';
 import { coreAdminComponents } from '../components/paths.js';
-
-/** EmailData type. */
-type EmailData = {
-  enabled?: boolean | null;
-  fromEmail?: string | null;
-  fromName?: string | null;
-  template?: string | null;
-  title?: string | null;
-};
 
 /** MetaAccountData type. */
 type MetaAccountData = {
@@ -165,25 +155,6 @@ export const Social: GlobalConfig = {
   hooks: {
     beforeValidate: [
       ({ data, originalDoc }) => {
-        const email = data.email as EmailData | undefined;
-        if (email?.enabled === true) {
-          const required = [
-            ['Title', email.title],
-            ['From name', email.fromName],
-            ['From email', email.fromEmail],
-            ['Email template', email.template],
-          ] as const;
-          const missing = required
-            .filter(([, value]) => !(typeof value === 'string' && value.trim()))
-            .map(([label]) => label);
-
-          if (missing.length) {
-            throw new Error(
-              `${missing.join(', ')} ${missing.length === 1 ? 'is' : 'are'} required when email is enabled.`,
-            );
-          }
-        }
-
         const meta = data.meta as MetaData | undefined;
         if (!meta) return data;
 
@@ -244,76 +215,6 @@ export const Social: GlobalConfig = {
     {
       type: 'tabs',
       tabs: [
-        {
-          label: 'Email',
-          fields: [
-            {
-              name: 'email',
-              type: 'group',
-              label: 'Email',
-              fields: [
-                {
-                  name: 'enabled',
-                  type: 'checkbox',
-                  label: 'Enable email',
-                },
-                {
-                  name: 'title',
-                  type: 'text',
-                  label: 'Title',
-                  admin: {
-                    condition: (_data, siblingData) => siblingData?.enabled === true,
-                    description: 'Use {{title}} to insert the Post title.',
-                  },
-                },
-                {
-                  name: 'fromName',
-                  type: 'text',
-                  label: 'From name',
-                  admin: {
-                    condition: (_data, siblingData) => siblingData?.enabled === true,
-                  },
-                },
-                {
-                  name: 'fromEmail',
-                  type: 'email',
-                  label: 'From email',
-                  admin: {
-                    condition: (_data, siblingData) => siblingData?.enabled === true,
-                  },
-                },
-                {
-                  type: 'collapsible',
-                  label: 'Email template',
-                  admin: {
-                    condition: (_data, siblingData) => siblingData?.enabled === true,
-                    initCollapsed: true,
-                  },
-                  fields: [
-                    {
-                      name: 'template',
-                      type: 'code',
-                      label: 'HTML',
-                      admin: {
-                        description: `Tokens: ${SUBSCRIBER_EMAIL_TOKEN_HELP}, plus {{macros-key}}.`,
-                        language: 'html',
-                      },
-                    },
-                    {
-                      name: 'templatePreview',
-                      type: 'ui',
-                      admin: {
-                        components: {
-                          Field: coreAdminComponents.emailTemplateRenderer,
-                        },
-                      },
-                    },
-                  ],
-                },
-              ],
-            },
-          ],
-        },
         {
           label: 'Meta',
           fields: [

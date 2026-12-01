@@ -16,9 +16,8 @@ export function serviceNode(service: Service, path: string): JsonLdNode {
     description: service.meta?.description || service.short,
     ...(image ? { image } : {}),
     provider: { '@id': organizationId() },
-    areaServed: ['Prince Edward Island', 'Canada', 'Worldwide'],
     url,
-    mainEntityOfPage: { '@id': `${url}#seamstress` },
+    mainEntityOfPage: { '@id': `${url}#webpage` },
     ...(service.included?.length
       ? {
           hasOfferCatalog: {
@@ -49,7 +48,7 @@ export function projectNode(project: Project, path: string): JsonLdNode {
     ...(project.tags?.length ? { keywords: project.tags.join(', ') } : {}),
     genre: project.type,
     ...(project.updatedAt ? { dateModified: new Date(project.updatedAt).toISOString() } : {}),
-    mainEntityOfPage: { '@id': `${url}#seamstress` },
+    mainEntityOfPage: { '@id': `${url}#webpage` },
     inLanguage: 'en-CA',
   };
 }
@@ -72,7 +71,7 @@ export function faqNode(items: FaqItem[], path?: string): JsonLdNode {
       ? {
           '@id': `${url}#faq`,
           url,
-          isPartOf: { '@id': `${url}#seamstress` },
+          isPartOf: { '@id': `${url}#webpage` },
           inLanguage: 'en-CA',
         }
       : {}),

@@ -9,6 +9,7 @@ import { renderEmailMacros, renderEmailMacrosText } from './macros.js';
 import { basename } from 'node:path';
 import type { Payload, PayloadRequest } from 'payload';
 import { formatEmailDate, formatEmailTime } from './format.js';
+import { getSiteTimeZone } from '../site/site-timezone.js';
 
 /** SubmissionField type. */
 type SubmissionField = { field: string; value: unknown };
@@ -77,14 +78,15 @@ type EmailWithAttachments = FormattedEmail & {
 
 Handlebars.registerHelper('now', () => {
   const now = new Date();
+  const timeZone = getSiteTimeZone();
   const date = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Halifax',
+    timeZone,
     year: 'numeric',
     month: 'long',
     day: 'numeric',
   }).format(now);
   const time = new Intl.DateTimeFormat('en-CA', {
-    timeZone: 'America/Halifax',
+    timeZone,
     hour: 'numeric',
     minute: '2-digit',
   }).format(now);

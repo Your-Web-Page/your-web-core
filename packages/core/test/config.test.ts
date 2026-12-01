@@ -3,6 +3,8 @@ import test from 'node:test';
 import type { Block, CollectionConfig, GlobalConfig, Plugin } from 'payload';
 import { createPayloadConfig } from '../src/config.js';
 import { generateSeoURL } from '../src/payload/plugins/seo.js';
+import { validatePageSlug } from '../src/payload/fields/slug.js';
+import { registerSiteCollectionPaths } from '../src/payload/site-collection-paths.js';
 import {
   assertExtensionSlugs,
   coreAdmin,
@@ -49,7 +51,7 @@ test('coreAdmin derives the title suffix from the site brand and keeps overrides
     admin: { ...admin, meta: { titleSuffix: '- Custom CMS' } },
   });
   assert.equal(overridden.meta?.titleSuffix, '- Custom CMS');
-  assert.equal(derived.timezones?.defaultTimezone, 'America/Halifax');
+  assert.equal(derived.timezones?.defaultTimezone, 'UTC');
   assert.equal(derived.livePreview?.openByDefault, true);
   assert.equal(typeof derived.livePreview?.url, 'function');
 
@@ -200,6 +202,65 @@ test('a site SEO URL resolver runs before core URL generation', async () => {
       collectionSlug === 'press' ? `${origin}/press/${doc?.slug}` : undefined,
   });
   assert.equal(url, 'https://example.com/press/launch');
+});
+
+test('siteCollections are generated, reserved and wired into SEO and redirects', async () => {
+  let redirectTargets: string[] = [];
+  let pressFields: Array<string | undefined> = [];
+  const collectFieldNames = (fields: any[]): Array<string | undefined> => {
+    const names: Array<string | undefined> = [];
+    const visit = (items: any[]) => {
+      for (const field of items) {
+        names.push(field.name);
+        if (Array.isArray(field.tabs)) for (const tab of field.tabs) visit(tab.fields ?? []);
+        if (Array.isArray(field.fields)) visit(field.fields);
+      }
+    };
+    visit(fields);
+    return names;
+  };
+  const relationTargets = (fields: any[]): string[] => {
+    const targets: string[] = [];
+    const visit = (field: any) => {
+      if (typeof field.relationTo === 'string') targets.push(field.relationTo);
+      if (Array.isArray(field.relationTo)) targets.push(...field.relationTo);
+      if (Array.isArray(field.tabs)) for (const tab of field.tabs) visit(tab);
+      if (Array.isArray(field.fields)) for (const child of field.fields) visit(child);
+    };
+    for (const field of fields) visit(field);
+    return targets;
+  };
+  const inspect: Plugin = (incoming) => {
+    redirectTargets = relationTargets(
+      incoming.collections?.find((collection) => collection.slug === 'redirects')?.fields ?? [],
+    );
+    pressFields = collectFieldNames(
+      incoming.collections?.find((collection) => collection.slug === 'press')?.fields ?? [],
+    );
+    return incoming;
+  };
+
+  const config = await createPayloadConfig({
+    brand: 'Example',
+    admin,
+    db: {} as never,
+    siteCollections: [
+      { slug: 'press', label: 'Press', path: '/press' },
+      { slug: 'galleries', label: 'Galleries', singularLabel: 'Gallery', path: '/galleries' },
+    ],
+    plugins: [inspect],
+  });
+
+  assert.ok(
+    config.collections.some((collection) => String(collection.slug) === 'press'),
+  );
+  assert.ok(
+    config.collections.some((collection) => String(collection.slug) === 'galleries'),
+  );
+  assert.ok(pressFields.includes('meta'));
+  assert.ok(redirectTargets.includes('press'));
+  assert.match(String(validatePageSlug('press')), /reserved/);
+  registerSiteCollectionPaths([]);
 });
 
 test('createPayloadConfig accepts typed site collections, globals and plugin coverage', async () => {

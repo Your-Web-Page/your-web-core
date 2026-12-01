@@ -33,6 +33,7 @@ import { FormUploads } from './collections/FormUploads.js';
 import { Subscribers } from './collections/Subscribers.js';
 import { Users } from './collections/Users.js';
 import { coreAdminComponents } from './components/paths.js';
+import { shadowsSiteCollection } from './site-collection-paths.js';
 import { Navigation } from './globals/Navigation.js';
 import { Footer } from './globals/Footer.js';
 import { Settings } from './globals/Settings.js';
@@ -51,9 +52,9 @@ import {
 
 type AdminConfig = NonNullable<Config['admin']>;
 
-/** The timezone choices shared by the Canadian sites. */
+/** The timezone choices available to sites; each site picks its own default. */
 export const coreTimezones: AdminConfig['timezones'] = {
-  defaultTimezone: 'America/Halifax',
+  defaultTimezone: 'UTC',
   supportedTimezones: [
     { label: 'Atlantic (Halifax)', value: 'America/Halifax' },
     { label: 'Newfoundland (St. John’s)', value: 'America/St_Johns' },
@@ -254,7 +255,7 @@ export function assertExtensionSlugs(
 
 /** Build the default plugin stack in the order the admin expects. */
 export function corePlugins(
-  options: { mcp?: CoreMcpOptions } & CorePluginExtensions = {},
+  options: { mcp?: CoreMcpOptions; defaultToEmail?: string } & CorePluginExtensions = {},
 ): Plugin[] {
   return [
     createMediaStoragePlugin(),
@@ -279,7 +280,7 @@ export function corePlugins(
       ),
       resolveURL: options.resolveSeoURL,
     }),
-    createFormBuilderPlugin(),
+    createFormBuilderPlugin(options.defaultToEmail),
     createMcpPlugin(options.mcp),
   ];
 }
@@ -344,4 +345,25 @@ export async function coreOnInit(payload: Payload): Promise<void> {
     .catch(() => null);
   syncCollectionLabels(settings);
   syncSectionFlags(settings);
+
+  // New saves are rejected by the Pages slug hook, but a page saved before a
+  // site collection was added would still be silently shadowed. Surface it
+  // once at boot instead of leaving the editor to discover a 404.
+  const pages = await payload
+    .find({
+      collection: 'pages',
+      depth: 0,
+      pagination: false,
+      overrideAccess: true,
+    })
+    .catch(() => null);
+  const shadowed = (pages?.docs ?? [])
+    .map((page) => String(page.slug ?? ''))
+    .filter(shadowsSiteCollection);
+  if (shadowed.length) {
+    console.warn(
+      `[yourweb] Pages ${shadowed.join(', ')} are shadowed by site-collection routes. ` +
+        'Rename these pages in the admin before relying on the public collection URLs.',
+    );
+  }
 }
