@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.14.7
+
+### Patch Changes
+
+- [`f2b7636`](https://github.com/Your-Web-Page/your-web-core/commit/f2b7636238e3ec019706ec4da8995a5e75036c76) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Read the configured site groups when building the macro cache plan instead of when the module loads. A custom group landing page installed by `defineSite` is now invalidated by a macro edit rather than keeping stale resolved macros.
+
 ## 0.14.6
 
 ### Patch Changes
