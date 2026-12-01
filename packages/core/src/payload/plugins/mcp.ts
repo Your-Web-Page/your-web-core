@@ -8,6 +8,10 @@ import {
   loadEntry,
   publishSocialEntry,
 } from '../../lib/socials/publish-request.js';
+import {
+  PUBLISHING_PLACEMENT_IDS,
+  isPublishingPlacement,
+} from '../../lib/publishing/placements.js';
 import { buildSocialStatus } from '../../lib/socials/status.js';
 import { getSiteCollectionDefinitions } from '../site-collection-registry.js';
 
@@ -197,6 +201,8 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
                 instagramPublishedAt: true,
                 linkedinPublishedAt: true,
                 googleProfilePublishedAt: true,
+                googleUpdatesPublishedAt: true,
+                googlePhotosPublishedAt: true,
               },
               overrideAccess: false,
               req,
@@ -216,6 +222,8 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
                 instagramPublishedAt: true,
                 linkedinPublishedAt: true,
                 googleProfilePublishedAt: true,
+                googleUpdatesPublishedAt: true,
+                googlePhotosPublishedAt: true,
               },
               overrideAccess: false,
               req,
@@ -236,6 +244,8 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
                   instagramPublishedAt: true,
                   linkedinPublishedAt: true,
                   googleProfilePublishedAt: true,
+                  googleUpdatesPublishedAt: true,
+                  googlePhotosPublishedAt: true,
                 },
                 overrideAccess: false,
                 req,
@@ -586,6 +596,12 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
               description:
                 '"facebook" or "instagram" for Meta platforms; "linkedin" for LinkedIn; "googleProfile" for Google Business Profile.',
             },
+            placement: {
+              type: 'string',
+              enum: PUBLISHING_PLACEMENT_IDS,
+              description:
+                'Optional independently controlled destination. Use google-updates for a Google Business Profile Local Post and google-photos for a business photo; without it, Projects default to google-photos for compatibility.',
+            },
           },
           required: ['id', 'collection', 'channel'],
           additionalProperties: false,
@@ -596,6 +612,9 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
         const id = typeof input.id === 'string' ? input.id.trim() : '';
         const collection = input.collection as string;
         const channel = input.channel as string;
+        const placement = isPublishingPlacement(input.placement)
+          ? input.placement
+          : undefined;
 
         if (!id) return fail('A document id is required.');
         if (!publishableCollections.includes(collection)) {
@@ -612,7 +631,13 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
 
         try {
           const entry = await loadEntry(req.payload, collection, id, true);
-          const result = await publishSocialEntry({ base, channel, entry, payload: req.payload });
+          const result = await publishSocialEntry({
+            base,
+            channel,
+            entry,
+            payload: req.payload,
+            ...(placement ? { placement } : {}),
+          });
           return {
             content: [{ type: 'text' as const, text: result.message }],
             structuredContent: result,

@@ -3,6 +3,7 @@ import { getPayloadClient } from '../../cms/client.js';
 import { getServerSideURL, isAllowedRequestOrigin } from '../../http/get-url.js';
 import { isValidEmailAddress } from '../../email/settings.js';
 import { PostMailer, type PostEmailOverride } from '../../posts/PostMailer.js';
+import { loadGroupPublishingPolicy } from '../../publishing/defaults.js';
 import { isPostEmailPlacementEnabled } from '../../publishing/post-email-policy.js';
 
 /** Read the editable email values a send may carry. */
@@ -92,7 +93,10 @@ export async function POST(request: Request) {
       );
     }
 
-    if (!isPostEmailPlacementEnabled(posts)) {
+    // Use the same saved group policy as PostMailer. The compiled policy may
+    // differ from what the editor enabled on the Posts publishing page.
+    const groupPolicy = await loadGroupPublishingPolicy(payload, 'posts');
+    if (!isPostEmailPlacementEnabled(posts, groupPolicy)) {
       return Response.json(
         {
           message: 'Email is not enabled for this post in the publishing policy.',

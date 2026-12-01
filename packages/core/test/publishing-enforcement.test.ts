@@ -93,6 +93,91 @@ test('a disabled group email switch cannot be re-enabled by an entry override', 
   );
 });
 
+test('Projects route Google updates and Google photos to different provider endpoints', async () => {
+  registerCollectionPublishingPolicies({
+    projects: {
+      enabled: true,
+      placements: {
+        'google-photos': { enabled: true },
+        'google-updates': { enabled: true },
+      },
+    },
+  });
+
+  const project = {
+    collection: 'projects',
+    excerpt: 'A tailored coat.',
+    id: 'project-1',
+    image: {
+      alt: 'Tailored coat',
+      height: 800,
+      mimeType: 'image/jpeg',
+      url: 'https://example.com/project.jpg',
+      width: 1200,
+    },
+    imageLabel: 'project image',
+    metaImage: null,
+    noun: 'project',
+    path: '/projects/tailored-coat',
+    title: 'Tailored coat',
+  };
+  const calls: string[] = [];
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const path = new URL(String(input)).pathname;
+    calls.push(`${path} ${init?.method ?? 'GET'}`);
+    if (path.endsWith('/localPosts')) {
+      return Response.json({ name: 'accounts/1/locations/2/localPosts/update-1', state: 'LIVE' });
+    }
+    if (path.endsWith('/media')) {
+      return Response.json({ name: 'accounts/1/locations/2/media/photo-1' });
+    }
+    throw new Error(`Unexpected Google endpoint: ${path}`);
+  }) as typeof fetch;
+
+  const payload = {
+    findGlobal: async ({ slug }: { slug: string }) =>
+      slug === 'social-integration'
+        ? {
+            googleProfile: {
+              accessToken: 'google-token',
+              accountId: 'locations/2',
+              enabled: true,
+            },
+          }
+        : slug === 'settings'
+          ? { contentRoutes: { projects: { label: 'Projects', slug: 'projects' } }, meta: {} }
+          : {},
+    logger: { error: () => undefined },
+    update: async () => ({}),
+  } as never;
+
+  try {
+    await publishSocialEntry({
+      base: 'https://example.com',
+      channel: 'googleProfile',
+      entry: project as never,
+      payload,
+      placement: 'google-updates',
+    });
+    await publishSocialEntry({
+      base: 'https://example.com',
+      channel: 'googleProfile',
+      entry: project as never,
+      payload,
+      placement: 'google-photos',
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.deepEqual(calls, [
+    '/v4/locations/2/localPosts POST',
+    '/v4/locations/2/media POST',
+  ]);
+  registerCollectionPublishingPolicies(undefined);
+});
+
 test('a generated group falls back to its definition policy before any defaults page exists', async () => {
   registerCollectionPublishingPolicies(undefined);
   registerSiteCollectionDefinitions([

@@ -673,6 +673,12 @@ export interface Project {
   facebookPublishedAt?: string | null;
   instagramPostId?: string | null;
   instagramPublishedAt?: string | null;
+  googleProfilePostId?: string | null;
+  googleProfilePublishedAt?: string | null;
+  googleUpdatesPostId?: string | null;
+  googleUpdatesPublishedAt?: string | null;
+  googlePhotosPostId?: string | null;
+  googlePhotosPublishedAt?: string | null;
   linkedinPostId?: string | null;
   linkedinPublishedAt?: string | null;
   createdBy?: {
@@ -742,6 +748,10 @@ export interface Post {
   instagramPublishedAt?: string | null;
   googleProfilePostId?: string | null;
   googleProfilePublishedAt?: string | null;
+  googleUpdatesPostId?: string | null;
+  googleUpdatesPublishedAt?: string | null;
+  googlePhotosPostId?: string | null;
+  googlePhotosPublishedAt?: string | null;
   linkedinPostId?: string | null;
   linkedinPublishedAt?: string | null;
   createdBy?: {
@@ -2240,6 +2250,12 @@ export interface ProjectsSelect<T extends boolean = true> {
   facebookPublishedAt?: T;
   instagramPostId?: T;
   instagramPublishedAt?: T;
+  googleProfilePostId?: T;
+  googleProfilePublishedAt?: T;
+  googleUpdatesPostId?: T;
+  googleUpdatesPublishedAt?: T;
+  googlePhotosPostId?: T;
+  googlePhotosPublishedAt?: T;
   linkedinPostId?: T;
   linkedinPublishedAt?: T;
   createdBy?: T;
@@ -2283,6 +2299,10 @@ export interface PostsSelect<T extends boolean = true> {
   instagramPublishedAt?: T;
   googleProfilePostId?: T;
   googleProfilePublishedAt?: T;
+  googleUpdatesPostId?: T;
+  googleUpdatesPublishedAt?: T;
+  googlePhotosPostId?: T;
+  googlePhotosPublishedAt?: T;
   linkedinPostId?: T;
   linkedinPublishedAt?: T;
   createdBy?: T;

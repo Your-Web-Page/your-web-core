@@ -426,6 +426,7 @@ async function saveSocialStatus({
   collection,
   id,
   payload,
+  placement,
   postId,
   publishedAt,
 }: {
@@ -433,6 +434,7 @@ async function saveSocialStatus({
   collection: SocialCollection;
   id: string | number;
   payload: Payload;
+  placement?: PublishingPlacement;
   postId: string;
   publishedAt: string;
 }): Promise<boolean> {
@@ -443,7 +445,9 @@ async function saveSocialStatus({
         ? { instagramPostId: postId, instagramPublishedAt: publishedAt }
         : channel === 'linkedin'
           ? { linkedinPostId: postId, linkedinPublishedAt: publishedAt }
-          : { googleProfilePostId: postId, googleProfilePublishedAt: publishedAt };
+          : placement === 'google-photos'
+            ? { googlePhotosPostId: postId, googlePhotosPublishedAt: publishedAt }
+            : { googleUpdatesPostId: postId, googleUpdatesPublishedAt: publishedAt };
 
   try {
     await payload.update({
@@ -694,16 +698,18 @@ export async function publishSocialEntry({
       });
     }
 
-    if (isPrivateUrl(imageUrl)) {
+    // The placement, not the collection, decides whether this is a photo
+    // upload or a Local Post update. Projects can use either Google surface.
+    if (placementId === 'google-photos' && isPrivateUrl(imageUrl)) {
       throw new SocialPublishError(
-        'Google Business Profile needs a publicly accessible image URL. Set NEXT_PUBLIC_SERVER_URL to the public site URL.',
+        'Google Business Profile photos need a publicly accessible image URL. Set NEXT_PUBLIC_SERVER_URL to the public site URL.',
       );
     }
 
     let postId = '';
     let stateNote = '';
 
-    if (entry.collection === 'projects') {
+    if (placementId === 'google-photos') {
       postId = await uploadGoogleProfileMedia({
         accessToken,
         accountId,
@@ -711,20 +717,21 @@ export async function publishSocialEntry({
         imageUrl,
       });
     } else {
-      // Post text is plain, so an image-upload refusal is not fatal: the update
-      // still publishes through Google's photo-free path.
+      // A Local Post update can be text-only. Only send the image when it is
+      // publicly reachable; Google rejects private source URLs.
+      const updateImageUrl = isPrivateUrl(imageUrl) ? '' : imageUrl;
       let post: { id: string; state: string };
       try {
         post = await publishGoogleProfilePost({
           accessToken,
           accountId,
           callToActionUrl: publicUrl || undefined,
-          imageUrl,
+          imageUrl: updateImageUrl,
           summary: caption,
         });
       } catch (error) {
         const photoProblem = error instanceof Error ? error.message : '';
-        if (!/photo|image|media/i.test(photoProblem)) throw error;
+        if (!updateImageUrl || !/photo|image|media/i.test(photoProblem)) throw error;
         post = await publishGoogleProfilePost({
           accessToken,
           accountId,
@@ -741,7 +748,7 @@ export async function publishSocialEntry({
     }
 
     let message =
-      entry.collection === 'projects'
+      placementId === 'google-photos'
         ? 'Uploaded photo to Google Business Profile.'
         : publicUrl
           ? 'Published update to Google Business Profile.'
@@ -752,6 +759,7 @@ export async function publishSocialEntry({
       collection: entry.collection,
       id: entry.id,
       payload,
+      placement: placementId,
       postId,
       publishedAt,
     });

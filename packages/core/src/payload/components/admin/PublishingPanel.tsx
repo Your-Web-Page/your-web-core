@@ -170,6 +170,12 @@ function PublishingPanelFor({
   const { value: googleProfilePublishedAt } = useField<string>({
     path: 'googleProfilePublishedAt',
   });
+  const { value: googleUpdatesPublishedAt } = useField<string>({
+    path: 'googleUpdatesPublishedAt',
+  });
+  const { value: googlePhotosPublishedAt } = useField<string>({
+    path: 'googlePhotosPublishedAt',
+  });
   const { value: linkedinPublishedAt } = useField<string>({
     path: 'linkedinPublishedAt',
   });
@@ -281,7 +287,13 @@ function PublishingPanelFor({
     if (placement.channel === 'facebook') return facebookPublishedAt ?? '';
     if (placement.channel === 'instagram') return instagramPublishedAt ?? '';
     if (placement.channel === 'linkedin') return linkedinPublishedAt ?? '';
-    return googleProfilePublishedAt ?? '';
+    return (
+      (placement.placement === 'google-updates'
+        ? googleUpdatesPublishedAt
+        : googlePhotosPublishedAt) ||
+      googleProfilePublishedAt ||
+      ''
+    );
   }
 
   function blockedReason(placement: PreviewPlacement): string {
@@ -356,7 +368,9 @@ function PublishingPanelFor({
           ? 'instagramPublishedAt'
           : placement.channel === 'linkedin'
             ? 'linkedinPublishedAt'
-            : 'googleProfilePublishedAt';
+            : placement.placement === 'google-updates'
+              ? 'googleUpdatesPublishedAt'
+              : 'googlePhotosPublishedAt';
     dispatchFields({ type: 'UPDATE', path, value, initialValue: value });
   }
 
@@ -368,7 +382,9 @@ function PublishingPanelFor({
           ? 'instagramPostId'
           : placement.channel === 'linkedin'
             ? 'linkedinPostId'
-            : 'googleProfilePostId';
+            : placement.placement === 'google-updates'
+              ? 'googleUpdatesPostId'
+              : 'googlePhotosPostId';
     dispatchFields({ type: 'UPDATE', path, value, initialValue: value });
   }
 

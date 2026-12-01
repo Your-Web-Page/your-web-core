@@ -185,6 +185,30 @@ export const Post: CollectionConfig = {
       admin: { hidden: true, readOnly: true },
     },
     {
+      name: 'googleUpdatesPostId',
+      type: 'text',
+      access: { read: ({ req }) => Boolean(req.user) },
+      admin: { hidden: true, readOnly: true },
+    },
+    {
+      name: 'googleUpdatesPublishedAt',
+      type: 'date',
+      access: { read: ({ req }) => Boolean(req.user) },
+      admin: { hidden: true, readOnly: true },
+    },
+    {
+      name: 'googlePhotosPostId',
+      type: 'text',
+      access: { read: ({ req }) => Boolean(req.user) },
+      admin: { hidden: true, readOnly: true },
+    },
+    {
+      name: 'googlePhotosPublishedAt',
+      type: 'date',
+      access: { read: ({ req }) => Boolean(req.user) },
+      admin: { hidden: true, readOnly: true },
+    },
+    {
       name: 'linkedinPostId',
       type: 'text',
       access: { read: ({ req }) => Boolean(req.user) },
