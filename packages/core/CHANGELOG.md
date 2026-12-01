@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.14.3
+
+### Patch Changes
+
+- [`5ba3282`](https://github.com/Your-Web-Page/your-web-core/commit/5ba3282044b0413169cbf008f7848931053fa089) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Keep the Payload initialization promise on globalThis. Next can evaluate the CMS client module in more than one server layer during prerendering, and a module-local promise then still initializes Payload twice and re-registers its Mongoose models.
+
 ## 0.14.2
 
 ### Patch Changes
