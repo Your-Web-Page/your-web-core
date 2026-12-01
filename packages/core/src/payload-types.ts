@@ -123,7 +123,6 @@ export type LexicalNodes_48AE6505 =
       | 'post-categories'
       | 'testimonial-sources'
       | 'faq-categories'
-      | 'subscribers'
       | 'users'
       | 'redirects'
       | 'payload-kv'
@@ -189,7 +188,6 @@ export interface Config {
     'faq-categories': FaqCategory;
     media: Media;
     'form-uploads': FormUpload;
-    subscribers: Subscriber;
     users: User;
     redirects: Redirect;
     search: Search;
@@ -217,7 +215,6 @@ export interface Config {
     'faq-categories': FaqCategoriesSelect<false> | FaqCategoriesSelect<true>;
     media: MediaSelect<false> | MediaSelect<true>;
     'form-uploads': FormUploadsSelect<false> | FormUploadsSelect<true>;
-    subscribers: SubscribersSelect<false> | SubscribersSelect<true>;
     users: UsersSelect<false> | UsersSelect<true>;
     redirects: RedirectsSelect<false> | RedirectsSelect<true>;
     search: SearchSelect<false> | SearchSelect<true>;
@@ -238,7 +235,6 @@ export interface Config {
     navigation: Navigation;
     footer: Footer;
     settings: Setting;
-    'social-integration': SocialIntegration;
     'projects-page': ProjectsPage;
     'posts-page': PostsPage;
     'services-page': ServicesPage;
@@ -250,7 +246,6 @@ export interface Config {
     navigation: NavigationSelect<false> | NavigationSelect<true>;
     footer: FooterSelect<false> | FooterSelect<true>;
     settings: SettingsSelect<false> | SettingsSelect<true>;
-    'social-integration': SocialIntegrationSelect<false> | SocialIntegrationSelect<true>;
     'projects-page': ProjectsPageSelect<false> | ProjectsPageSelect<true>;
     'posts-page': PostsPageSelect<false> | PostsPageSelect<true>;
     'services-page': ServicesPageSelect<false> | ServicesPageSelect<true>;
@@ -669,7 +664,6 @@ export interface Project {
   };
   slug: string;
   sortOrder?: number | null;
-  facebookPostId?: string | null;
   facebookPublishedAt?: string | null;
   facebookStoryPostId?: string | null;
   facebookStoryPublishedAt?: string | null;
@@ -746,7 +740,6 @@ export interface Post {
   slug: string;
   author?: (string | null) | User;
   lastSentAt?: string | null;
-  facebookPostId?: string | null;
   facebookPublishedAt?: string | null;
   facebookStoryPostId?: string | null;
   facebookStoryPublishedAt?: string | null;
@@ -1488,26 +1481,7 @@ export interface FormUpload {
   focalX?: number | null;
   focalY?: number | null;
 }
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "subscribers".
- */
-export interface Subscriber {
-  id: string;
-  email: string;
-  status: 'subscribed' | 'unsubscribed';
-  unsubscribeToken: string;
-  createdBy?: {
-    relationTo: 'users';
-    value: string | User;
-  } | null;
-  updatedBy?: {
-    relationTo: 'users';
-    value: string | User;
-  } | null;
-  updatedAt: string;
-  createdAt: string;
-}
+
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "redirects".
@@ -1804,10 +1778,6 @@ export interface PayloadLockedDocument {
     | ({
         relationTo: 'form-uploads';
         value: string | FormUpload;
-      } | null)
-    | ({
-        relationTo: 'subscribers';
-        value: string | Subscriber;
       } | null)
     | ({
         relationTo: 'users';
@@ -2254,7 +2224,6 @@ export interface ProjectsSelect<T extends boolean = true> {
       };
   slug?: T;
   sortOrder?: T;
-  facebookPostId?: T;
   facebookPublishedAt?: T;
   facebookStoryPostId?: T;
   facebookStoryPublishedAt?: T;
@@ -2305,7 +2274,6 @@ export interface PostsSelect<T extends boolean = true> {
   slug?: T;
   author?: T;
   lastSentAt?: T;
-  facebookPostId?: T;
   facebookPublishedAt?: T;
   facebookStoryPostId?: T;
   facebookStoryPublishedAt?: T;
@@ -2623,19 +2591,7 @@ export interface FormUploadsSelect<T extends boolean = true> {
   focalX?: T;
   focalY?: T;
 }
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "subscribers_select".
- */
-export interface SubscribersSelect<T extends boolean = true> {
-  email?: T;
-  status?: T;
-  unsubscribeToken?: T;
-  createdBy?: T;
-  updatedBy?: T;
-  updatedAt?: T;
-  createdAt?: T;
-}
+
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "users_select".
@@ -3316,99 +3272,7 @@ export interface Setting {
   updatedAt?: string | null;
   createdAt?: string | null;
 }
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "social-integration".
- */
-export interface SocialIntegration {
-  id: string;
-  meta?: {
-    enabled?: boolean | null;
-    /**
-     * Meta for Developers → your app → App settings → Basic.
-     */
-    appId?: string | null;
-    appSecret?: string | null;
-    facebook?: {
-      enabled?: boolean | null;
-      accessToken?: string | null;
-      accountId?: string | null;
-      accountName?: string | null;
-      availableAccounts?:
-        | {
-            [k: string]: unknown;
-          }
-        | unknown[]
-        | string
-        | number
-        | boolean
-        | null;
-    };
-    instagram?: {
-      enabled?: boolean | null;
-      accessToken?: string | null;
-      accountId?: string | null;
-      accountName?: string | null;
-      availableAccounts?:
-        | {
-            [k: string]: unknown;
-          }
-        | unknown[]
-        | string
-        | number
-        | boolean
-        | null;
-    };
-  };
-  linkedin?: {
-    enabled?: boolean | null;
-    /**
-     * LinkedIn Developer Portal → your app → Auth → Client ID.
-     */
-    clientId?: string | null;
-    clientSecret?: string | null;
-    accessToken?: string | null;
-    accountId?: string | null;
-    accountName?: string | null;
-    availableAccounts?:
-      | {
-          [k: string]: unknown;
-        }
-      | unknown[]
-      | string
-      | number
-      | boolean
-      | null;
-  };
-  googleProfile?: {
-    enabled?: boolean | null;
-    clientId?: string | null;
-    clientSecret?: string | null;
-    accountId?: string | null;
-    accountName?: string | null;
-    availableAccounts?:
-      | {
-          [k: string]: unknown;
-        }
-      | unknown[]
-      | string
-      | number
-      | boolean
-      | null;
-    accessToken?: string | null;
-    refreshToken?: string | null;
-  };
-  createdBy?: {
-    relationTo: 'users';
-    value: string | User;
-  } | null;
-  updatedBy?: {
-    relationTo: 'users';
-    value: string | User;
-  } | null;
-  updatedAt?: string | null;
-  createdAt?: string | null;
-}
+
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "projects-page".
@@ -3846,65 +3710,7 @@ export interface SettingsSelect<T extends boolean = true> {
   createdAt?: T;
   globalType?: T;
 }
-/**
- * This interface was referenced by `Config`'s JSON-Schema
- * via the `definition` "social-integration_select".
- */
-export interface SocialIntegrationSelect<T extends boolean = true> {
-  meta?:
-    | T
-    | {
-        enabled?: T;
-        appId?: T;
-        appSecret?: T;
-        facebook?:
-          | T
-          | {
-              enabled?: T;
-              accessToken?: T;
-              accountId?: T;
-              accountName?: T;
-              availableAccounts?: T;
-            };
-        instagram?:
-          | T
-          | {
-              enabled?: T;
-              accessToken?: T;
-              accountId?: T;
-              accountName?: T;
-              availableAccounts?: T;
-            };
-      };
-  linkedin?:
-    | T
-    | {
-        enabled?: T;
-        clientId?: T;
-        clientSecret?: T;
-        accessToken?: T;
-        accountId?: T;
-        accountName?: T;
-        availableAccounts?: T;
-      };
-  googleProfile?:
-    | T
-    | {
-        enabled?: T;
-        clientId?: T;
-        clientSecret?: T;
-        accountId?: T;
-        accountName?: T;
-        availableAccounts?: T;
-        accessToken?: T;
-        refreshToken?: T;
-      };
-  createdBy?: T;
-  updatedBy?: T;
-  updatedAt?: T;
-  createdAt?: T;
-  globalType?: T;
-}
+
 /**
  * This interface was referenced by `Config`'s JSON-Schema
  * via the `definition` "projects-page_select".
@@ -4121,7 +3927,6 @@ export interface CollectionQueryWidget {
       | 'faq-categories'
       | 'media'
       | 'form-uploads'
-      | 'subscribers'
       | 'users'
       | 'redirects'
       | 'search'
@@ -4163,7 +3968,6 @@ export interface ActivityWidget {
           | 'faq-categories'
           | 'media'
           | 'form-uploads'
-          | 'subscribers'
           | 'users'
           | 'redirects'
           | 'search'

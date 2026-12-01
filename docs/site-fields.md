@@ -48,8 +48,3 @@ Resolve a stored link with the site's resolver. Core's `resolveLink` handles the
 built-in collections and sections; a custom group collection needs the site's
 own resolver or a relationship expanded into a URL before rendering.
 
-## Publishing overrides
-
-`createSiteCollection` adds `publishingOverrides` automatically. Replace it by
-supplying a field with that exact name. See
-[publishing-policy.md](./publishing-policy.md).

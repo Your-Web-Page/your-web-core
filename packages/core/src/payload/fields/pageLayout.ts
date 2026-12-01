@@ -192,13 +192,7 @@ export const pageLayoutField: Field = {
           interfaceName: 'PostsBlock',
           admin: { disableBlockName: true },
           labels: { singular: 'Posts listing', plural: 'Posts listings' },
-          fields: [
-            {
-              name: 'showSubscribe',
-              type: 'checkbox',
-              label: 'Show subscribe form',
-            },
-          ],
+          fields: [],
         },
         {
           slug: 'sitemap',

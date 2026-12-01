@@ -305,7 +305,6 @@ export function coreUpload(): NonNullable<Config['upload']> {
   };
 }
 
-export const coreJobs: NonNullable<Config['jobs']> = {};
 
 /** Keep Payload's generated schema in the site's ignored build cache. */
 export function coreTypescript(): NonNullable<Config['typescript']> {

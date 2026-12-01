@@ -4,8 +4,8 @@ Shared Payload backend for Your Web Page sites.
 
 `@your-web-page/yourweb-core` owns the backend implementation: the Payload config factory,
 collections, globals, fields, plugins, access rules, CMS read layer, cache and
-revalidation plans, routing model, seed engine, forms, email, media, social
-publishing, SEO, schema and security helpers. A site supplies its brand, admin
+revalidation plans, routing model, seed engine, forms, email, media, SEO,
+schema and security helpers. A site supplies its brand, admin
 panel and component paths, database adapter, content pack, MCP copy and any
 deliberate additions.
 
@@ -30,10 +30,9 @@ reference for the small surface that remains site-owned.
 - `@your-web-page/yourweb-core/routing` — configurable section route model.
 - `@your-web-page/yourweb-core/lib/*` — the backend libraries, including `cms`, `email`,
   `forms`, `http`, `lexical`, `macros`, `maps`, `media`, `posts`, `preview`,
-  `schema`, `seo`, `site`, `socials` and `utils`.
+  `schema`, `seo`, `site` and `utils`.
 - `@your-web-page/yourweb-core/lib/http/routes/*` — the Next route handlers for search,
-  admin session/document lookup, draft mode, post subscription and sending,
-  social OAuth, social publishing, image conversion and cache invalidation.
+  admin session/document lookup, draft mode and cache invalidation.
 - `@your-web-page/yourweb-core/payload/*` — collections, globals, fields, plugins, endpoints,
   admin route factories and the seed engine.
 - `@your-web-page/yourweb-core/payload/api` — one catch-all for Payload REST + GraphQL.
