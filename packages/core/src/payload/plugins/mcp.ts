@@ -56,7 +56,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
       },
       posts: {
         description:
-          'Posts: title, excerpt, category, tags, publishDate/isoDate, readTime and lexical rich-text content. Each post can be emailed to subscribers via sendPost, and published to Facebook, Instagram, LinkedIn or Google Business Profile updates via publishToSocial. Drafts and scheduled publish are supported.',
+          'Posts: title, excerpt, category, tags, publishDate/isoDate, readTime and lexical rich-text content. Each post can be emailed to subscribers via sendPost, and published to Facebook or Instagram feeds and stories, LinkedIn or Google Business Profile updates via publishToSocial. Pass placement for stories. Drafts and scheduled publish are supported.',
       },
       services: {
         description:
@@ -64,7 +64,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
       },
       projects: {
         description:
-          'Projects: type (relationship to project-types), tags, role, summary, challenge, approach and outcomes. Each entry can be published to Facebook, Instagram, LinkedIn, Google Business Profile updates, or Google Business photos via publishToSocial. Pass placement google-updates or google-photos for Google. The Publishing tab in the admin shows each destination status.',
+          'Projects: type (relationship to project-types), tags, role, summary, challenge, approach and outcomes. Each entry can be published to Facebook or Instagram feeds and stories, LinkedIn, Google Business Profile updates, or Google Business photos via publishToSocial. Pass placement for stories or Google (facebook-story, instagram-story, google-updates, google-photos). The Publishing tab in the admin shows each destination status.',
       },
       'project-types': {
         description:
@@ -198,7 +198,9 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
                 updatedAt: true,
                 lastSentAt: true,
                 facebookPublishedAt: true,
+                facebookStoryPublishedAt: true,
                 instagramPublishedAt: true,
+                instagramStoryPublishedAt: true,
                 linkedinPublishedAt: true,
                 googleProfilePublishedAt: true,
                 googleUpdatesPublishedAt: true,
@@ -219,7 +221,9 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
                 _status: true,
                 updatedAt: true,
                 facebookPublishedAt: true,
+                facebookStoryPublishedAt: true,
                 instagramPublishedAt: true,
+                instagramStoryPublishedAt: true,
                 linkedinPublishedAt: true,
                 googleProfilePublishedAt: true,
                 googleUpdatesPublishedAt: true,
@@ -241,7 +245,9 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
                   _status: true,
                   updatedAt: true,
                   facebookPublishedAt: true,
+                  facebookStoryPublishedAt: true,
                   instagramPublishedAt: true,
+                  instagramStoryPublishedAt: true,
                   linkedinPublishedAt: true,
                   googleProfilePublishedAt: true,
                   googleUpdatesPublishedAt: true,
@@ -584,7 +590,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
 
       publishToSocial: defineTool({
         description:
-          'Publish a post, project or registered site collection entry to Facebook, Instagram, LinkedIn, or Google Business Profile. The entry must already be published (not a draft) and its placement must be enabled in the publishing policy. The image fallback chain is: entry image → entry SEO image → group default → Settings SEO image → /og-default.jpg. Google Business Profile requires placement: google-updates creates a Local Post and google-photos uploads a business photo. Saves the placement-specific platform postId and timestamp on the document.',
+          'Publish a post, project or registered site collection entry to Facebook, Instagram, LinkedIn, or Google Business Profile. The entry must already be published (not a draft) and its placement must be enabled in the publishing policy. The image fallback chain is: entry image → entry SEO image → group default → Settings SEO image → /og-default.jpg. Pass placement for Facebook/Instagram stories. Google Business Profile requires placement: google-updates creates a Local Post and google-photos uploads a business photo. Saves the placement-specific platform postId and timestamp on the document.',
         annotations: { destructiveHint: false, idempotentHint: false, openWorldHint: true },
         input: {
           type: 'object',
@@ -609,7 +615,7 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
               type: 'string',
               enum: PUBLISHING_PLACEMENT_IDS,
               description:
-                'Required for Google Business Profile. Use google-updates for a Local Post and google-photos for a business photo. Optional for the other channels, which default to their feed placement.',
+                'Optional for feeds. Use facebook-story or instagram-story for a Story. Required for Google Business Profile: google-updates for a Local Post, google-photos for a business photo.',
             },
           },
           required: ['id', 'collection', 'channel'],

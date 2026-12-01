@@ -141,6 +141,18 @@ export const Projects: CollectionConfig = {
       admin: { hidden: true, readOnly: true },
     },
     {
+      name: 'facebookStoryPostId',
+      type: 'text',
+      access: { read: ({ req }) => Boolean(req.user) },
+      admin: { hidden: true, readOnly: true },
+    },
+    {
+      name: 'facebookStoryPublishedAt',
+      type: 'date',
+      access: { read: ({ req }) => Boolean(req.user) },
+      admin: { hidden: true, readOnly: true },
+    },
+    {
       name: 'instagramPostId',
       type: 'text',
       access: { read: ({ req }) => Boolean(req.user) },
@@ -148,6 +160,18 @@ export const Projects: CollectionConfig = {
     },
     {
       name: 'instagramPublishedAt',
+      type: 'date',
+      access: { read: ({ req }) => Boolean(req.user) },
+      admin: { hidden: true, readOnly: true },
+    },
+    {
+      name: 'instagramStoryPostId',
+      type: 'text',
+      access: { read: ({ req }) => Boolean(req.user) },
+      admin: { hidden: true, readOnly: true },
+    },
+    {
+      name: 'instagramStoryPublishedAt',
       type: 'date',
       access: { read: ({ req }) => Boolean(req.user) },
       admin: { hidden: true, readOnly: true },

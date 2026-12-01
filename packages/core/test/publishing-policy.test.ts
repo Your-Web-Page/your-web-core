@@ -37,10 +37,11 @@ test('the placement catalog keeps feed, story and photo destinations separate', 
   assert.equal(isPublishingPlacement('google-images'), false);
   assert.equal(isPublishingPlacementAvailable('projects', 'google-photos'), true);
   assert.equal(isPublishingPlacementAvailable('posts', 'google-photos'), false);
-  assert.equal(isPublishingPlacementAvailable('press', 'facebook-story'), false);
+  assert.equal(isPublishingPlacementAvailable('press', 'facebook-story'), true);
+  assert.equal(isPublishingPlacementAvailable('press', 'instagram-story'), true);
   assert.match(
-    publishingPlacementUnavailableReason('press', 'instagram-story'),
-    /adapter/,
+    publishingPlacementUnavailableReason('press', 'google-photos'),
+    /Projects only/,
   );
 });
 

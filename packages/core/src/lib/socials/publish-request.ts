@@ -25,7 +25,9 @@ import {
 import { getCollectionPublishingPolicy } from '../publishing/registry.js';
 import {
   publishFacebookPagePhoto,
+  publishFacebookPhotoStory,
   publishInstagramImage,
+  publishInstagramStory,
 } from './meta-publish.js';
 import {
   describeGooglePostState,
@@ -445,9 +447,13 @@ async function saveSocialStatus({
 }): Promise<boolean> {
   const data =
     channel === 'facebook'
-      ? { facebookPostId: postId, facebookPublishedAt: publishedAt }
+      ? placement === 'facebook-story'
+        ? { facebookStoryPostId: postId, facebookStoryPublishedAt: publishedAt }
+        : { facebookPostId: postId, facebookPublishedAt: publishedAt }
       : channel === 'instagram'
-        ? { instagramPostId: postId, instagramPublishedAt: publishedAt }
+        ? placement === 'instagram-story'
+          ? { instagramStoryPostId: postId, instagramStoryPublishedAt: publishedAt }
+          : { instagramPostId: postId, instagramPublishedAt: publishedAt }
         : channel === 'linkedin'
           ? { linkedinPostId: postId, linkedinPublishedAt: publishedAt }
           : placement === 'google-photos'
@@ -803,6 +809,35 @@ export async function publishSocialEntry({
       );
     }
 
+    if (placementId === 'facebook-story') {
+      const storyImage = await fetchImage(imageUrl, entry.imageLabel);
+      const postId = await publishFacebookPhotoStory({
+        accessToken: socialChannel.accessToken,
+        bytes: storyImage.bytes,
+        contentType: storyImage.contentType,
+        filename: storyImage.filename,
+        pageId: socialChannel.accountId,
+      });
+      const statusSaved = await saveSocialStatus({
+        channel,
+        collection: entry.collection,
+        id: entry.id,
+        payload,
+        placement: placementId,
+        postId,
+        publishedAt,
+      });
+      const message = statusSaved
+        ? 'Published story to Facebook.'
+        : 'Published story to Facebook. The story is live, but its publish status could not be saved. Check the Page before retrying.';
+      return {
+        message,
+        postId,
+        publishedAt,
+        ...(statusSaved ? {} : { warning: true }),
+      };
+    }
+
     const imageFile = await fetchImage(imageUrl, entry.imageLabel);
     const postId = await publishFacebookPagePhoto({
       accessToken: socialChannel.accessToken,
@@ -846,10 +881,13 @@ export async function publishSocialEntry({
     !image.mimeType ||
     image.mimeType === 'image/jpeg' ||
     image.mimeType === 'image/jpg';
+  const isInstagramStory = placementId === 'instagram-story';
   const aspectRatio =
     image.width && image.height ? image.width / image.height : null;
   const aspectOk =
-    aspectRatio === null || (aspectRatio >= 0.8 && aspectRatio <= 1.91);
+    isInstagramStory ||
+    aspectRatio === null ||
+    (aspectRatio >= 0.8 && aspectRatio <= 1.91);
   const sizeOk =
     !image.filesize || image.filesize <= INSTAGRAM_IMAGE_MAX_BYTES;
   const needsConversion =
@@ -883,25 +921,34 @@ export async function publishSocialEntry({
     }
   }
 
-  const postId = await publishInstagramImage({
-    accessToken: socialChannel.accessToken,
-    caption,
-    imageUrl: instagramImageUrl,
-    instagramUserId: socialChannel.accountId,
-  });
+  const postId = isInstagramStory
+    ? await publishInstagramStory({
+        accessToken: socialChannel.accessToken,
+        imageUrl: instagramImageUrl,
+        instagramUserId: socialChannel.accountId,
+      })
+    : await publishInstagramImage({
+        accessToken: socialChannel.accessToken,
+        caption,
+        imageUrl: instagramImageUrl,
+        instagramUserId: socialChannel.accountId,
+      });
   const statusSaved = await saveSocialStatus({
     channel,
     collection: entry.collection,
     id: entry.id,
     payload,
+    placement: placementId,
     postId,
     publishedAt,
   });
 
   return {
     message: statusSaved
-      ? 'Published to Instagram.'
-      : 'Published to Instagram. The post is live, but its publish status could not be saved. Check the account before retrying.',
+      ? isInstagramStory
+        ? 'Published story to Instagram.'
+        : 'Published to Instagram.'
+      : `Published ${isInstagramStory ? 'story ' : ''}to Instagram. The post is live, but its publish status could not be saved. Check the account before retrying.`,
     postId,
     publishedAt,
     ...(statusSaved ? {} : { warning: true }),

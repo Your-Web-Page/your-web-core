@@ -36,6 +36,7 @@ function placementFields(
   label: string,
   defaults?: PlacementOverride,
   adapterNote?: string,
+  unusedTextNote?: string,
 ): Field[] {
   return [
     {
@@ -55,9 +56,12 @@ function placementFields(
     {
       name: 'text',
       type: 'textarea',
-      label: 'Default text',
+      label: unusedTextNote ? 'Default text (not used for stories)' : 'Default text',
       admin: {
-        description: [TEXT_HELP, adapterNote].filter(Boolean).join(' '),
+        description: [TEXT_HELP, adapterNote, unusedTextNote]
+          .filter(Boolean)
+          .join(' '),
+        ...(unusedTextNote ? { hidden: true } : {}),
       },
       ...(defaults?.text ? { defaultValue: defaults.text } : {}),
     },
@@ -80,12 +84,13 @@ function placementGroup(
   label: string,
   defaults?: PlacementOverride,
   adapterNote?: string,
+  unusedTextNote?: string,
 ): Field {
   return {
     name,
     type: 'group',
     label,
-    fields: placementFields(label, defaults, adapterNote),
+    fields: placementFields(label, defaults, adapterNote, unusedTextNote),
   };
 }
 
@@ -211,6 +216,7 @@ export function createPublishingDefaultsGlobal(
           PUBLISHING_PLACEMENTS['facebook-story'].label,
           placementDefaults('facebook-story'),
           adapterNote('facebook-story'),
+          'Stories publish the image only; this text is not sent.',
         ),
       ],
     },
@@ -227,6 +233,7 @@ export function createPublishingDefaultsGlobal(
           PUBLISHING_PLACEMENTS['instagram-story'].label,
           placementDefaults('instagram-story'),
           adapterNote('instagram-story'),
+          'Stories publish the image only; this text is not sent.',
         ),
       ],
     },

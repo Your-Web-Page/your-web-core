@@ -164,8 +164,14 @@ function PublishingPanelFor({
   const { value: facebookPublishedAt } = useField<string>({
     path: 'facebookPublishedAt',
   });
+  const { value: facebookStoryPublishedAt } = useField<string>({
+    path: 'facebookStoryPublishedAt',
+  });
   const { value: instagramPublishedAt } = useField<string>({
     path: 'instagramPublishedAt',
+  });
+  const { value: instagramStoryPublishedAt } = useField<string>({
+    path: 'instagramStoryPublishedAt',
   });
   const { value: googleProfilePublishedAt } = useField<string>({
     path: 'googleProfilePublishedAt',
@@ -284,8 +290,16 @@ function PublishingPanelFor({
 
   function previousFor(placement: PreviewPlacement): string {
     if (placement.channel === 'email') return lastSentAt ?? '';
-    if (placement.channel === 'facebook') return facebookPublishedAt ?? '';
-    if (placement.channel === 'instagram') return instagramPublishedAt ?? '';
+    if (placement.channel === 'facebook') {
+      return (placement.placement === 'facebook-story'
+        ? facebookStoryPublishedAt
+        : facebookPublishedAt) ?? '';
+    }
+    if (placement.channel === 'instagram') {
+      return (placement.placement === 'instagram-story'
+        ? instagramStoryPublishedAt
+        : instagramPublishedAt) ?? '';
+    }
     if (placement.channel === 'linkedin') return linkedinPublishedAt ?? '';
     return (
       (placement.placement === 'google-updates'
@@ -363,9 +377,13 @@ function PublishingPanelFor({
   function dispatchPublishedAt(placement: PreviewPlacement, value: string) {
     const path =
       placement.channel === 'facebook'
-        ? 'facebookPublishedAt'
+        ? placement.placement === 'facebook-story'
+          ? 'facebookStoryPublishedAt'
+          : 'facebookPublishedAt'
         : placement.channel === 'instagram'
-          ? 'instagramPublishedAt'
+          ? placement.placement === 'instagram-story'
+            ? 'instagramStoryPublishedAt'
+            : 'instagramPublishedAt'
           : placement.channel === 'linkedin'
             ? 'linkedinPublishedAt'
             : placement.placement === 'google-updates'
@@ -377,9 +395,13 @@ function PublishingPanelFor({
   function dispatchPostId(placement: PreviewPlacement, value: string) {
     const path =
       placement.channel === 'facebook'
-        ? 'facebookPostId'
+        ? placement.placement === 'facebook-story'
+          ? 'facebookStoryPostId'
+          : 'facebookPostId'
         : placement.channel === 'instagram'
-          ? 'instagramPostId'
+          ? placement.placement === 'instagram-story'
+            ? 'instagramStoryPostId'
+            : 'instagramPostId'
           : placement.channel === 'linkedin'
             ? 'linkedinPostId'
             : placement.placement === 'google-updates'
@@ -437,7 +459,9 @@ function PublishingPanelFor({
 
       const { response, result } = await postJson(endpoint, {
         ...(isProject || isGroup ? { collection: effectiveCollection } : {}),
-        caption: caption.trim() || active.text,
+        ...(active.placement.endsWith('-story')
+          ? {}
+          : { caption: caption.trim() || active.text }),
         ...(active.imageId !== undefined ? { imageId: active.imageId } : {}),
         channel: apiChannel(active.channel),
         id,
@@ -747,6 +771,25 @@ function PublishingPanelFor({
                         title={`${preview.title} email preview`}
                       />
                     </details>
+                  ) : null}
+                </div>
+              ) : active.placement.endsWith('-story') ? (
+                <div>
+                  <Banner type="warning">
+                    Facebook and Instagram stories publish the image only. Caption text
+                    is not used on a story.
+                  </Banner>
+                  {active.imageUrl ? (
+                    <img
+                      alt={`${preview.title} ${active.label} preview`}
+                      src={active.imageUrl}
+                      style={{
+                        borderRadius: 4,
+                        marginTop: 14,
+                        maxHeight: 260,
+                        maxWidth: '100%',
+                      }}
+                    />
                   ) : null}
                 </div>
               ) : (

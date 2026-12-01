@@ -7,6 +7,10 @@ import { registerCollectionPublishingPolicies } from '../src/lib/publishing/regi
 import { getSiteCollectionDefinition } from '../src/payload/site-collection-registry.js';
 import { registerSiteCollectionDefinitions } from '../src/payload/site-collection-registry.js';
 import { publishSocialEntry } from '../src/lib/socials/publish-request.js';
+import {
+  publishFacebookPhotoStory,
+  publishInstagramStory,
+} from '../src/lib/socials/meta-publish.js';
 
 const entry = {
   collection: 'posts',
@@ -287,3 +291,186 @@ test('social publishing refuses copy over the placement limit', async () => {
       /limit is 2200/.test(error.message) && error.status === 400,
   );
 });
+
+test('story adapters use the Facebook and Instagram story endpoints', async () => {
+  const originalFetch = globalThis.fetch;
+  const requests: string[] = [];
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    requests.push(`${url.pathname}${url.search}`);
+    if (url.pathname.endsWith('/photo_stories')) {
+      return Response.json({ post_id: 'facebook-story-1' });
+    }
+    if (url.pathname.endsWith('/photos')) {
+      return Response.json({ id: 'facebook-photo-1' });
+    }
+    if (url.pathname.endsWith('/media_publish')) {
+      return Response.json({ id: 'instagram-story-1' });
+    }
+    if (url.pathname.endsWith('/media')) {
+      return Response.json({ id: 'instagram-container-1' });
+    }
+    if (url.pathname.endsWith('container-1')) {
+      return Response.json({ status_code: 'FINISHED' });
+    }
+    throw new Error(`Unexpected story endpoint: ${url.pathname}`);
+  }) as typeof fetch;
+
+  try {
+    const facebook = await publishFacebookPhotoStory({
+      accessToken: 'facebook-token',
+      bytes: new Uint8Array([1, 2, 3]),
+      contentType: 'image/png',
+      filename: 'story.png',
+      pageId: 'page-1',
+    });
+    const instagram = await publishInstagramStory({
+      accessToken: 'instagram-token',
+      imageUrl: 'https://example.com/story.jpg',
+      instagramUserId: 'instagram-1',
+    });
+
+    assert.equal(facebook, 'facebook-story-1');
+    assert.equal(instagram, 'instagram-story-1');
+    assert.ok(requests.some((request) => request.includes('/page-1/photos')));
+    assert.ok(requests.some((request) => request.includes('/page-1/photo_stories')));
+    const instagramContainer = requests.find((request) =>
+      request.includes('/instagram-1/media?'),
+    );
+    assert.match(instagramContainer ?? '', /media_type=STORIES/);
+    } finally {
+    globalThis.fetch = originalFetch;
+  }
+});
+
+test('a Facebook story records its own status instead of the feed status', async () => {
+  registerCollectionPublishingPolicies({
+    posts: { placements: { 'facebook-story': { enabled: true } } },
+  });
+
+  const updates: Array<{ data: Record<string, unknown> }> = [];
+  const payload = {
+    findGlobal: async ({ slug }: { slug: string }) => {
+      if (slug === 'social-integration') {
+        return {
+          meta: {
+            enabled: true,
+            facebook: { accessToken: 'facebook-token', accountId: 'page-1', enabled: true },
+          },
+        };
+      }
+      return {};
+    },
+    find: async () => {
+      throw new Error('No macros in this test.');
+    },
+    logger: { error: () => undefined },
+    update: async (args: { data: Record<string, unknown> }) => {
+      updates.push(args);
+      return {};
+    },
+  } as never;
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    if (url.pathname === '/story.png') {
+      return new Response(new Uint8Array([1, 2, 3]), {
+        headers: { 'content-type': 'image/png' },
+      });
+    }
+    if (url.pathname.endsWith('/photo_stories')) {
+      return Response.json({ post_id: 'facebook-story-1' });
+    }
+    if (url.pathname.endsWith('/photos')) {
+      return Response.json({ id: 'facebook-photo-1' });
+    }
+    throw new Error(`Unexpected Facebook story endpoint: ${url.pathname}`);
+  }) as typeof fetch;
+
+  try {
+    await publishSocialEntry({
+      base: 'https://example.com',
+      channel: 'facebook',
+      entry: {
+        ...entry,
+        image: { id: 'media-1', url: 'https://example.com/story.png' },
+      },
+      payload,
+      placement: 'facebook-story',
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  const storyUpdate = updates.find((item) => 'facebookStoryPostId' in item.data);
+  assert.equal(storyUpdate?.data.facebookStoryPostId, 'facebook-story-1');
+  assert.equal('facebookPostId' in (storyUpdate?.data ?? {}), false);
+  registerCollectionPublishingPolicies(undefined);
+});
+
+test('an Instagram story records its own status instead of the feed status', async () => {
+  registerCollectionPublishingPolicies({
+    posts: { placements: { 'instagram-story': { enabled: true } } },
+  });
+
+  const updates: Array<{ data: Record<string, unknown> }> = [];
+  const payload = {
+    findGlobal: async ({ slug }: { slug: string }) => {
+      if (slug === 'social-integration') {
+        return {
+          meta: {
+            enabled: true,
+            instagram: { accessToken: 'instagram-token', accountId: 'instagram-1', enabled: true },
+          },
+        };
+      }
+      return {};
+    },
+    find: async () => {
+      throw new Error('No macros in this test.');
+    },
+    logger: { error: () => undefined },
+    update: async (args: { data: Record<string, unknown> }) => {
+      updates.push(args);
+      return {};
+    },
+  } as never;
+
+  const originalFetch = globalThis.fetch;
+  globalThis.fetch = (async (input: RequestInfo | URL) => {
+    const url = new URL(String(input));
+    if (url.pathname.endsWith('/media_publish')) {
+      return Response.json({ id: 'instagram-story-1' });
+    }
+    if (url.pathname.endsWith('/media')) {
+      return Response.json({ id: 'instagram-container-1' });
+    }
+    if (url.pathname.endsWith('container-1')) {
+      return Response.json({ status_code: 'FINISHED' });
+    }
+    throw new Error(`Unexpected Instagram story endpoint: ${url.pathname}`);
+  }) as typeof fetch;
+
+  try {
+    await publishSocialEntry({
+      base: 'https://example.com',
+      channel: 'instagram',
+      entry: {
+        ...entry,
+        image: { id: 'media-1', url: 'https://example.com/story.png' },
+      },
+      payload,
+      placement: 'instagram-story',
+    });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  const storyUpdate = updates.find((item) => 'instagramStoryPostId' in item.data);
+  assert.equal(storyUpdate?.data.instagramStoryPostId, 'instagram-story-1');
+  assert.equal('instagramPostId' in (storyUpdate?.data ?? {}), false);
+  registerCollectionPublishingPolicies(undefined);
+});
+
+

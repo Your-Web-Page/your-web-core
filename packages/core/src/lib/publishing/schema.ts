@@ -19,8 +19,12 @@ export function publishingStatusFields(): Field[] {
     { name: 'lastSentAt', type: 'date', label: 'Last sent for email', access, admin: { hidden: true, readOnly: true } },
     { name: 'facebookPostId', type: 'text', access, admin: { hidden: true, readOnly: true } },
     { name: 'facebookPublishedAt', type: 'date', access, admin: { hidden: true, readOnly: true } },
+    { name: 'facebookStoryPostId', type: 'text', access, admin: { hidden: true, readOnly: true } },
+    { name: 'facebookStoryPublishedAt', type: 'date', access, admin: { hidden: true, readOnly: true } },
     { name: 'instagramPostId', type: 'text', access, admin: { hidden: true, readOnly: true } },
     { name: 'instagramPublishedAt', type: 'date', access, admin: { hidden: true, readOnly: true } },
+    { name: 'instagramStoryPostId', type: 'text', access, admin: { hidden: true, readOnly: true } },
+    { name: 'instagramStoryPublishedAt', type: 'date', access, admin: { hidden: true, readOnly: true } },
     // Legacy Google status, kept so existing entries keep their history.
     { name: 'googleProfilePostId', type: 'text', access, admin: { hidden: true, readOnly: true } },
     { name: 'googleProfilePublishedAt', type: 'date', access, admin: { hidden: true, readOnly: true } },

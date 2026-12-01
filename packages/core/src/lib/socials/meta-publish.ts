@@ -292,6 +292,58 @@ export async function publishFacebookPagePhoto({
   return postId || readId(result);
 }
 
+/** Upload a photo privately and publish it as a Facebook Page story. */
+export async function publishFacebookPhotoStory({
+  accessToken,
+  bytes,
+  contentType,
+  filename,
+  pageId,
+}: {
+  accessToken: string;
+  bytes: Uint8Array;
+  contentType: string;
+  filename: string;
+  pageId: string;
+}): Promise<string> {
+  const photo = await withMetaRetry(
+    async () => {
+      const form = new FormData();
+      form.set('access_token', accessToken);
+      form.set('published', 'false');
+      const imageBuffer = new Uint8Array(bytes).buffer;
+      form.set('source', new Blob([imageBuffer], { type: contentType }), filename);
+
+      let response: Response;
+      try {
+        response = await fetch(`${GRAPH_BASE}/${pageId}/photos`, {
+          cache: 'no-store',
+          method: 'POST',
+          body: form,
+          signal: AbortSignal.timeout(META_PUBLISH_TIMEOUT_MS),
+        });
+      } catch (error) {
+        throw networkFailure(error);
+      }
+
+      return readGraphResponse(response);
+    },
+    { retryNetwork: false },
+  );
+
+  const photoId = typeof photo.id === 'string' ? photo.id : '';
+  if (!photoId) throw new Error('Facebook did not return an uploaded photo ID.');
+
+  const story = await graphRequest(
+    `${pageId}/photo_stories`,
+    { access_token: accessToken, photo_id: photoId },
+    'POST',
+    { retryNetwork: false },
+  );
+
+  return typeof story.post_id === 'string' ? story.post_id : readId(story);
+}
+
 /** waitForInstagramContainer. */
 async function waitForInstagramContainer({
   accessToken,
@@ -327,17 +379,19 @@ async function waitForInstagramContainer({
   );
 }
 
-/** Create an Instagram media container, wait for processing, and publish it to the feed. */
+/** Create an Instagram media container, wait for processing, and publish it. */
 export async function publishInstagramImage({
   accessToken,
   caption,
   imageUrl,
   instagramUserId,
+  mediaType,
 }: {
   accessToken: string;
   caption: string;
   imageUrl: string;
   instagramUserId: string;
+  mediaType?: 'STORIES';
 }): Promise<string> {
   for (let attempt = 0; attempt < INSTAGRAM_CONTAINER_ATTEMPTS_TOTAL; attempt += 1) {
     // Recreating an unpublished container is harmless, so a network failure
@@ -347,8 +401,9 @@ export async function publishInstagramImage({
       `${instagramUserId}/media`,
       {
         access_token: accessToken,
-        caption,
-        image_url: imageUrl,
+        ...(mediaType === 'STORIES'
+          ? { image_url: imageUrl, media_type: 'STORIES' }
+          : { caption, image_url: imageUrl }),
       },
       'POST',
       { retryNetwork: true },
@@ -382,4 +437,23 @@ export async function publishInstagramImage({
   }
 
   throw new Error('Instagram could not prepare the image for publishing. Try again in a minute.');
+}
+
+/** Publish an image as an Instagram story (no caption). */
+export async function publishInstagramStory({
+  accessToken,
+  imageUrl,
+  instagramUserId,
+}: {
+  accessToken: string;
+  imageUrl: string;
+  instagramUserId: string;
+}): Promise<string> {
+  return publishInstagramImage({
+    accessToken,
+    caption: '',
+    imageUrl,
+    instagramUserId,
+    mediaType: 'STORIES',
+  });
 }

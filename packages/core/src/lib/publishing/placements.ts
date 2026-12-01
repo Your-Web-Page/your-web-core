@@ -136,7 +136,9 @@ export function isPublishingPlacementAvailable(
 ): boolean {
   if (
     placement === 'facebook-feed' ||
+    placement === 'facebook-story' ||
     placement === 'instagram-feed' ||
+    placement === 'instagram-story' ||
     placement === 'google-updates' ||
     placement === 'linkedin-feed'
   ) {
@@ -156,12 +158,7 @@ export function publishingPlacementUnavailableReason(
       ? ''
       : 'Google Business Profile photos currently upload for Projects only.';
   }
-  if (placement === 'facebook-story') {
-    return 'No Facebook story adapter is connected yet.';
-  }
-  if (placement === 'instagram-story') {
-    return 'No Instagram story adapter is connected yet.';
-  }
+
   if (placement === 'email-feed') {
     return 'Subscriber email is available for Posts only.';
   }
