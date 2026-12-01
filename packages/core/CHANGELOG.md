@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.14.2
+
+### Patch Changes
+
+- [`5b6b353`](https://github.com/Your-Web-Page/your-web-core/commit/5b6b353a1f9fbc11ec7d14b5f86521ced3e3dd24) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Import the shared Payload client statically in the macro cache so its dynamic and static readers cannot load two module instances and initialize Payload twice during prerendering.
+
 ## 0.14.1
 
 ### Patch Changes
