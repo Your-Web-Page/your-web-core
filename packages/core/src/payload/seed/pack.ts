@@ -56,5 +56,7 @@ export interface SeedPack {
     macros: MacroMap,
   ): Promise<number>;
   seedNavigationAndFooter(payload: Payload, macros: MacroMap): Promise<void>;
+  /** Site-owned exactness checks for surfaces the generic core cannot know. */
+  verify?(payload: Payload): Promise<string[]>;
   totals: SeedTotals;
 }

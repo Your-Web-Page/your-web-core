@@ -13,6 +13,9 @@ interface ActionResponse {
   ok?: boolean;
 }
 
+const SEED_WARNING =
+  'Replaces seeded pages, section landing content, navigation and footer, Settings, posts, projects, services, FAQs, testimonials and forms. It clears form submissions and resets publishing and email switches to the seeded defaults; users and subscribers are kept.';
+
 /** Status line shared by both actions. */
 type Status = {
   text: string;
@@ -32,6 +35,7 @@ export const SeedBanner = () => {
   const busy = seeding || busting;
 
   async function handleSeed() {
+    if (!window.confirm(`${SEED_WARNING}\n\nContinue?`)) return;
     setSeeding(true);
     setStatus(null);
     try {
@@ -103,6 +107,17 @@ export const SeedBanner = () => {
           {busting ? 'Clearing cache…' : 'Clear all cache'}
         </Button>
       </div>
+
+      <p
+        style={{
+          margin: 0,
+          color: 'var(--color-text-secondary)',
+          fontSize: '12px',
+          lineHeight: 1.5,
+        }}
+      >
+        {SEED_WARNING}
+      </p>
 
       {status ? (
         <p

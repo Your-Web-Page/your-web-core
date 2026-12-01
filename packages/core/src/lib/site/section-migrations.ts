@@ -316,6 +316,18 @@ async function ensureSectionSettings(payload: Payload): Promise<void> {
   }).catch(() => null)) as Record<string, any> | null;
   if (!settings) return;
 
+  // A brand-new database has no business details yet. Updating only the
+  // section routes here would fail required-field validation before the seed
+  // gets a chance to fill Settings, so leave the whole global untouched.
+  if (
+    typeof settings.brand !== 'string' ||
+    !settings.brand.trim() ||
+    typeof settings.domain !== 'string' ||
+    !settings.domain.trim()
+  ) {
+    return;
+  }
+
   const configured =
     settings.contentRoutes && typeof settings.contentRoutes === 'object'
       ? (settings.contentRoutes as Record<string, SettingsRoute | undefined>)
