@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.14.8
+
+### Patch Changes
+
+- [`c3bc9d3`](https://github.com/Your-Web-Page/your-web-core/commit/c3bc9d3e8b36b3a05aa5a640f1deabe82bebab1b) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Apply the macro-token caret after React commits the new textarea value, so inserting a macro from the slash picker does not restore the caret against the old text.
+
 ## 0.14.7
 
 ### Patch Changes
