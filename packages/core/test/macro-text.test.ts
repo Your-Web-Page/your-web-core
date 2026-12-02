@@ -153,6 +153,20 @@ test('coerceMacroRichText restores known macro tokens as inline blocks', async (
   assert.equal(value.root.children[1].children[0].text, '{{macros-phone}}');
 });
 
+test('coerceMacroRichText gives repeated macros unique block ids', async () => {
+  const payload = {
+    find: async () => ({ docs: [{ id: 'macro-email', key: 'email' }] }),
+  };
+  const value = (await coerceMacroRichText({
+    value: '{{macros-email}}\n{{macros-email}}',
+    req: { payload } as any,
+  })) as any;
+  const first = value.root.children[0].children[0].fields.id;
+  const second = value.root.children[1].children[0].fields.id;
+
+  assert.notEqual(first, second);
+});
+
 test('coerceMacroRichText does not query macros from a macro URL', async () => {
   const payload = {
     find: async () => {
