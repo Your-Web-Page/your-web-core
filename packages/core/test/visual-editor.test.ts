@@ -72,9 +72,9 @@ test('protocol origin and message validation', () => {
   assert.equal(isPveMessage(null), false);
 });
 
-test('createVisualEditorPlugin attaches bridge to live-preview collections and globals without duplicates', async () => {
+test('createVisualEditorPlugin attaches bridge to live-preview collections and globals without duplicates', () => {
   const plugin = createVisualEditorPlugin();
-  const result = await plugin({
+  const result = plugin({
     collections: [
       {
         slug: 'pages',
@@ -114,7 +114,7 @@ test('createVisualEditorPlugin attaches bridge to live-preview collections and g
   assert.deepEqual(settingsControls, [coreAdminComponents.visualEditorBridge]);
 
   // Running a second time does not duplicate the bridge.
-  const secondPass = await plugin(result as any);
+  const secondPass = plugin(result as any);
   const pagesControlsAgain = (secondPass.collections?.[0]?.admin?.components?.edit as any)?.beforeDocumentControls;
   assert.deepEqual(pagesControlsAgain, ['@/custom/Control#Control', coreAdminComponents.visualEditorBridge]);
 });
