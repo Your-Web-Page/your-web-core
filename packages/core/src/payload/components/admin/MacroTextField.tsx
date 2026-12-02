@@ -153,6 +153,22 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
     setOpen(true);
   }, [api]);
 
+  /**
+   * Write a literal slash and drop the backslash that escaped the picker, so
+   * `\/` stores `/` instead of leaving a stray backslash in the copy.
+   */
+  const insertLiteralSlash = useCallback(
+    (input: HTMLInputElement | HTMLTextAreaElement | null) => {
+      const start = input?.selectionStart ?? text.length;
+      const end = input?.selectionEnd ?? start;
+      const from = text.slice(0, start).endsWith('\\') ? start - 1 : start;
+      setValue(`${text.slice(0, from)}/${text.slice(end)}`);
+      // Applied after React commits the new value, like the macro insert.
+      setPendingCaret(from + 1);
+    },
+    [setValue, text],
+  );
+
   const insert = useCallback(
     (macro: MacroOption) => {
       const input = fieldElement();
@@ -224,8 +240,17 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
       const input = fieldElement();
       const caret = input?.selectionStart ?? text.length;
       const before = text.slice(0, caret);
-      // A slash in a URL or right after an escape is literal text.
-      if (insideUrl(before) || afterEscape(before)) return;
+
+      // `\/` types a literal slash: the picker stays closed and the escape
+      // backslash is consumed rather than stored.
+      if (afterEscape(before)) {
+        event.preventDefault();
+        insertLiteralSlash(input);
+        return;
+      }
+
+      // A slash inside a URL is ordinary text and needs no escape.
+      if (insideUrl(before)) return;
 
       selectionRef.current = {
         start: input?.selectionStart ?? caret,
@@ -234,7 +259,19 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
       event.preventDefault();
       void openPicker();
     },
-    [active, close, disabled, fieldElement, filtered, insert, open, openPicker, query, text],
+    [
+      active,
+      close,
+      disabled,
+      fieldElement,
+      filtered,
+      insert,
+      insertLiteralSlash,
+      open,
+      openPicker,
+      query,
+      text,
+    ],
   );
 
   const handleChange = useCallback(
@@ -287,10 +324,10 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
           style={{
             marginTop: '6px',
             padding: '3px 8px',
-            border: '1px solid var(--theme-elevation-150)',
+            border: '1px solid var(--color-border-control)',
             borderRadius: '4px',
-            background: 'var(--theme-elevation-50)',
-            color: 'var(--theme-elevation-800)',
+            background: 'var(--color-bg-secondary)',
+            color: 'var(--color-text)',
             cursor: 'pointer',
             fontSize: '12px',
           }}
@@ -319,12 +356,12 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
                 key={key}
                 title={preview}
                 style={{
-                  border: '1px solid var(--theme-elevation-150)',
+                  border: '1px solid var(--color-border)',
                   borderRadius: '4px',
                   padding: '2px 6px',
                   fontSize: '11px',
-                  color: macro ? 'var(--theme-elevation-700)' : 'var(--theme-error-500)',
-                  background: 'var(--theme-elevation-50)',
+                  color: macro ? 'var(--color-text-secondary)' : 'var(--color-text-danger)',
+                  background: 'var(--color-bg-secondary)',
                   cursor: 'help',
                 }}
               >
@@ -348,14 +385,14 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
             marginTop: '4px',
             maxHeight: '240px',
             overflowY: 'auto',
-            background: 'var(--theme-bg)',
-            border: '1px solid var(--theme-elevation-150)',
+            background: 'var(--color-bg-elevated)',
+            border: '1px solid var(--color-border)',
             borderRadius: '4px',
             boxShadow: '0 8px 24px rgba(0, 0, 0, 0.18)',
           }}
         >
           {filtered.length === 0 ? (
-            <div style={{ padding: '10px 12px', fontSize: '12px' }}>
+            <div style={{ padding: '10px 12px', fontSize: '12px', color: 'var(--color-text-secondary)' }}>
               {query ? `No macros match “${query}”.` : 'No macros yet.'}
             </div>
           ) : (
@@ -377,8 +414,9 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
                   padding: '8px 12px',
                   border: 0,
                   cursor: 'pointer',
+                  color: 'var(--color-text)',
                   background:
-                    index === active ? 'var(--theme-elevation-100)' : 'transparent',
+                    index === active ? 'var(--color-bg-secondary)' : 'transparent',
                 }}
               >
                 <span style={{ display: 'block', fontSize: '13px', fontWeight: 600 }}>
@@ -388,7 +426,7 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
                   style={{
                     display: 'block',
                     fontSize: '11px',
-                    color: 'var(--theme-elevation-500)',
+                    color: 'var(--color-text-tertiary)',
                   }}
                 >
                   {`{{macros-${macro.key}}}`}
@@ -397,6 +435,16 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
               </button>
             ))
           )}
+          <div
+            style={{
+              padding: '6px 12px',
+              borderTop: '1px solid var(--color-border)',
+              fontSize: '11px',
+              color: 'var(--color-text-tertiary)',
+            }}
+          >
+            {'Esc to close · type \\/ for a literal slash'}
+          </div>
         </div>
       )}
     </div>

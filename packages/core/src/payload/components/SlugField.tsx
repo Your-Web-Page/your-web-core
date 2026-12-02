@@ -88,11 +88,9 @@ export const SlugField: React.FC<SlugFieldProps> = ({
             flexShrink: 0,
             padding: '8px 10px',
             borderRadius: '4px',
-            border: '1px solid var(--theme-elevation-150)',
-            background: locked
-              ? 'var(--theme-elevation-100)'
-              : 'var(--theme-success-500, #22c55e)',
-            color: locked ? 'var(--theme-text)' : '#fff',
+            border: '1px solid var(--color-border-control)',
+            background: locked ? 'var(--color-bg-secondary)' : 'var(--color-bg-success)',
+            color: locked ? 'var(--color-text)' : 'var(--color-text-onsuccess)',
             cursor: 'pointer',
             fontSize: '12px',
             fontWeight: 600,
@@ -105,7 +103,7 @@ export const SlugField: React.FC<SlugFieldProps> = ({
       </div>
       {allowNested && <p style={{ marginTop: '4px', fontSize: '12px' }}>For nested pages, enter a path such as <code>test/more</code>.</p>}
       {!locked && sourceValue && (
-        <p style={{ marginTop: '4px', fontSize: '12px', color: 'var(--theme-elevation-500)' }}>
+        <p style={{ marginTop: '4px', fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
           Will generate: <code>{generatedSlug}</code>
         </p>
       )}
