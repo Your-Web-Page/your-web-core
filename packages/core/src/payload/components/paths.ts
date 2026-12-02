@@ -37,7 +37,7 @@ export const coreAdminComponents = {
   /** Slug field with auto-generation controls, used by every core slug field. */
   slugField: component('SlugField', 'SlugField'),
 
-  /** Text/textarea field with the macro slash picker and hover previews. */
+  /** Text/textarea field with the insert-macro select and hover previews. */
   macroTextField: component('admin/MacroTextField', 'MacroTextField'),
 
   /** HTML preview for email templates and form confirmation messages. */
