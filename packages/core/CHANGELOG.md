@@ -1,5 +1,17 @@
 # @your-web-page/yourweb-core
 
+## 0.20.1
+
+### Patch Changes
+
+- [`f091667`](https://github.com/Your-Web-Page/your-web-core/commit/f09166706af9590bdf83ee6b3f1a17b5740c2730) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - The taxonomy collections a group declares in `taxonomies` are now
+  authoritative even when the relationship-field walk cannot see them. They
+  still feed cache tags, link/card-grid exclusion and seed status, so a deeply
+  nested or plugin-added relationship no longer drops the taxonomy from those
+  surfaces. The cached post-categories reader also tags itself with the feed
+  group's actual taxonomy collection instead of a fixed slug, so renaming or
+  replacing categories no longer leaves a stale cache entry.
+
 ## 0.20.0
 
 ### Minor Changes
