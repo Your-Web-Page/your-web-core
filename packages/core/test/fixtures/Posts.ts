@@ -12,7 +12,7 @@ import { postsEditor } from './posts/editor.js';
 import { stampPostAuthor, stampPublishDate } from './posts/hooks.js';
 import { macroRichText } from '../../src/payload/fields/macroEditor';
 import { collectionLabels } from '../../src/lib/site/collection-labels';
-import { isPostsSectionEnabled } from '../../src/lib/site/section-flags';
+import { isSectionEnabled } from '../../src/lib/site/section-flags';
 
 /** Collection of blog posts with public read access restricted to published entries. */
 export const Post: CollectionConfig = {
@@ -33,9 +33,9 @@ export const Post: CollectionConfig = {
     // documents they are told to skip; the section switch removes them from
     // every public surface instead. Writes are closed while it is off.
     read: ({ req }) => (req.user ? true : { _status: { equals: 'published' } }),
-    create: (args) => isPostsSectionEnabled() && isAuthenticated(args),
-    update: (args) => isPostsSectionEnabled() && isAuthenticated(args),
-    delete: (args) => isPostsSectionEnabled() && isAuthenticated(args),
+    create: (args) => isSectionEnabled('posts') && isAuthenticated(args),
+    update: (args) => isSectionEnabled('posts') && isAuthenticated(args),
+    delete: (args) => isSectionEnabled('posts') && isAuthenticated(args),
   },
   hooks: {
     ...cmsCollectionCacheHooks('posts'),

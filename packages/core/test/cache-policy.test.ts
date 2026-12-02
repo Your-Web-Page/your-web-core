@@ -10,18 +10,20 @@ import {
 } from '../src/lib/cache/cms-cache.js';
 import {
   configureSiteRuntime,
+  getSiteRuntime,
   resetSiteRuntime,
 } from '../src/payload/site-runtime.js';
-import {
-  DEFAULT_CONTENT_ROUTES,
-  SECTION_PAGE_GLOBALS,
-  contentRoutesWithDefaults,
-} from '../src/lib/routing/content-routes';
+import { contentRoutesWithDefaults } from '../src/lib/routing/content-routes';
+import { configureFixtureSite } from './fixtures/site.js';
 
-const routes = DEFAULT_CONTENT_ROUTES;
+// The shared fixture declares every group plus the taxonomy relationships the
+// real schemas have; a taxonomy edit only clears a section because of them.
+configureFixtureSite();
+
+const routes = contentRoutesWithDefaults(null);
 
 const metadata = [...CMS_METADATA_REVALIDATE_PATHS];
-const sectionGlobals = Object.values(SECTION_PAGE_GLOBALS).map((slug) => `global-${slug}`);
+const sectionGlobals = getSiteRuntime().groups.map((group) => `global-${group.pageSlug}`);
 
 test('macro invalidation clears every cached reader that can contain a macro', () => {
   const plan = cmsMacroRevalidationPlan();
@@ -210,8 +212,8 @@ test('custom Settings routes drive detail and sitemap cache paths', () => {
 test('disabled sections still have their sitemap and landing paths cleared', () => {
   const custom = contentRoutesWithDefaults({
     contentRoutes: {
-      ...DEFAULT_CONTENT_ROUTES,
-      services: { ...DEFAULT_CONTENT_ROUTES.services, enabled: false },
+      ...routes,
+      services: { ...routes.services, enabled: false },
     },
   });
   const plan = cmsCollectionRevalidationPlan('services', { slug: 'tailoring' }, custom);
@@ -297,7 +299,7 @@ test('macro invalidation includes custom group landing pages configured after im
       {
         key: 'press',
         page: { slug: 'press-page' } as never,
-        collection: {} as never,
+        collection: { slug: 'press', fields: [] } as never,
         slug: 'newsroom',
       },
     ],
@@ -305,8 +307,11 @@ test('macro invalidation includes custom group landing pages configured after im
   try {
     const plan = cmsMacroRevalidationPlan();
     assert.ok(plan.tags.includes('global-press-page'));
+    // The group's own entries must clear too, not only its landing page.
+    assert.ok(plan.tags.includes('collection-press'));
   } finally {
     resetSiteRuntime();
+    configureFixtureSite();
   }
 });
 

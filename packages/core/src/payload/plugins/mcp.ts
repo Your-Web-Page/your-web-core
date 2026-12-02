@@ -22,11 +22,34 @@ real, approved testimonials. Never expose credentials or secrets.`;
 interface McpPluginOptions {
   contentGuide?: string;
   serverName?: string;
+  /** Per-collection description overrides for the generated schema summary. */
+  collections?: Record<string, { description?: string }>;
+  /** Per-global description overrides for the generated schema summary. */
+  globals?: Record<string, { description?: string }>;
 }
 
 /** createMcpPlugin. *//** createMcpPlugin. */
 export function createMcpPlugin(options: McpPluginOptions = {}) {
   const contentGuide = options.contentGuide ?? DEFAULT_CONTENT_GUIDE;
+  const runtime = getSiteRuntime();
+  const groupCollectionDescriptions = Object.fromEntries(
+    runtime.groups.map((group) => [
+      String(group.collectionSlug),
+      {
+        description: group.detail
+          ? `${group.label}: one public page per entry, with title, slug, summary and body. The URL, labels and on/off switch come from Settings → Sections → ${group.label}.`
+          : `${group.label}: entries rendered on the section landing page. The labels and on/off switch come from Settings → Sections → ${group.label}.`,
+      },
+    ]),
+  );
+  const groupGlobalDescriptions = Object.fromEntries(
+    runtime.groups.map((group) => [
+      String(group.pageSlug),
+      {
+        description: `${group.label} section landing page: the same layout blocks and SEO fields as pages. The public URL, labels and on/off switch come from Settings → Sections → ${group.label}.`,
+      },
+    ]),
+  );
   return mcpPlugin({
     mcp: {
       serverOptions: {
@@ -34,45 +57,13 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
       },
     },
     collections: {
-      pages: {
+      [runtime.pageSlug]: {
         description:
-          'Website pages: title, slug, SEO, and a layout array of hero/content/cta/cardGrid/testimonials/map/parking/form blocks. Drafts are versioned with autosave.',
-      },
-      posts: {
-        description:
-          'Posts: title, excerpt, category, tags, publishDate/isoDate, readTime and lexical rich-text content. Drafts and scheduled publish are supported.',
-      },
-      services: {
-        description:
-          'Service detail pages: short summary, meta description, intro, overview, what is included, who it is for, and numbered steps.',
-      },
-      projects: {
-        description:
-          'Projects: type (relationship to project-types), tags, role, summary, challenge, approach and outcomes.',
-      },
-      'project-types': {
-        description:
-          'Project types: title, slug and sortOrder. Projects reference a type; add rows here to extend the type filter on the Projects page.',
+          'Website pages: title, slug, SEO and a layout array of content blocks. Drafts are versioned with autosave.',
       },
       macros: {
         description:
           'Reusable inline values: title, unique key, value and optional link { url, newTab }. Contact details live here; a macro is protected from deletion while content references it.',
-      },
-      faqs: {
-        description:
-          'FAQ entries with a unique keyId, a category relationship, question, answer and a featuredOnHome flag. Feeds the FAQ section page and FAQPage JSON-LD.',
-      },
-      'faq-categories': {
-        description:
-          'FAQ topics with a unique title, slug and sortOrder. The FAQ page renders one accordion per category in this order.',
-      },
-      testimonials: {
-        description:
-          'Client quotes. Only entries with approved checked appear publicly; never invent quotes. source is a relationship to testimonial-sources.',
-      },
-      'testimonial-sources': {
-        description:
-          'Review sources such as Google, Facebook, Instagram and Yelp, with a sortOrder that controls the public tab order.',
       },
       media: {
         description:
@@ -83,10 +74,6 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
           '(3) createDocuments with file { source: "externalURL", url } for pre-approved domains. ' +
           'If all fail, ask the user for a URL or an admin upload.',
       },
-      'post-categories': {
-        description:
-          'Post categories: title, slug and sortOrder. Posts reference a category; add rows here to extend the category filter on the Posts page.',
-      },
       users: {
         description:
           'CMS users who can sign in to the admin panel. Creating one needs an email and password; treat every user as an administrator.',
@@ -95,31 +82,13 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
         description:
           'Form definitions used by the form block on pages: title, fields (including upload and time blocks), notification emails (each email row has includeAttachments to attach uploaded files, plus messageType "rich_text" or "html") and confirmation behaviour. Create or edit a form here, then reference its id from a page block.',
       },
+      ...groupCollectionDescriptions,
+      ...(options.collections ?? {}),
     },
     globals: {
       settings: {
         description:
-          'Site-wide settings: brand, structured location, price range, legal entity and social profiles, plus contentRoutes (enabled, label, singularLabel, pluralLabel and slug) for Projects, Posts, Services, Testimonials and FAQs. Contact details and the displayed postal address live in Macros; the map address, pin and Google/Apple links live on each page\'s map block. These values feed the Organization JSON-LD.',
-      },
-      'projects-page': {
-        description:
-          'Projects section landing page: the same page layout blocks and SEO fields as Pages. The public URL, labels and on/off switch come from Settings → Sections → Projects.',
-      },
-      'posts-page': {
-        description:
-          'Posts section landing page: the same page layout blocks and SEO fields as Pages. The public URL, labels and on/off switch come from Settings → Sections → Posts.',
-      },
-      'services-page': {
-        description:
-          'Services section landing page: the same page layout blocks and SEO fields as Pages. The public URL, labels and on/off switch come from Settings → Sections → Services.',
-      },
-      'testimonials-page': {
-        description:
-          'Testimonials section landing page: the same page layout blocks and SEO fields as Pages. Only approved testimonials render. The public URL, labels and on/off switch come from Settings → Sections → Testimonials.',
-      },
-      'faqs-page': {
-        description:
-          'FAQs section landing page: the same page layout blocks and SEO fields as Pages, including FAQPage JSON-LD. The public URL, labels and on/off switch come from Settings → Sections → FAQs.',
+          `Site-wide settings: brand, structured location, price range, legal entity and social profiles, plus contentRoutes (enabled, label, singularLabel, pluralLabel and slug) for ${runtime.groups.map((group) => group.label).join(', ')}. Contact details and the displayed postal address live in Macros; the map address, pin and Google/Apple links live on each page's map block. These values feed the Organization JSON-LD.`,
       },
       navigation: {
         description:
@@ -129,6 +98,8 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
         description:
           'Footer tagline, contact rich text, link columns and the small bottom links (Accessibility, Sitemap) shown on every page.',
       },
+      ...groupGlobalDescriptions,
+      ...(options.globals ?? {}),
     },
     resources: {
       contentGuide: {

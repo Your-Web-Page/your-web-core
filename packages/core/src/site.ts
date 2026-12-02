@@ -40,8 +40,12 @@ export interface SiteDefinition extends CorePluginExtensions {
   page: CollectionConfig;
   /** Landing-page global plus child collection for each generated group. */
   groupCollection: GroupCollectionDefinition[];
-  /** Admin panel configuration, including the site's import map and components. */
-  admin: SiteAdminConfig;
+  /**
+   * Admin panel configuration. Core supplies the auth collection, shared
+   * sidebar helpers, timezone choices, live preview and the import-map
+   * location, so a site only passes what it genuinely customizes.
+   */
+  admin?: SiteAdminConfig;
   /**
    * Append core's shared sidebar helpers (View site, cache-clear and
    * section-visibility links). Defaults to true. Set false when a site supplies
@@ -83,6 +87,10 @@ export interface SiteDefinition extends CorePluginExtensions {
   mcp?: {
     contentGuide?: string;
     serverName?: string;
+    /** Per-collection description overrides for the MCP schema summary. */
+    collections?: Record<string, { description?: string }>;
+    /** Per-global description overrides for the MCP schema summary. */
+    globals?: Record<string, { description?: string }>;
   };
   db: Config['db'];
   /** Defaults to core's SMTP/Nodemailer adapter when omitted. */

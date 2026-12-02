@@ -6,6 +6,7 @@ import { organizationId, websiteId } from './ids.js';
 import { normalizeEmailAddress } from '../site/contact.js';
 import { getBaseUrl, resolveOgImageUrl, type SeoImage } from '../seo/seo.js';
 import { contentRoutes, sectionPath } from '../routing/content-routes.js';
+import { getSiteGroupByCollection } from '../../payload/site-runtime.js';
 
 /** postalAddress. */
 function postalAddress(settings: any): JsonLdNode | undefined {
@@ -33,6 +34,9 @@ export function organizationNode(
 ): JsonLdNode {
   const base = getBaseUrl();
   const routes = contentRoutes(settings);
+  // Services are part of core's content pack; a site without them still gets
+  // an Organization node, just without an OfferCatalog.
+  const servicesGroup = getSiteGroupByCollection('services');
   const seoName = settings?.seoName || settings?.brand;
   // Google requires a publisher logo for article rich results, so fall back to the site icon.
   const logo =
@@ -45,7 +49,7 @@ export function organizationNode(
     .map((item: { label?: string }) => item?.label)
     .filter(Boolean);
   const knowsAbout = services.map((service) => service.title).filter(Boolean);
-  const offerCatalog = services.length
+  const offerCatalog = services.length && servicesGroup
     ? {
         '@type': 'OfferCatalog',
         ...(seoName ? { name: `${seoName} services` } : {}),
@@ -55,7 +59,7 @@ export function organizationNode(
             '@type': 'Service',
             name: service.title,
             description: service.meta?.description || service.short,
-            url: `${base}${sectionPath('services', routes, service.slug)}`,
+            url: `${base}${sectionPath(servicesGroup.key, routes, service.slug)}`,
           },
         })),
       }

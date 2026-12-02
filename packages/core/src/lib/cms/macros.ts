@@ -16,7 +16,6 @@ import {
   type MacroMap,
 } from '../macros/macros.js';
 import {
-  DEFAULT_CONTENT_ROUTES,
   contentRoutesWithDefaults,
   isContentSectionKey,
   publicPagePath,
@@ -44,8 +43,7 @@ function internalMacroPath(internal: unknown, routes: ContentRoutes): string | n
   if (relationTo === runtime.pageSlug) return publicPagePath(slug);
   const group = runtime.groups.find((candidate) => candidate.collectionSlug === relationTo);
   if (!group) return null;
-  if (group.key === 'faqs' || group.key === 'testimonials') return null;
-  return sectionPath(group.key, routes, slug);
+  return group.detail ? sectionPath(group.key, routes, slug) : null;
 }
 
 /**
@@ -100,7 +98,7 @@ function toMacro(value: unknown, routes: ContentRoutes): MacroDefinition | null 
 /** Converts an array of raw CMS macro documents into a keyed MacroMap. */
 export function macrosFromDocs(
   docs: unknown[],
-  routes: ContentRoutes = DEFAULT_CONTENT_ROUTES,
+  routes: ContentRoutes = contentRoutesWithDefaults(null),
 ): MacroMap {
   const macros: MacroMap = {};
   for (const doc of docs) {

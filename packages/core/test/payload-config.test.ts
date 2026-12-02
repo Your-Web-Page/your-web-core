@@ -18,6 +18,10 @@ import {
 import { linkField } from '../src/payload/fields/link';
 import { urlField } from '../src/payload/fields/urlField';
 import { coreAdminComponents } from '../src/payload/components/paths';
+import { configureFixtureSite } from './fixtures/site';
+
+// Page-slug validation reserves the site's declared section routes.
+configureFixtureSite();
 
 function firstHook(value: unknown): any {
   return Array.isArray(value) ? value[0] : value;

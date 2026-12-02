@@ -42,13 +42,31 @@ const SECTION_BY_COLLECTION: Record<
   faqs: 'faqs',
 };
 
-const currentLabels: Record<CollectionLabelKey, ResolvedLabels> = {
-  posts: { ...NATURAL_LABELS.posts },
-  projects: { ...NATURAL_LABELS.projects },
-  services: { ...NATURAL_LABELS.services },
-  testimonials: { ...NATURAL_LABELS.testimonials },
-  faqs: { ...NATURAL_LABELS.faqs },
+/** Fresh copies of the natural labels, one per collection key. */
+function naturalLabels(): Record<CollectionLabelKey, ResolvedLabels> {
+  return {
+    posts: { ...NATURAL_LABELS.posts },
+    projects: { ...NATURAL_LABELS.projects },
+    services: { ...NATURAL_LABELS.services },
+    testimonials: { ...NATURAL_LABELS.testimonials },
+    faqs: { ...NATURAL_LABELS.faqs },
+  };
+}
+
+/**
+ * The label cache lives on globalThis: Next can evaluate the Payload config
+ * and a route in separate module layers, and a module-local cache filled at
+ * startup would be empty (or stale) in the layer that renders the admin.
+ */
+const labelStore = globalThis as typeof globalThis & {
+  __yourwebCollectionLabels?: Record<CollectionLabelKey, ResolvedLabels>;
 };
+
+/** The process-wide label cache, created on first use. */
+function currentLabels(): Record<CollectionLabelKey, ResolvedLabels> {
+  labelStore.__yourwebCollectionLabels ??= naturalLabels();
+  return labelStore.__yourwebCollectionLabels;
+}
 
 /** Read one collection label from Settings without requiring a valid route. */
 function configuredLabel(
@@ -69,9 +87,10 @@ function configuredLabel(
  * Called once at startup and again after the Settings global is saved.
  */
 export function syncCollectionLabels(settings: unknown): void {
+  const labels = currentLabels();
   for (const key of Object.keys(NATURAL_LABELS) as CollectionLabelKey[]) {
     const section = SECTION_BY_COLLECTION[key];
-    currentLabels[key] = {
+    labels[key] = {
       label: configuredLabel(settings, section, 'label') || NATURAL_LABELS[key].label,
       plural: configuredLabel(settings, section, 'pluralLabel') || NATURAL_LABELS[key].plural,
       singular: configuredLabel(settings, section, 'singularLabel') || NATURAL_LABELS[key].singular,
@@ -83,19 +102,19 @@ export function syncCollectionLabels(settings: unknown): void {
  * resolved when Payload builds its admin config, after startup or a save. */
 export function collectionLabels(key: CollectionLabelKey): CollectionLabels {
   return {
-    plural: () => currentLabels[key].plural,
-    singular: () => currentLabels[key].singular,
+    plural: () => currentLabels()[key].plural,
+    singular: () => currentLabels()[key].singular,
   };
 }
 
 /** The Settings alias for one section, such as Our Work or Threads. */
 export function sectionLabel(key: CollectionLabelKey): string {
-  return currentLabels[key].label;
+  return currentLabels()[key].label;
 }
 
 /** Landing-page label follows the section alias, e.g. Our Work page. */
 export function sectionPageLabel(key: CollectionLabelKey): string {
-  return `${currentLabels[key].label} page`;
+  return `${currentLabels()[key].label} page`;
 }
 
 /** Taxonomy labels follow the section's singular label, e.g. Thread Categories. */
@@ -104,7 +123,7 @@ export function sectionTaxonomyLabels(
   kind: { singular: string; plural: string },
 ): CollectionLabels {
   return {
-    plural: () => `${currentLabels[key].singular} ${kind.plural}`,
-    singular: () => `${currentLabels[key].singular} ${kind.singular}`,
+    plural: () => `${currentLabels()[key].singular} ${kind.plural}`,
+    singular: () => `${currentLabels()[key].singular} ${kind.singular}`,
   };
 }

@@ -4,8 +4,9 @@ import { getPayloadClient } from '../../cms/client.js';
 import { categoryTitle, toPost } from '../../cms/mappers.js';
 import { lexicalToPlainText } from '../../lexical/text.js';
 import {
-  CONTENT_SECTION_KEYS,
+  contentSectionKeys,
   contentRoutesWithDefaults,
+  feedGroup,
   type ContentSectionKey,
 } from '../../routing/content-routes.js';
 import { type NextRequest, NextResponse } from 'next/server';
@@ -193,7 +194,10 @@ export async function resolveSearchDocument(
 export async function GET(request: NextRequest): Promise<Response> {
   const { searchParams } = request.nextUrl;
   const q = searchParams.get('q')?.trim() || '';
-  const collection = searchParams.get('collection')?.trim() || 'posts';
+    const declared = contentSectionKeys();
+    const feedKey = feedGroup()?.key;
+    const collection =
+      searchParams.get('collection')?.trim() || feedKey || declared[0] || '';
   const category = searchParams.get('category')?.trim() || '';
 
   try {
@@ -206,7 +210,7 @@ export async function GET(request: NextRequest): Promise<Response> {
       .catch(() => null);
     const routes = contentRoutesWithDefaults(settings);
     const disabled = new Set<ContentSectionKey>(
-      CONTENT_SECTION_KEYS.filter((section) => routes[section].enabled === false),
+      declared.filter((section) => routes[section].enabled === false),
     );
 
     if (collection === 'posts' && disabled.has('posts')) {
@@ -267,7 +271,7 @@ export async function GET(request: NextRequest): Promise<Response> {
 
     const searchDocs = (searchResults.docs as SearchIndexItem[]).filter((item) => {
       const relationTo = text(item.doc?.relationTo);
-      return !(CONTENT_SECTION_KEYS as readonly string[]).includes(relationTo) ||
+      return !declared.includes(relationTo) ||
         !disabled.has(relationTo as ContentSectionKey);
     });
 

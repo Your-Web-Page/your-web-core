@@ -3,33 +3,10 @@ import { getSiteRuntime, type SiteGroup } from '../payload/site-runtime.js';
 
 /**
  * The content sections whose public URL, labels and visibility are edited in
- * Settings. Projects, Posts, Services, Testimonials and FAQs each render a
- * landing page global; this module resolves the Settings routes used by every
- * public surface.
+ * Settings. They are exactly the groups the site declared with `defineSite`;
+ * core ships no sections of its own.
  */
-export const CONTENT_SECTION_KEYS = [
-  'projects',
-  'posts',
-  'services',
-  'testimonials',
-  'faqs',
-] as const;
-
-/** One configurable landing-page section. */
 export type ContentSectionKey = string;
-
-/**
- * Payload global slug for each section landing page. Kept with the route
- * configuration so cache invalidation can use the same slugs without importing
- * the Payload global definitions (which import the cache module).
- */
-export const SECTION_PAGE_GLOBALS = {
-  projects: 'projects-page',
-  posts: 'posts-page',
-  services: 'services-page',
-  testimonials: 'testimonials-page',
-  faqs: 'faqs-page',
-} as const satisfies Record<ContentSectionKey, string>;
 
 /** Route labels, visibility and URL slug for a configurable content section. */
 export interface ContentSectionRoute {
@@ -47,54 +24,26 @@ export interface ContentSectionRoute {
   slug: string;
 }
 
-/** Configured public routes for every declared content group. */
+/** Configured public routes, keyed by the site's declared group keys. */
 export interface ContentRoutes {
   [key: string]: ContentSectionRoute;
-  projects: ContentSectionRoute;
-  posts: ContentSectionRoute;
-  services: ContentSectionRoute;
-  testimonials: ContentSectionRoute;
-  faqs: ContentSectionRoute;
 }
 
-/** Default public URLs and labels for the configurable content sections. */
-export const DEFAULT_CONTENT_ROUTES: ContentRoutes = {
-  projects: {
-    enabled: true,
-    label: 'Projects',
-    singularLabel: 'Project',
-    pluralLabel: 'Projects',
-    slug: 'projects',
-  },
-  posts: {
-    enabled: true,
-    label: 'Posts',
-    singularLabel: 'Post',
-    pluralLabel: 'Posts',
-    slug: 'posts',
-  },
-  services: {
-    enabled: true,
-    label: 'Services',
-    singularLabel: 'Service',
-    pluralLabel: 'Services',
-    slug: 'services',
-  },
-  testimonials: {
-    enabled: true,
-    label: 'Testimonials',
-    singularLabel: 'Testimonial',
-    pluralLabel: 'Testimonials',
-    slug: 'testimonials',
-  },
-  faqs: {
-    enabled: true,
-    label: 'FAQs',
-    singularLabel: 'FAQ',
-    pluralLabel: 'FAQs',
-    slug: 'faq',
-  },
-};
+/** The site's declared section keys, in declaration order. */
+export function contentSectionKeys(): ContentSectionKey[] {
+  return getSiteRuntime().groups.map((group) => group.key);
+}
+
+/** The declared group that drives dated surfaces, when the site named one. */
+export function feedGroup(): SiteGroup | undefined {
+  return getSiteRuntime().groups.find((group) => group.feed);
+}
+
+/** The configured route of the site's feed group, when one exists. */
+export function feedRoute(routes: ContentRoutes): ContentSectionRoute | undefined {
+  const group = feedGroup();
+  return group ? routes[group.key] : undefined;
+}
 
 const RESERVED_SECTION_SLUGS = new Set([
   '_next',
@@ -168,7 +117,7 @@ export function validateSectionSlug(
   configured?: unknown,
 ): true | string {
   const slug = cleanSectionSlug(value);
-  if (!slug) return 'Enter a slug, such as projects, posts, services, testimonials or faqs.';
+  if (!slug) return 'Enter a slug, such as the section name in lowercase.';
   if (slug !== String(value ?? '').trim().toLowerCase()) {
     return 'Use lowercase letters, numbers and hyphens only.';
   }
@@ -181,17 +130,20 @@ export function validateSectionSlug(
   return true;
 }
 
-/** Stable defaults for one group, including site-declared custom groups. */
+/** Stable defaults for one declared group. */
 export function groupDefaults(section: ContentSectionKey): ContentSectionRoute {
-  const configured = DEFAULT_CONTENT_ROUTES[section];
-  if (configured) return configured;
   const group = getSiteRuntime().groups.find((candidate) => candidate.key === section);
+  if (!group) {
+    throw new Error(
+      `[yourweb] The site did not declare the "${section}" group. Declare it in defineSite({ groupCollection }).`,
+    );
+  }
   return {
     enabled: true,
-    label: group?.label ?? section,
-    singularLabel: group?.singularLabel ?? section,
-    pluralLabel: group?.pluralLabel ?? section,
-    slug: group?.defaultSlug ?? section,
+    label: group.label,
+    singularLabel: group.singularLabel,
+    pluralLabel: group.pluralLabel,
+    slug: group.defaultSlug,
   };
 }
 
@@ -260,11 +212,7 @@ function assertUniqueRoutes(routes: ContentRoutes): ContentRoutes {
   return routes;
 }
 
-/**
- * Read explicit section routes from Settings; never invent a fallback.
- * `postsEnabled` is read only as the legacy switch for sites whose Settings
- * still predate the per-section `enabled` fields.
- */
+/** Read explicit section routes from Settings; never invent a fallback. */
 export function contentRoutes(settings: any): ContentRoutes {
   if (!settings || typeof settings !== 'object' || !settings.contentRoutes) {
     throw new Error('Settings → Sections are required.');
@@ -273,23 +221,15 @@ export function contentRoutes(settings: any): ContentRoutes {
   const configured = settings.contentRoutes;
   const routes: Record<string, ContentSectionRoute> = {};
   for (const group of getSiteRuntime().groups) {
-    const route = requiredRoute(configured, group.key);
-    routes[group.key] = route;
-    if (group.key === 'posts') {
-      // A stale legacy switch must not keep Posts off after the per-section
-      // switch has been saved; it only applies while the new field is absent.
-      const legacyPostsEnabled =
-        typeof configured?.posts?.enabled === 'boolean' || settings.postsEnabled !== false;
-      routes.posts = { ...route, enabled: route.enabled !== false && legacyPostsEnabled };
-    }
+    routes[group.key] = requiredRoute(configured, group.key);
   }
-  return assertUniqueRoutes(routes as ContentRoutes);
+  return assertUniqueRoutes(routes);
 }
 
 /**
- * Read section routes for the public site. Missing route values use the stable
- * seeded paths so a build can render while Settings is still being populated;
- * explicitly configured invalid values still fail validation.
+ * Read section routes for the public site. Missing route values use the site's
+ * declared defaults so a build can render while Settings is still being
+ * populated; explicitly configured invalid values still fail validation.
  */
 export function contentRoutesWithDefaults(settings: any): ContentRoutes {
   const configured =
@@ -326,15 +266,9 @@ export function contentRoutesWithDefaults(settings: any): ContentRoutes {
 
   const routes: Record<string, ContentSectionRoute> = {};
   for (const group of getSiteRuntime().groups) {
-    const resolved = route(group.key);
-    routes[group.key] = resolved;
-    if (group.key === 'posts') {
-      const legacyPostsEnabled =
-        typeof configured?.posts?.enabled === 'boolean' || settings?.postsEnabled !== false;
-      routes.posts = { ...resolved, enabled: resolved.enabled !== false && legacyPostsEnabled };
-    }
+    routes[group.key] = route(group.key);
   }
-  return assertUniqueRoutes(routes as ContentRoutes);
+  return assertUniqueRoutes(routes);
 }
 
 /** The section key whose public path contains `href`, when that section is off. */
@@ -359,8 +293,12 @@ export function sectionPath(
   routes: ContentRoutes,
   suffix = '',
 ): string {
+  const route = routes[section];
+  if (!route) {
+    throw new Error(`[yourweb] The site did not declare the "${section}" section route.`);
+  }
   const clean = String(suffix).trim().replace(/^\/+|\/+$/g, '');
-  return `/${routes[section].slug}${clean ? `/${clean}` : ''}`;
+  return `/${route.slug}${clean ? `/${clean}` : ''}`;
 }
 
 /** XML sitemap for one configured section, such as /threads-sitemap.xml. */
@@ -371,12 +309,13 @@ export function sectionSitemapPath(
   return `/${routes[section].slug}-sitemap.xml`;
 }
 
-/** News sitemap named after the configured Posts route. */
-export function newsSitemapPath(
-  routes: ContentRoutes,
-): string {
-  const posts = routes.posts;
-  return posts ? `/${posts.slug}-news-sitemap.xml` : '/sitemap.xml';
+/**
+ * News sitemap named after the site's feed group. Core has no fixed section
+ * name, so a site either marks one group `feed: true` or gets no news sitemap.
+ */
+export function newsSitemapPath(routes: ContentRoutes): string | undefined {
+  const route = feedRoute(routes);
+  return route ? `/${route.slug}-news-sitemap.xml` : undefined;
 }
 
 /** Return the content section key matching a URL path segment, or null if none matches. */

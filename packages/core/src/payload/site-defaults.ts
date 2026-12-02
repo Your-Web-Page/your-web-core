@@ -33,7 +33,7 @@ import { Footer } from './globals/Footer.js';
 import { migrateContentSections } from '../lib/site/section-migrations.js';
 import { syncCollectionLabels } from '../lib/site/collection-labels.js';
 import { syncSectionFlags } from '../lib/site/section-flags.js';
-import { getSiteRuntime } from './site-runtime.js';
+import { getSiteRuntime, relatedCollectionsFor } from './site-runtime.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../lib/preview/live-preview.js';
 import {
   REDIRECT_COLLECTION_SLUGS,
@@ -64,9 +64,11 @@ type AdminComponent = NonNullable<
 /** Stable identity for a Payload component path, used to avoid duplicate sidebar links. */
 function componentKey(component: AdminComponent): string {
   if (!component) return 'false';
-  return typeof component === 'string'
-    ? component
-    : `${component.path}#${component.exportName ?? 'default'}`;
+  if (typeof component === 'string') return component;
+  // A bare path and `{ path }` both resolve the default export, so they are
+  // the same component. Without this, a site that already lists a core default
+  // as a string would get the shared link twice.
+  return component.exportName ? `${component.path}#${component.exportName}` : component.path;
 }
 
 /** Merge component groups in order, keeping the first occurrence of each path. */
@@ -102,20 +104,34 @@ export const coreLivePreview: AdminConfig['livePreview'] = {
 /**
  * Build the admin config from the site's panel and brand.
  *
- * Sites own their import map, icons and brand components. Core fills the
- * brand-derived title, timezone choices and live-preview wiring, and appends
- * its shared sidebar helpers unless `useCoreAdminDefaults` is false. Duplicate
- * component paths are kept once, so upgrading an older site cannot render two
- * copies of the same link.
+ * Core fills the import-map location, brand-derived title, timezone choices
+ * and live-preview wiring, and appends its shared sidebar helpers unless
+ * `useCoreAdminDefaults` is false. Sites own their icons and brand components.
+ * Duplicate component paths are kept once, so upgrading an older site cannot
+ * render two copies of the same link.
  */
 export function coreAdmin(site: {
   brand: string;
-  admin: SiteAdminConfig;
+  admin?: SiteAdminConfig;
   useCoreAdminDefaults?: boolean;
 }): AdminConfig {
-  const { timezones, livePreview, user, ...admin } = site.admin;
+  const { timezones, livePreview, user, ...admin } = site.admin ?? {};
   const components = admin.components ?? {};
   const defaults = site.useCoreAdminDefaults === false ? undefined : coreAdminComponentDefaults;
+  // The section-visibility link needs the site's own groups. Core passes them
+  // as client props so the admin component never carries a section map.
+  const sectionGroups = getSiteRuntime().groups.map((group) => ({
+    key: group.key,
+    label: group.label,
+    collectionSlug: group.collectionSlug,
+    pageSlug: group.pageSlug,
+    related: relatedCollectionsFor(group),
+  }));
+  const defaultAfterNavLinks = defaults?.afterNavLinks?.map((component) =>
+    component === coreAdminComponents.sectionsNavVisibility
+      ? { path: coreAdminComponents.sectionsNavVisibility, clientProps: { groups: sectionGroups } }
+      : component,
+  );
   return {
     ...admin,
     user: user ?? Users.slug,
@@ -123,7 +139,7 @@ export function coreAdmin(site: {
     livePreview: livePreview ?? coreLivePreview,
     meta: {
       titleSuffix: `- ${site.brand} CMS`,
-      ...site.admin.meta,
+      ...admin.meta,
     },
     components: {
       ...components,
@@ -134,7 +150,7 @@ export function coreAdmin(site: {
         defaults?.beforeNavLinks,
       ),
       afterNavLinks: mergeComponents(
-        defaults?.afterNavLinks,
+        defaultAfterNavLinks,
         components.afterNavLinks,
       ),
     },
@@ -168,6 +184,10 @@ export const coreGlobals: GlobalConfig[] = [
 export interface CoreMcpOptions {
   contentGuide?: string;
   serverName?: string;
+  /** Per-collection description overrides for the MCP schema summary. */
+  collections?: Record<string, { description?: string }>;
+  /** Per-global description overrides for the MCP schema summary. */
+  globals?: Record<string, { description?: string }>;
 }
 
 /** Merge a core list with site additions without duplicates. */

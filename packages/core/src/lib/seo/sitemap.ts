@@ -13,18 +13,18 @@ import {
 import { getSiteCollectionDocuments } from '../cms/site-collections.js';
 import { getSiteCollectionDefinitions } from '../../payload/site-collection-registry.js';
 import {
-  CONTENT_SECTION_KEYS,
   contentRoutes,
+  contentSectionKeys,
+  feedGroup,
   sectionPath,
   type ContentSectionKey,
 } from '../routing/content-routes.js';
+import { getSiteGroupByCollection } from '../../payload/site-runtime.js';
 import { resolveImageUrl, type PayloadMediaObject } from '../media/media.js';
 import { getBaseUrl } from './seo.js';
 
 /** SitemapEntry type. */
 type SitemapEntry = MetadataRoute.Sitemap[number];
-
-const SECTION_KEYS: ContentSectionKey[] = [...CONTENT_SECTION_KEYS];
 
 /**
  * absoluteImage.
@@ -49,15 +49,24 @@ export async function buildSitemapEntries(
   section?: ContentSectionKey,
 ): Promise<SitemapEntry[]> {
   const base = getBaseUrl();
+  const sectionKeys = contentSectionKeys();
+  // Only query the content collections the site actually declared. A site with
+  // a custom group (or no content pack at all) must still build a sitemap.
+  const servicesGroup = getSiteGroupByCollection('services');
+  const projectsGroup = getSiteGroupByCollection('projects');
+  const postsGroup = getSiteGroupByCollection('posts');
   const [pages, services, projects, posts, settings, sectionPages] = await Promise.all([
     getCmsPages(),
-    getCmsServices(),
-    getCmsProjects(),
-    getCmsPosts(),
+    servicesGroup ? getCmsServices() : Promise.resolve([]),
+    projectsGroup ? getCmsProjects() : Promise.resolve([]),
+    postsGroup ? getCmsPosts() : Promise.resolve([]),
     getCmsSettings(),
-    Promise.all(SECTION_KEYS.map((key) => getCmsSectionPage(key))),
+    Promise.all(sectionKeys.map((key) => getCmsSectionPage(key))),
   ]);
   const routes = contentRoutes(settings);
+  const feed = feedGroup();
+  const feedKey = feed?.key;
+  const feedEntries = feed?.collectionSlug === 'posts' ? posts : [];
   const siteCollectionDefinitions = section
     ? []
     : getSiteCollectionDefinitions().filter((definition) => definition.path);
@@ -100,13 +109,13 @@ export async function buildSitemapEntries(
 
   // Each enabled section owns a landing page global, so its URL exists even
   // though the Pages collection no longer holds a document for it.
-  SECTION_KEYS.forEach((key, index) => {
+  sectionKeys.forEach((key, index) => {
     if (section && section !== key) return;
-    if (routes[key].enabled === false) return;
+    if (routes[key]?.enabled === false) return;
     add(
       sectionPath(key, routes),
       (sectionPages[index] as any)?.updatedAt,
-      key === 'posts' ? 'daily' : 'weekly',
+      key === feedKey ? 'daily' : 'weekly',
       0.8,
     );
   });
@@ -118,10 +127,14 @@ export async function buildSitemapEntries(
     add(`/${slug}`, page.updatedAt, 'weekly', 0.8);
   }
 
-  if ((!section || section === 'services') && routes.services.enabled !== false) {
+  if (
+    (!section || section === servicesGroup?.key) &&
+    servicesGroup &&
+    routes[servicesGroup.key]?.enabled !== false
+  ) {
     for (const service of services) {
       add(
-        sectionPath('services', routes, service.slug),
+        sectionPath(servicesGroup.key, routes, service.slug),
         service.updatedAt,
         'monthly',
         0.85,
@@ -130,10 +143,14 @@ export async function buildSitemapEntries(
     }
   }
 
-  if ((!section || section === 'projects') && routes.projects.enabled !== false) {
+  if (
+    (!section || section === projectsGroup?.key) &&
+    projectsGroup &&
+    routes[projectsGroup.key]?.enabled !== false
+  ) {
     for (const project of projects) {
       add(
-        sectionPath('projects', routes, project.slug),
+        sectionPath(projectsGroup.key, routes, project.slug),
         project.updatedAt,
         'monthly',
         0.7,
@@ -142,10 +159,10 @@ export async function buildSitemapEntries(
     }
   }
 
-  if ((!section || section === 'posts') && routes.posts.enabled !== false) {
-    for (const entry of posts) {
+  if ((!section || section === feedKey) && feedKey && routes[feedKey]?.enabled !== false) {
+    for (const entry of feedEntries) {
       add(
-        sectionPath('posts', routes, entry.slug),
+        sectionPath(feedKey, routes, entry.slug),
         entry.updatedAt ?? entry.isoDate,
         'weekly',
         0.75,

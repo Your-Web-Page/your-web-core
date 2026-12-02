@@ -30,8 +30,6 @@ export {
 } from './payload/site-defaults.js';
 export { coreAdminComponents } from './payload/components/paths.js';
 export {
-  LINK_COLLECTIONS,
-  LINK_SECTIONS,
   linkField,
   type LinkFieldOptions,
   type LinkSectionOption,
@@ -63,6 +61,11 @@ export {
   siteCollectionRoot,
 } from './payload/site-collection-paths.js';
 export { generateSeoURL } from './payload/plugins/seo.js';
+export {
+  findAdminImportMap,
+  hasAdminImportMap,
+  withAdminImportMap,
+} from './payload/import-map.js';
 export type {
   GenerateSeoUrlArgs,
   SeoUrlResolver,
