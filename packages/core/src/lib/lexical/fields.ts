@@ -1,9 +1,6 @@
 /** Editorial page-builder fields that genuinely need Lexical. */
 export const PAGE_RICH_TEXT_FIELDS = new Set(['content']);
 
-/** Page-builder copy that stays rich because it carries linked macros. */
-export const PAGE_LINKED_RICH_TEXT_FIELDS = new Set(['address']);
-
 /**
  * Page-builder fields that use macro-aware text or textarea controls.
  *
@@ -19,5 +16,6 @@ export const PAGE_MACRO_TEXT_FIELDS = new Set([
   'notice',
   'text',
   'description',
+  'address',
   'intro',
 ]);

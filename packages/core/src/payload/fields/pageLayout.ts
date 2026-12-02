@@ -237,14 +237,9 @@ export const pageLayoutField: Field = {
               macroTextField({ name: 'eyebrow' }),
               macroTextField({ name: 'heading' }),
             ]),
-            // The address macro can carry a Maps link, so its display keeps
-            // the rich inline macro rather than a plain token.
-            macroField({
-              name: 'address',
-              type: 'richText',
-              editor: macroEditor(),
-              hooks: richTextHooks,
-            }),
+            // The map component uses the address as a search string; the map
+            // buttons carry the links, so plain macro text is enough here.
+            macroTextareaField({ name: 'address' }),
             optionalSection('Map pin', [
               {
                 name: 'latitude',
