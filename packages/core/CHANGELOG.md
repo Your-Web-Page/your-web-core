@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.21.0
+
+### Minor Changes
+
+- [`7525374`](https://github.com/Your-Web-Page/your-web-core/commit/7525374438b35590e6c9fa3fcd97048e1d831612) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Use macro-aware text fields for page-builder copy, footer contact and link labels/URLs, and migrate existing Lexical values to `{{macros-key}}` tokens on startup. Genuine long-form content stays in the Lexical editor.
+
 ## 0.20.2
 
 ### Patch Changes
