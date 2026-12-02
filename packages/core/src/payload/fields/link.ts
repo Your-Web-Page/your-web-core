@@ -1,8 +1,7 @@
 /** Module for link (payload/fields/link.ts). */
 import type { CollectionSlug, Field, GroupField } from 'payload';
-import { coerceLexical } from '../../lib/lexical/text.js';
 import { validateLinkUrl } from '../../lib/routing/links.js';
-import { macroEditor } from './macroEditor.js';
+import { macroTextField } from './macroField.js';
 import { getSiteRuntime } from '../site-runtime.js';
 
 /** One section destination a site can expose on a link field. */
@@ -84,15 +83,15 @@ export function linkField({
   }
 
   if (withLabel) {
-    fields.push({
-      name: 'label',
-      type: 'richText',
-      label: 'Text to display',
-      editor: macroEditor(),
-      admin: {
-        condition: visible(),
-      },
-    });
+    fields.push(
+      macroTextField({
+        name: 'label',
+        label: 'Text to display',
+        admin: {
+          condition: visible(),
+        },
+      }),
+    );
   }
 
   fields.push(
@@ -126,22 +125,15 @@ export function linkField({
         condition: visible((_, siblingData: any) => siblingData?.type === 'section'),
       },
     },
-    {
+    macroTextField({
       name: 'url',
-      type: 'richText',
       label: 'URL',
-      editor: macroEditor(),
       admin: {
         condition: visible((_, siblingData: any) => siblingData?.type === 'external'),
-      },
-      hooks: {
-        // Existing links were saved as plain URL strings. Convert them on read
-        // and on the next write so the rich-text editor can open them.
-        afterRead: [({ value }) => coerceLexical(value)],
-        beforeChange: [({ value }) => coerceLexical(value)],
+        description: 'A path, mailto:, tel: or full URL. A macro that resolves to a URL also works.',
       },
       validate: validateLinkUrl,
-    },
+    }),
     {
       name: 'newTab',
       type: 'checkbox',

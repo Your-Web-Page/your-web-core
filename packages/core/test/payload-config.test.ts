@@ -135,18 +135,22 @@ test('slugField exposes the shared admin control', () => {
   });
 });
 
-test('link URL uses the macro editor instead of a separate macro source', () => {
+test('link text and URL are macro-aware text fields, not rich text', () => {
   const field = linkField();
   const fields = field.fields as any[];
+  const label = fields.find((candidate) => candidate.name === 'label');
   const url = fields.find((candidate) => candidate.name === 'url');
 
-  assert.equal(url.type, 'richText');
-  assert.ok(url.editor);
+  assert.equal(label.type, 'text');
+  assert.equal(label.custom.macroField, 'token');
+  assert.equal(url.type, 'text');
+  assert.equal(url.custom.macroField, 'token');
   assert.equal(fields.some((candidate) => candidate.name === 'urlSource'), false);
   assert.equal(fields.some((candidate) => candidate.name === 'macro'), false);
 
-  const legacy = url.hooks.afterRead[0]({ value: '/contact' });
-  assert.ok(legacy.root);
+  assert.equal(url.validate('/contact'), true);
+  assert.equal(url.validate('{{macros-phone}}'), true);
+  assert.match(String(url.validate('javascript:alert(1)')), /Enter a full URL/);
 });
 
 test('urlField accepts supported links and rejects protocols and netprojects paths', () => {

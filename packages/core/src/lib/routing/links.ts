@@ -192,9 +192,13 @@ export function linkUrl(value: unknown, routes?: ContentRoutes): string | null {
   return urlDetails(value, routes)?.href ?? null;
 }
 
-/** Validate a custom URL field that may hold typed text or a Macro block. */
+/** A custom URL made only of one macro token, resolved before the link is used. */
+const MACRO_TOKEN_ONLY = /^\{\{\s*macros-[a-z0-9][a-z0-9_-]*\s*\}\}$/i;
+
+/** Validate a custom URL field that may hold typed text, a Macro block or a token. */
 export function validateLinkUrl(value: unknown): true | string {
   if (value === null || value === undefined) return true;
+  if (typeof value === 'string' && MACRO_TOKEN_ONLY.test(value.trim())) return true;
   if (typeof value === 'string') {
     return safeHref(value)
       ? true

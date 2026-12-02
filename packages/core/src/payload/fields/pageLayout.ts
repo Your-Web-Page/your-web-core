@@ -1,7 +1,8 @@
 /** Reusable block layout for CMS pages and the section landing pages. */
 import type { Field } from 'payload';
 import { linkField } from './link.js';
-import { macroEditor, macroRichText } from './macroEditor.js';
+import { macroEditor } from './macroEditor.js';
+import { macroTextareaField, macroTextField } from './macroField.js';
 import { urlField } from './urlField.js';
 import { mapLinkUrl } from '../../lib/maps/map.js';
 
@@ -29,11 +30,11 @@ export const pageLayoutField: Field = {
           interfaceName: 'HeroBlock',
           admin: { disableBlockName: true },
           fields: [
-            macroRichText({ name: 'title', required: true }),
+            macroTextField({ name: 'title', required: true }),
             optionalSection('Eyebrow, highlight & lead', [
-              macroRichText({ name: 'eyebrow' }),
-              macroRichText({ name: 'highlight' }),
-              macroRichText({ name: 'lead' }),
+              macroTextField({ name: 'eyebrow' }),
+              macroTextareaField({ name: 'highlight' }),
+              macroTextareaField({ name: 'lead' }),
             ]),
             optionalSection('Background image', [
               {
@@ -52,7 +53,7 @@ export const pageLayoutField: Field = {
                 name: 'facts',
                 type: 'array',
                 admin: { initCollapsed: true },
-                fields: [macroRichText({ name: 'text', required: true })],
+                fields: [macroTextField({ name: 'text', required: true })],
               },
             ]),
             optionalSection('Links', [
@@ -67,8 +68,8 @@ export const pageLayoutField: Field = {
           admin: { disableBlockName: true },
           fields: [
             optionalSection('Section heading', [
-              macroRichText({ name: 'eyebrow' }),
-              macroRichText({ name: 'heading' }),
+              macroTextField({ name: 'eyebrow' }),
+              macroTextField({ name: 'heading' }),
             ]),
             {
               name: 'content',
@@ -85,10 +86,10 @@ export const pageLayoutField: Field = {
           interfaceName: 'CtaBlock',
           admin: { disableBlockName: true },
           fields: [
-            macroRichText({ name: 'title', required: true }),
+            macroTextField({ name: 'title', required: true }),
             optionalSection('Supporting copy', [
-              macroRichText({ name: 'eyebrow' }),
-              macroRichText({ name: 'text' }),
+              macroTextField({ name: 'eyebrow' }),
+              macroTextareaField({ name: 'text' }),
             ]),
             optionalSection('Links', [
               linkField({ name: 'primaryLink', label: 'Primary link', optional: true }),
@@ -102,9 +103,9 @@ export const pageLayoutField: Field = {
           admin: { disableBlockName: true },
           fields: [
             optionalSection('Section heading', [
-              macroRichText({ name: 'eyebrow' }),
-              macroRichText({ name: 'heading' }),
-              macroRichText({ name: 'notice' }),
+              macroTextField({ name: 'eyebrow' }),
+              macroTextField({ name: 'heading' }),
+              macroTextareaField({ name: 'notice' }),
             ]),
             { name: 'source', type: 'select', required: true, options: ['services', 'projects', { label: 'Posts', value: 'posts' }, 'faqs', 'testimonials', 'process', 'custom'] },
             { name: 'limit', type: 'number' },
@@ -168,10 +169,10 @@ export const pageLayoutField: Field = {
                     initCollapsed: true,
                   },
                   fields: [
-                    macroRichText({ name: 'title', required: true }),
+                    macroTextField({ name: 'title', required: true }),
                     optionalSection('Card details', [
-                      macroRichText({ name: 'eyebrow' }),
-                      macroRichText({ name: 'description' }),
+                      macroTextField({ name: 'eyebrow' }),
+                      macroTextareaField({ name: 'description' }),
                       linkField({
                         name: 'link',
                         label: 'Link',
@@ -201,9 +202,9 @@ export const pageLayoutField: Field = {
           labels: { singular: 'Sitemap', plural: 'Sitemaps' },
           fields: [
             optionalSection('Section heading', [
-              macroRichText({ name: 'eyebrow' }),
-              macroRichText({ name: 'heading' }),
-              macroRichText({ name: 'notice' }),
+              macroTextField({ name: 'eyebrow' }),
+              macroTextField({ name: 'heading' }),
+              macroTextareaField({ name: 'notice' }),
             ]),
             {
               name: 'showXmlLink',
@@ -219,10 +220,10 @@ export const pageLayoutField: Field = {
           labels: { singular: 'Map', plural: 'Maps' },
           fields: [
             optionalSection('Section heading', [
-              macroRichText({ name: 'eyebrow' }),
-              macroRichText({ name: 'heading' }),
+              macroTextField({ name: 'eyebrow' }),
+              macroTextField({ name: 'heading' }),
             ]),
-            macroRichText({ name: 'address' }),
+            macroTextareaField({ name: 'address' }),
             optionalSection('Map pin', [
               {
                 name: 'latitude',
@@ -276,13 +277,12 @@ export const pageLayoutField: Field = {
           labels: { singular: 'Parking', plural: 'Parking areas' },
           fields: [
             optionalSection('Section heading', [
-              macroRichText({ name: 'eyebrow' }),
-              macroRichText({ name: 'heading' }),
-              {
+              macroTextField({ name: 'eyebrow' }),
+              macroTextField({ name: 'heading' }),
+              macroTextareaField({
                 name: 'intro',
-                type: 'textarea',
                 label: 'Intro',
-              },
+              }),
             ]),
             {
               name: 'locations',
@@ -344,8 +344,8 @@ export const pageLayoutField: Field = {
           admin: { disableBlockName: true },
           fields: [
             optionalSection('Section heading', [
-              macroRichText({ name: 'eyebrow' }),
-              macroRichText({ name: 'heading' }),
+              macroTextField({ name: 'eyebrow' }),
+              macroTextField({ name: 'heading' }),
             ]),
             { name: 'limit', type: 'number' },
           ],
@@ -357,10 +357,10 @@ export const pageLayoutField: Field = {
           labels: { singular: 'Review invitation', plural: 'Review invitations' },
           fields: [
             optionalSection('Section heading', [
-              macroRichText({ name: 'eyebrow' }),
-              macroRichText({ name: 'heading', required: true }),
+              macroTextField({ name: 'eyebrow' }),
+              macroTextField({ name: 'heading', required: true }),
             ]),
-            macroRichText({ name: 'description', required: true }),
+            macroTextareaField({ name: 'description', required: true }),
             {
               name: 'links',
               type: 'array',
@@ -389,9 +389,9 @@ export const pageLayoutField: Field = {
           admin: { disableBlockName: true },
           fields: [
             optionalSection('Heading & description', [
-              macroRichText({ name: 'eyebrow' }),
-              macroRichText({ name: 'heading' }),
-              { name: 'description', type: 'richText', editor: macroEditor() },
+              macroTextField({ name: 'eyebrow' }),
+              macroTextField({ name: 'heading' }),
+              macroTextareaField({ name: 'description' }),
             ]),
             { name: 'form', type: 'relationship', relationTo: 'forms', required: true },
           ],

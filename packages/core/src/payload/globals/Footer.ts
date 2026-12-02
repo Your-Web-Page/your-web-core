@@ -3,7 +3,7 @@ import type { GlobalConfig } from 'payload';
 import { cmsGlobalCacheHooks } from '../../lib/cache/cms-cache.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
 import { linkField } from '../fields/link.js';
-import { macroEditor } from '../fields/macroEditor.js';
+import { macroTextareaField } from '../fields/macroField.js';
 
 /** Footer. */
 export const Footer: GlobalConfig = {
@@ -18,12 +18,11 @@ export const Footer: GlobalConfig = {
   versions: { drafts: { autosave: true } },
   fields: [
     { name: 'tagline', type: 'textarea', required: true },
-    {
+    macroTextareaField({
       name: 'contact',
-      type: 'richText',
       label: 'Contact details',
-      editor: macroEditor(),
-    },
+      admin: { description: 'One item per line. Insert macros for the phone, email or address.' },
+    }),
     {
       name: 'columns',
       type: 'array',

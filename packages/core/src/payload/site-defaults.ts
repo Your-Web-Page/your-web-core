@@ -27,6 +27,7 @@ import { shadowsSiteCollection } from './site-collection-paths.js';
 import { Navigation } from './globals/Navigation.js';
 import { Footer } from './globals/Footer.js';
 import { migrateContentSections } from '../lib/site/section-migrations.js';
+import { migrateMacroTextFields } from './migrations/macro-text.js';
 import { syncCollectionLabels } from '../lib/site/collection-labels.js';
 import { syncSectionFlags } from '../lib/site/section-flags.js';
 import { getSiteRuntime, relatedCollectionsFor } from './site-runtime.js';
@@ -355,6 +356,7 @@ export function coreTypescript(): NonNullable<Config['typescript']> {
  */
 export async function coreOnInit(payload: Payload): Promise<void> {
   await migrateContentSections(payload);
+  await migrateMacroTextFields(payload);
 
   const settings = await payload
     .findGlobal({ slug: 'settings', depth: 0, overrideAccess: true })
