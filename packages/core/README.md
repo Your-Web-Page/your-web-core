@@ -53,11 +53,11 @@ choices, live-preview wiring, the admin import map and the standard admin
 components; sites add their icons, brand components, database adapter,
 page/content schema, content pack, MCP copy and deliberate overrides. Core finds
 `importMap.js` under `app` or `src/app` itself, so no site config points at it.
-The shared page-layout card grid and link targets are trimmed at config time
-to the declared content collections, so a site without core's content pack
-still boots. Core appends its View site,
-cache-clear and section-visibility components to the sidebar, and a site can add
-its own entries around them.
+Link targets are rebased at config time to the declared content collections,
+so a link field always points at schema the site actually passed. The page
+layout is site-owned: core ships no blocks, no block vocabulary and no layout
+rebasing. Core appends its View site, cache-clear and section-visibility
+components to the sidebar, and a site can add its own entries around them.
 
 ## The site contract
 

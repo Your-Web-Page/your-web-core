@@ -30,6 +30,9 @@ export function urlField({
   return {
     name,
     type: 'text',
+    // A plain URL is machine-readable, not editorial copy: the marker keeps it
+    // out of macro-aware Settings fields and their insert-macro controls.
+    custom: { urlField: true },
     ...(required ? { required: true } : {}),
     admin: {
       ...admin,

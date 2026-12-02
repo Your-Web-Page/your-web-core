@@ -60,7 +60,7 @@ test('the seeder report uses the same keys as the site totals', () => {
   assert.deepEqual(findSeedCountMismatches(report, totals), []);
 });
 
-test('verifyPayloadSeed checks both the search index and section layouts', async () => {
+test('verifyPayloadSeed checks the search index without inspecting page fields', async () => {
   const byCollection: Record<string, number> = {
     services: 3,
     'project-types': 2,
@@ -87,7 +87,6 @@ test('verifyPayloadSeed checks both the search index and section layouts', async
             totals.testimonials
           : byCollection[collection],
     }),
-    findGlobal: async () => ({ layout: [{ blockType: 'hero' }] }),
   };
 
   const exact = await verifyPayloadSeed(payload, totals);
@@ -99,15 +98,12 @@ test('verifyPayloadSeed checks both the search index and section layouts', async
     count: async ({ collection }: { collection: string }) => ({
       totalDocs: collection === 'search' ? 1 : byCollection[collection],
     }),
-    findGlobal: async () => ({ layout: [] }),
   };
   const result = await verifyPayloadSeed(broken, totals);
   assert.ok(result.mismatches.some((message) => message.startsWith('search expected')));
-  assert.ok(
-    result.mismatches.every((message) =>
-      message.endsWith('has no seeded layout') ||
-      message.startsWith('search expected'),
-    ),
+  assert.deepEqual(
+    result.mismatches.filter((message) => !message.startsWith('search expected')),
+    [],
   );
 });
 
@@ -124,7 +120,6 @@ test('verifySeedPack includes site-owned exactness failures', async () => {
             totals.testimonials
           : 0,
     }),
-    findGlobal: async () => ({ layout: [] }),
   };
   const pack: any = {
     totals,

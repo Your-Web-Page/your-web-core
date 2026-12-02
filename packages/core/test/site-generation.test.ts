@@ -309,3 +309,43 @@ test('createPayloadConfig takes the page and group pairs instead of core default
 
   resetSiteRuntime();
 });
+
+test('every editable Settings field accepts macros', () => {
+  configureSiteRuntime({
+    pageSlug: 'pages',
+    page: { slug: 'pages', fields: [] } as never,
+    groups: [{ key: 'services', page: { slug: 'services-page', fields: [] } as never, collection: Services }],
+  });
+
+  try {
+    const settings = createSettings(getSiteRuntime().groups);
+    // The section slug and the canonical domain are machine-readable values,
+    // not copy, so they stay plain text.
+    const structural = new Set(['slug', 'domain']);
+
+    const walk = (fields: any[], path: string) => {
+      for (const field of fields) {
+        if (!field) continue;
+        const name = typeof field.name === 'string' ? field.name : '';
+        if (field.type === 'tabs') {
+          for (const tab of field.tabs ?? []) walk(tab.fields ?? [], path);
+          continue;
+        }
+        if (field.type === 'text' || field.type === 'textarea') {
+          // URL fields are validated hrefs, not copy, so they stay plain.
+          if (structural.has(name) || field.custom?.urlField === true) continue;
+          assert.equal(
+            field.custom?.macroField,
+            'token',
+            `${path}${name} is not macro-aware`,
+          );
+        }
+        if (Array.isArray(field.fields)) walk(field.fields, `${path}${name}.`);
+      }
+    };
+
+    walk(settings.fields as any[], '');
+  } finally {
+    resetSiteRuntime();
+  }
+});

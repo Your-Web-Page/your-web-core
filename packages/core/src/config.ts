@@ -110,20 +110,6 @@ function rebaseLinkFields(
 }
 
 /**
- * Collection-backed sources in the shared card-grid block. Core's content
- * pack owns these names; a site that did not declare one must not receive a
- * relationship or select option that points at a missing collection, or
- * Payload rejects the whole config.
- */
-const CARD_GRID_CONTENT_SOURCES = new Set([
-  'services',
-  'projects',
-  'posts',
-  'faqs',
-  'testimonials',
-]);
-
-/**
  * Drop a missing collection from any relationship field's target list.
  *
  * Plugins built their relationship options from the site declaration before a
@@ -171,75 +157,6 @@ function pruneMissingRelationships(field: any, builtCollections: Set<string>): a
     fields: pruned.fields
       .map((child: any) => pruneMissingRelationships(child, builtCollections))
       .filter(Boolean),
-  };
-}
-
-/**
- * Trim the shared page layout to the collections this build actually has.
- *
- * `pageLayoutField` is built at import time, before the site definition is
- * known, so its card grid still carries core's content-pack targets. This pass
- * removes only those known pack targets the assembled config does not include;
- * an option or relationship a site added itself is left alone.
- */
-function rebasePageLayouts(field: any, availableCollections: Set<string>): any {
-  if (field?.type === 'tabs' && Array.isArray(field.tabs)) {
-    return {
-      ...field,
-      tabs: field.tabs.map((tab: any) => ({
-        ...tab,
-        fields: (tab.fields ?? []).map((child: any) =>
-          rebasePageLayouts(child, availableCollections),
-        ),
-      })),
-    };
-  }
-  // A blocks field holds `blocks`, not `fields`, so handle the page layout
-  // before the generic field recursion (which only descends into `fields`).
-  if (
-    field?.type === 'blocks' &&
-    field.name === 'layout' &&
-    Array.isArray(field.blocks)
-  ) {
-    const blocks = field.blocks.map((block: any) => {
-      if (block?.slug !== 'cardGrid' || !Array.isArray(block.fields)) return block;
-      return {
-        ...block,
-        fields: block.fields.flatMap((blockField: any) => {
-          if (blockField?.name === 'source' && blockField.type === 'select') {
-            // Only core's content-pack names are candidates for removal; an
-            // option a site added itself stays untouched.
-            const options = (blockField.options ?? []).filter((option: any) => {
-              const value = typeof option === 'string' ? option : option?.value;
-              return (
-                !CARD_GRID_CONTENT_SOURCES.has(value) ||
-                availableCollections.has(value)
-              );
-            });
-            return [{ ...blockField, options }];
-          }
-          if (
-            blockField?.type === 'relationship' &&
-            typeof blockField.relationTo === 'string' &&
-            CARD_GRID_CONTENT_SOURCES.has(blockField.relationTo) &&
-            !availableCollections.has(blockField.relationTo)
-          ) {
-            return [];
-          }
-          return [blockField];
-        }),
-      };
-    });
-
-    return { ...field, blocks };
-  }
-
-  if (!Array.isArray(field?.fields)) return field;
-  return {
-    ...field,
-    fields: field.fields.map((child: any) =>
-      rebasePageLayouts(child, availableCollections),
-    ),
   };
 }
 
@@ -392,14 +309,12 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
       ...siteCollectionDefinitions.map((definition) => String(definition.slug)),
       ...(site.collections ?? []).map((collection) => String(collection.slug)),
     ].filter((slug) => builtCollections.has(slug) && !taxonomySlugs.has(slug));
-    const availableCollections = new Set(declaredCollections);
     const linkSections = groups.map((group) => ({
       label: group.label,
       value: group.key,
     }));
     const rebaseFields = (fields: any[] = []) =>
       rebaseLinkFields(fields, declaredCollections, linkSections)
-        .map((field) => rebasePageLayouts(field, availableCollections))
         .map((field) => pruneMissingRelationships(field, builtCollections))
         .filter(Boolean);
 

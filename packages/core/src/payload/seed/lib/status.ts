@@ -73,8 +73,9 @@ export async function getPayloadSeedStatus(
 
 /**
  * Verify the seeded database as a whole, not just a collection count. The
- * search index should contain every seeded page and section entry, and every
- * section landing global should have its seeded layout.
+ * search index should contain every seeded page and section entry. Core does
+ * not inspect the site's page fields: a site verifies its own seeded content
+ * through the pack's `verify`.
  */
 export async function verifyPayloadSeed(
   payload: Payload,
@@ -92,15 +93,6 @@ export async function verifyPayloadSeed(
   const search = await payload.count({ collection: 'search', overrideAccess: true });
   if (search.totalDocs !== expectedSearch) {
     mismatches.push(`search expected ${expectedSearch}, got ${search.totalDocs}`);
-  }
-
-  for (const group of getSiteRuntime().groups) {
-    const section = (await payload
-      .findGlobal({ slug: group.pageSlug as never, depth: 0, overrideAccess: true })
-      .catch(() => null)) as { layout?: unknown[] } | null;
-    if (!Array.isArray(section?.layout) || section.layout.length === 0) {
-      mismatches.push(`${group.pageSlug} has no seeded layout`);
-    }
   }
 
   return { status, mismatches };

@@ -11,7 +11,7 @@ import {
 } from '../../src/lib/routing/content-routes';
 import { getSiteGroup } from '../../src/payload/site-runtime';
 import { sectionPageLabel } from '../../src/lib/site/collection-labels';
-import { pageLayoutField } from '../../src/payload/fields/pageLayout';
+import { fixturePageLayout } from './pageLayout';
 
 /** The landing-page global for each section. */
 export const SECTION_PAGE_GLOBALS = {
@@ -52,7 +52,7 @@ function sectionPageGlobal({
     custom: { cmsCacheHooks: true },
     // The SEO plugin adds the SEO tab (title, description, image and preview)
     // to every section page global.
-    fields: [pageLayoutField],
+    fields: [fixturePageLayout],
   };
 }
 

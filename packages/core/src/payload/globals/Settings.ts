@@ -1,7 +1,7 @@
 /** Module for settings (payload/globals/Settings.ts). */
 import type { GlobalConfig } from 'payload';
 import { cmsGlobalCacheHooks } from '../../lib/cache/cms-cache.js';
-import { macroTextField } from '../fields/macroField.js';
+import { macroTextareaField, macroTextField } from '../fields/macroField.js';
 import { clearPreviewRouteCache, livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
 import {
   contentRoutesWithDefaults,
@@ -64,30 +64,27 @@ function sectionRouteFields(group: SiteGroup) {
             'Turn off to remove this section from the site, navigation, footer, search, feeds and sitemaps. Its content and settings are kept.',
         },
       },
-      {
+      macroTextField({
         name: 'label',
-        type: 'text' as const,
         label: 'Public label (alias)',
         required: true,
         defaultValue: group.label,
         admin: { condition: enabledSectionField },
-      },
-      {
+      }),
+      macroTextField({
         name: 'singularLabel',
-        type: 'text' as const,
         label: 'Singular label',
         required: true,
         defaultValue: group.singularLabel,
         admin: { condition: enabledSectionField },
-      },
-      {
+      }),
+      macroTextField({
         name: 'pluralLabel',
-        type: 'text' as const,
         label: 'Plural label',
         required: true,
         defaultValue: group.pluralLabel,
         admin: { condition: enabledSectionField },
-      },
+      }),
       {
         name: 'slug',
         type: 'text' as const,
@@ -142,16 +139,17 @@ function settingsConfig(groups: SiteGroup[]): GlobalConfig {
               admin: { initCollapsed: true },
               fields: [
                 macroTextField({ name: 'brand', required: true }),
-                {
+                macroTextField({
                   name: 'seoName',
-                  type: 'text',
                   admin: {
                     description:
                       'Business name used in meta titles, social cards and structured data. Leave empty to use the brand above.',
                   },
-                },
+                }),
+                // The domain is a machine-readable address used to build canonical
+                // URLs, so it stays a plain value like a section slug.
                 { name: 'domain', type: 'text', required: true },
-                { name: 'priceRange', type: 'text' },
+                macroTextField({ name: 'priceRange' }),
               ],
             },
             {
@@ -164,15 +162,15 @@ function settingsConfig(groups: SiteGroup[]): GlobalConfig {
                   type: 'group',
                   label: 'Address',
                   fields: [
-                    { name: 'streetNumber', type: 'text' },
-                    { name: 'streetAddress', type: 'text' },
-                    { name: 'city', type: 'text', required: true },
-                    { name: 'province', type: 'text', required: true },
-                    { name: 'provinceCode', type: 'text', required: true },
-                    { name: 'country', type: 'text', required: true },
-                    { name: 'countryCode', type: 'text', required: true },
-                    { name: 'postalCode', type: 'text' },
-                    { name: 'summary', type: 'textarea', required: true },
+                    macroTextField({ name: 'streetNumber' }),
+                    macroTextField({ name: 'streetAddress' }),
+                    macroTextField({ name: 'city', required: true }),
+                    macroTextField({ name: 'province', required: true }),
+                    macroTextField({ name: 'provinceCode', required: true }),
+                    macroTextField({ name: 'country', required: true }),
+                    macroTextField({ name: 'countryCode', required: true }),
+                    macroTextField({ name: 'postalCode' }),
+                    macroTextareaField({ name: 'summary', required: true }),
                   ],
                 },
               ],
@@ -210,13 +208,13 @@ function settingsConfig(groups: SiteGroup[]): GlobalConfig {
                   name: 'areaServed',
                   type: 'array',
                   label: 'Areas served',
-                  fields: [{ name: 'label', type: 'text', required: true }],
+                  fields: [macroTextField({ name: 'label', required: true })],
                 },
                 {
                   name: 'keywords',
                   type: 'array',
                   label: 'Site keywords',
-                  fields: [{ name: 'keyword', type: 'text', required: true }],
+                  fields: [macroTextField({ name: 'keyword', required: true })],
                 },
               ],
             },
@@ -230,9 +228,9 @@ function settingsConfig(groups: SiteGroup[]): GlobalConfig {
                   type: 'group',
                   label: 'Legal',
                   fields: [
-                    { name: 'entity', type: 'text', required: true },
-                    { name: 'tradeNameStatement', type: 'textarea', required: true },
-                    { name: 'copyrightHolder', type: 'text', required: true },
+                    macroTextField({ name: 'entity', required: true }),
+                    macroTextareaField({ name: 'tradeNameStatement', required: true }),
+                    macroTextField({ name: 'copyrightHolder', required: true }),
                   ],
                 },
                 {
@@ -240,8 +238,8 @@ function settingsConfig(groups: SiteGroup[]): GlobalConfig {
                   type: 'group',
                   label: 'Website credit',
                   fields: [
-                    { name: 'label', type: 'text' },
-                    { name: 'name', type: 'text' },
+                    macroTextField({ name: 'label' }),
+                    macroTextField({ name: 'name' }),
                     urlField({ name: 'url' }),
                   ],
                 },

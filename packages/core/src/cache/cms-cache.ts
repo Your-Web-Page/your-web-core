@@ -4,7 +4,7 @@
  */
 import { revalidatePath, revalidateTag } from 'next/cache';
 import { request as httpRequest } from 'node:http';
-import type { CollectionConfig, GlobalConfig, Payload, PayloadRequest, Where } from 'payload';
+import type { CollectionConfig, GlobalConfig, Payload, PayloadRequest } from 'payload';
 import {
   contentRoutesWithDefaults,
   newsSitemapPath,
@@ -157,26 +157,6 @@ export const CMS_METADATA_REVALIDATE_PATHS = [
 ] as const;
 
 /**
- * `cardGrid` sources that pull a collection into a page layout. Derived from
- * the declared groups: a group collection feeds its own source, and a
- * taxonomy feeds every group that declares or references it. Core keeps no
- * map of section names, so a site can add or rename content groups without a
- * change.
- */
-function collectionBlockSources(slug: string): string[] {
-  return [
-    ...new Set(
-      getSiteRuntime()
-        .groups.filter(
-          (group) =>
-            group.collectionSlug === slug || relatedCollectionsFor(group).includes(slug),
-        )
-        .map((group) => group.key),
-    ),
-  ];
-}
-
-/**
  * Return every public path for a single document.
  *
  * @param slug - The collection slug.
@@ -274,38 +254,36 @@ export function cmsCollectionRevalidationPlan(
 }
 
 /**
- * Every published page whose layout renders this collection - for example any
- * page with a `cardGrid` whose source is `services`, plus the dedicated
- * testimonials block. These are the pages whose cached HTML must be refreshed
- * when a document in the collection changes.
+ * Every published page that may render a document from this collection.
+ *
+ * Core does not know a site's page blocks, so it cannot tell which page
+ * embeds which collection. A content change therefore refreshes every public
+ * page: correct for any layout, including one the site adds later. Non-content
+ * collections (media, users, macros) leave pages to their own tag.
  *
  * @param payload - The Payload instance.
  * @param req - Optional Payload request context.
  * @param slug - The collection slug.
- * @param routes - The resolved content route configuration.
  */
 async function pagesUsingCollection(
   payload: Payload,
   req: PayloadRequest | undefined,
   slug: string,
-  routes: ContentRoutes,
 ): Promise<string[]> {
-  const sources = collectionBlockSources(slug);
-  if (!sources.length) return [];
-
-  const conditions: Where[] = sources.map((source) => ({ 'layout.source': { equals: source } }));
-  // A group may also render through its dedicated block, which has no source
-  // selector. Match the block type named by the group's own key.
-  const group = getSiteRuntime().groups.find((candidate) => candidate.collectionSlug === slug);
-  if (group) {
-    conditions.push({ 'layout.blockType': { equals: group.key } });
-  }
+  const runtime = getSiteRuntime();
+  const isContent =
+    slug === runtime.pageSlug ||
+    runtime.groups.some(
+      (group) =>
+        group.collectionSlug === slug || relatedCollectionsFor(group).includes(slug),
+    );
+  if (!isContent) return [];
 
   try {
     const result = await payload.find({
-      collection: getSiteRuntime().pageSlug as any,
-      where: { or: conditions },
-      limit: 200,
+      collection: runtime.pageSlug as any,
+      where: { _status: { equals: 'published' } },
+      limit: 500,
       pagination: false,
       depth: 0,
       draft: false,
@@ -346,7 +324,7 @@ export async function revalidateCmsCollection(
     .findGlobal({ slug: 'settings', depth: 0, overrideAccess: true })
     .catch(() => null);
   const routes = contentRoutesWithDefaults(settings);
-  const extraPagePaths = await pagesUsingCollection(payload, req, slug, routes);
+  const extraPagePaths = await pagesUsingCollection(payload, req, slug);
 
   applyCmsRevalidationPlan(
     cmsCollectionRevalidationPlan(slug, doc, routes, previousDoc, extraPagePaths),

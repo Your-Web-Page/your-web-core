@@ -3,6 +3,11 @@ import { seoPlugin } from '@payloadcms/plugin-seo';
 import type { PayloadRequest } from 'payload';
 import { getServerSideURL } from '../../lib/http/get-url.js';
 import { lexicalToPlainText } from '../../lib/lexical/text.js';
+import {
+  normalizeMacroKey,
+  resolveMacrosInValue,
+  type MacroMap,
+} from '../../lib/macros/macros.js';
 import { buildSeoTitle } from '../../lib/seo/seo.js';
 import {
   contentRoutesWithDefaults,
@@ -84,9 +89,12 @@ function sectionForGlobal(globalSlug?: string): ContentSectionKey | null {
   );
 }
 
-/** Read Settings with the current draft so SEO generation follows the editor. */
+/**
+ * Read Settings with the current draft, resolving any macro tokens so a
+ * generated title or description never stores `{{macros-...}}` literally.
+ */
 async function getSettingsForGeneration(req: PayloadRequest): Promise<any> {
-  return req.payload
+  const settings = await req.payload
     .findGlobal({
       slug: 'settings',
       depth: 1,
@@ -94,18 +102,34 @@ async function getSettingsForGeneration(req: PayloadRequest): Promise<any> {
       overrideAccess: true,
     })
     .catch(() => null);
+  if (!settings) return null;
+
+  const macros = await req.payload
+    .find({
+      collection: 'macros' as any,
+      limit: 200,
+      pagination: false,
+      depth: 0,
+      overrideAccess: true,
+    })
+    .then((result) => result.docs)
+    .catch(() => []);
+  const map: MacroMap = {};
+  for (const doc of macros as Array<Record<string, unknown>>) {
+    const key = normalizeMacroKey(doc.key);
+    const value = typeof doc.value === 'string' ? doc.value.trim() : '';
+    if (key && value) map[key] = { key, value };
+  }
+
+  return resolveMacrosInValue(settings, map);
 }
 
-/** getBrandName. */
+/** The business name used in generated titles, with macros resolved. */
 async function getBrandName(req: PayloadRequest): Promise<string> {
-  try {
-    const settings = (await req.payload.findGlobal({ slug: 'settings', depth: 0 })) as
-      | { brand?: null | string; seoName?: null | string }
-      | null;
-    return String(settings?.seoName || settings?.brand || '').trim();
-  } catch {
-    return '';
-  }
+  const settings = (await getSettingsForGeneration(req)) as
+    | { brand?: null | string; seoName?: null | string }
+    | null;
+  return String(settings?.seoName || settings?.brand || '').trim();
 }
 
 /** createSeoPlugin. */
@@ -141,10 +165,8 @@ export function createSeoPlugin(
     generateDescription: async ({ doc, globalSlug, req }) => {
       const section = sectionForGlobal(globalSlug);
       if (section) {
-        const layout = Array.isArray(doc?.layout) ? doc.layout : [];
-        const hero = layout.find((block: any) => block?.blockType === 'hero');
-        const fromHero = lexicalToPlainText(hero?.lead);
-        if (fromHero) return fromHero;
+        // Core does not know the site's page layout, so a section landing page
+        // falls back to the site-wide description instead of guessing a block.
         const settings = await getSettingsForGeneration(req);
         return lexicalToPlainText(settings?.meta?.description) || '';
       }

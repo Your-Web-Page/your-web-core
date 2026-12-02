@@ -7,7 +7,7 @@ import { publicReadAdminWrite } from '../../src/payload/access';
 import { cmsCollectionCacheHooks } from '../../src/cache/cms-cache';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../src/lib/preview/live-preview';
 import { slugField, makeSlugHook } from '../../src/payload/fields/slug';
-import { pageLayoutField } from '../../src/payload/fields/pageLayout';
+import { fixturePageLayout } from './pageLayout';
 
 /** Collection of block-based pages with draft, live-preview, and cache-invalidation support. */
 export const Pages: CollectionConfig = {
@@ -32,7 +32,7 @@ export const Pages: CollectionConfig = {
   fields: [
     { name: 'title', type: 'text', required: true },
     slugField('title'),
-    pageLayoutField,
+    fixturePageLayout,
   ],
   versions: { drafts: { autosave: true } },
 };
