@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.21.6
+
+### Patch Changes
+
+- [`21229f0`](https://github.com/Your-Web-Page/your-web-core/commit/21229f0f94dc69ec2c4e7ddb38fa9a41886aede9) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Do not query the macros collection from the macro URL field's own read hook; a legacy URL string would otherwise recurse while the macro document is loading.
+
 ## 0.21.5
 
 ### Patch Changes
