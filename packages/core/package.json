@@ -33,10 +33,6 @@
       "types": "./dist/routing/content-routes.d.ts",
       "import": "./dist/routing/content-routes.js"
     },
-    "./visual-editor": {
-      "types": "./dist/lib/visual-editor/index.d.ts",
-      "import": "./dist/lib/visual-editor/index.js"
-    },
     "./payload/rest": {
       "types": "./dist/payload/rest.d.ts",
       "import": "./dist/payload/rest.js"

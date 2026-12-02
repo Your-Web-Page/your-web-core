@@ -54,7 +54,4 @@ export const coreAdminComponents = {
 
   /** Settings tools for seeding content and clearing the public cache. */
   seedBanner: component('admin/SeedBanner', 'SeedBanner'),
-
-  /** Inline visual-editing bridge mounted in document edit controls. */
-  visualEditorBridge: component('admin/VisualEditorBridge', 'VisualEditorBridge'),
 } as const;

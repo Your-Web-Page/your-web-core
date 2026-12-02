@@ -18,7 +18,6 @@ import { createSeoPlugin } from './plugins/seo.js';
 import { createFormBuilderPlugin } from './plugins/formBuilder.js';
 import { createMcpPlugin } from './plugins/mcp.js';
 import { macroValidationPlugin } from './plugins/macroValidation.js';
-import { createVisualEditorPlugin } from './plugins/visualEditor.js';
 import { Macros } from './collections/Macros.js';
 import { Media } from './collections/Media.js';
 import { FormUploads } from './collections/FormUploads.js';
@@ -302,7 +301,6 @@ export function corePlugins(
     createFormBuilderPlugin(options.defaultToEmail),
     createMcpPlugin(options.mcp),
     macroValidationPlugin(),
-    createVisualEditorPlugin(),
   ];
 }
 
