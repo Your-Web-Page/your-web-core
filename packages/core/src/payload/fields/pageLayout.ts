@@ -236,9 +236,9 @@ export const pageLayoutField: Field = {
               macroTextField({ name: 'eyebrow' }),
               macroTextField({ name: 'heading' }),
             ]),
-            // The map component uses the address as a search string; the map
-            // buttons carry the links, so plain macro text is enough here.
-            macroTextareaField({ name: 'address' }),
+            // The map component uses the address as a single search string;
+            // the map buttons carry the links, so plain macro text is enough.
+            macroTextField({ name: 'address' }),
             optionalSection('Map pin', [
               {
                 name: 'latitude',
