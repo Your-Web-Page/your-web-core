@@ -22,17 +22,22 @@ async function queryFaqGroups(draft = false): Promise<FaqGroup[]> {
       where: draft ? undefined : { _status: { equals: 'published' } },
       overrideAccess: draft,
     }),
-    payload.find({
-      collection: 'faq-categories',
-      draft: false,
-      sort: 'sortOrder',
-      limit: 200,
-      depth: 0,
-      overrideAccess: true,
-    }),
+    // The taxonomy is site-owned; a site without it still renders its FAQs,
+    // grouped by the legacy `groupTitle` value. A real query failure is not
+    // swallowed: only the missing collection falls back.
+    payload.collections?.['faq-categories']
+      ? payload.find({
+          collection: 'faq-categories',
+          draft: false,
+          sort: 'sortOrder',
+          limit: 200,
+          depth: 0,
+          overrideAccess: true,
+        })
+      : Promise.resolve({ docs: [] as Record<string, unknown>[] }),
   ]);
   const categoryById = new Map<string, { title: string; slug?: string; order: number }>();
-  categories.docs.forEach((category: any, index: number) => {
+  (categories.docs as Record<string, any>[]).forEach((category, index) => {
     categoryById.set(String(category.id), {
       title: String(category.title || ''),
       slug: typeof category.slug === 'string' ? category.slug : undefined,

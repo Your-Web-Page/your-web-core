@@ -6,6 +6,7 @@ import {
   verifySeedPack,
 } from '../src/payload/seed/lib/status.js';
 import type { SeedTotals } from '../src/payload/seed/pack.js';
+import type { SeedReport } from '../src/payload/seed/lib/types.js';
 import { configureFixtureSite } from './fixtures/site.js';
 
 // Seed verification counts the site's declared groups.
@@ -13,12 +14,13 @@ configureFixtureSite();
 
 const totals: SeedTotals = {
   services: 3,
-  projectTypes: 2,
+  'project-types': 2,
   projects: 7,
-  postCategories: 4,
+  'post-categories': 4,
   posts: 9,
-  faqCategories: 3,
+  'faq-categories': 3,
   faqs: 16,
+  'testimonial-sources': 0,
   testimonials: 19,
   macros: 9,
   pages: 9,
@@ -38,6 +40,26 @@ test('seed count mismatches report every missing or extra count', () => {
   ]);
 });
 
+test('the seeder report uses the same keys as the site totals', () => {
+  const report: SeedReport = {
+    services: totals.services,
+    'project-types': totals['project-types'],
+    projects: totals.projects,
+    'post-categories': totals['post-categories'],
+    posts: totals.posts,
+    'faq-categories': totals['faq-categories'],
+    faqs: totals.faqs,
+    'testimonial-sources': totals['testimonial-sources'],
+    testimonials: totals.testimonials,
+    macros: totals.macros,
+    pages: totals.pages,
+    forms: totals.forms,
+    seededAt: '2026-12-02T00:00:00.000Z',
+  };
+
+  assert.deepEqual(findSeedCountMismatches(report, totals), []);
+});
+
 test('verifyPayloadSeed checks both the search index and section layouts', async () => {
   const byCollection: Record<string, number> = {
     services: 3,
@@ -47,6 +69,7 @@ test('verifyPayloadSeed checks both the search index and section layouts', async
     posts: 9,
     'faq-categories': 3,
     faqs: 16,
+    'testimonial-sources': 0,
     testimonials: 19,
     macros: 9,
     pages: 9,

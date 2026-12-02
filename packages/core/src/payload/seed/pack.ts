@@ -1,19 +1,17 @@
 import type { Payload } from 'payload';
 import type { MacroMap } from '../../lib/macros/macros.js';
 
-/** Expected seeded counts for one site's content pack. */
+/**
+ * Expected seeded counts for one site's content pack. Core compares whatever
+ * keys the site reports: group keys (e.g. `projects`) and taxonomy collection
+ * slugs (e.g. `project-types`) are read from the site's declaration, so core
+ * names no content collection itself.
+ */
 export interface SeedTotals {
-  services: number;
-  projectTypes: number;
-  projects: number;
-  postCategories: number;
-  posts: number;
-  faqCategories: number;
-  faqs: number;
-  testimonials: number;
   macros: number;
   pages: number;
   forms: number;
+  [key: string]: number;
 }
 
 /** The site-owned content and seed functions consumed by the core seeder. */

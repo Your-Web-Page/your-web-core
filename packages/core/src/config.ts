@@ -24,7 +24,7 @@ import {
 import { registerSiteCollectionPaths } from './payload/site-collection-paths.js';
 import { reservedSectionSlugs } from './routing/content-routes.js';
 import { withAdminImportMap } from './payload/import-map.js';
-import { configureSiteRuntime } from './payload/site-runtime.js';
+import { configureSiteRuntime, declaredTaxonomyCollections } from './payload/site-runtime.js';
 import {
   groupChildContract,
   groupLandingContract,
@@ -366,12 +366,16 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     // Only the content collections the site declared are link or card-grid
     // targets; system and plugin collections (media, users, redirects, the
     // payload-* tables) must not become editor options.
+    // Taxonomies are editor vocabulary, not link or card-grid targets: the
+    // site declares them alongside its content, but only pages and groups
+    // belong in the shared link and layout pickers.
+    const taxonomySlugs = new Set(declaredTaxonomyCollections());
     const declaredCollections = [
       runtime.pageSlug,
       ...groups.map((group) => group.collectionSlug),
       ...siteCollectionDefinitions.map((definition) => String(definition.slug)),
       ...(site.collections ?? []).map((collection) => String(collection.slug)),
-    ].filter((slug) => builtCollections.has(slug));
+    ].filter((slug) => builtCollections.has(slug) && !taxonomySlugs.has(slug));
     const availableCollections = new Set(declaredCollections);
     const linkSections = groups.map((group) => ({
       label: group.label,

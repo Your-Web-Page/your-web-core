@@ -1,62 +1,71 @@
 /** Module for status (payload/seed/lib/status.ts). */
 import type { Payload } from 'payload';
-import { getSiteRuntime } from '../../site-runtime.js';
+import { declaredTaxonomyCollections, getSiteRuntime } from '../../site-runtime.js';
 import type { SeedPack, SeedTotals } from '../pack.js';
 import type { SeedStatus } from './types.js';
 
 /** Compare one count shape against the seed's declared totals. */
-export function findSeedCountMismatches(
-  counts: Partial<Record<keyof SeedTotals, number>>,
+export function findSeedCountMismatches<T extends object>(
+  counts: T,
   totals: SeedTotals,
 ): string[] {
-  return (Object.keys(totals) as (keyof SeedTotals)[]).flatMap((key) =>
-    counts[key] === totals[key]
+  const observed = counts as Record<string, unknown>;
+  return Object.keys(totals).flatMap((key) =>
+    observed[key] === totals[key]
       ? []
-      : [`${key} expected ${totals[key]}, got ${counts[key] ?? 'missing'}`],
+      : [`${key} expected ${totals[key]}, got ${observed[key] ?? 'missing'}`],
   );
 }
 
-/** getPayloadSeedStatus. */
+/**
+ * Count every seeded collection: core's system collections, the declared page
+ * and group collections, and the taxonomies those groups reference. Keys are
+ * the group keys and taxonomy collection slugs the site declared, so core
+ * keeps no list of content collections.
+ */
 export async function getPayloadSeedStatus(
   payload: Payload,
   totals: SeedTotals,
 ): Promise<SeedStatus> {
   const runtime = getSiteRuntime();
-  const [projectTypes, postCategories, faqCategories, macros, pages, forms, groupCounts] =
-    await Promise.all([
-      payload.count({ collection: 'project-types', overrideAccess: true }),
-      payload.count({ collection: 'post-categories', overrideAccess: true }),
-      payload.count({ collection: 'faq-categories', overrideAccess: true }),
-      payload.count({ collection: 'macros', overrideAccess: true }),
-      payload.count({ collection: runtime.pageSlug as any, overrideAccess: true }),
-      payload.count({ collection: 'forms', overrideAccess: true }),
-      Promise.all(
-        runtime.groups.map(async (group) => [
-          group.key,
-          (
-            await payload.count({
-              collection: group.collectionSlug as any,
-              overrideAccess: true,
-            })
-          ).totalDocs,
-        ] as const),
+  const taxonomyCollections = declaredTaxonomyCollections();
+  const [macros, pages, forms, groupCounts, taxonomyCounts] = await Promise.all([
+    payload.count({ collection: 'macros', overrideAccess: true }),
+    payload.count({ collection: runtime.pageSlug as any, overrideAccess: true }),
+    payload.count({ collection: 'forms', overrideAccess: true }),
+    Promise.all(
+      runtime.groups.map(
+        async (group) =>
+          [
+            group.key,
+            (
+              await payload.count({
+                collection: group.collectionSlug as any,
+                overrideAccess: true,
+              })
+            ).totalDocs,
+          ] as const,
       ),
-    ]);
-  const byKey = Object.fromEntries(groupCounts);
+    ),
+    Promise.all(
+      taxonomyCollections.map(
+        async (collection) =>
+          [
+            collection,
+            (await payload.count({ collection: collection as any, overrideAccess: true }))
+              .totalDocs,
+          ] as const,
+      ),
+    ),
+  ]);
 
   return {
     counts: {
-      services: byKey.services ?? 0,
-      projectTypes: projectTypes.totalDocs,
-      projects: byKey.projects ?? 0,
-      postCategories: postCategories.totalDocs,
-      posts: byKey.posts ?? 0,
-      faqCategories: faqCategories.totalDocs,
-      faqs: byKey.faqs ?? 0,
-      testimonials: byKey.testimonials ?? 0,
       macros: macros.totalDocs,
       pages: pages.totalDocs,
       forms: forms.totalDocs,
+      ...Object.fromEntries(groupCounts),
+      ...Object.fromEntries(taxonomyCounts),
     },
     totals,
   };
@@ -77,7 +86,7 @@ export async function verifyPayloadSeed(
   // Every declared group collection is indexed, including root-only groups
   // such as testimonials. Count the same surfaces the search plugin receives.
   const expectedSearch = getSiteRuntime().groups.reduce(
-    (total, group) => total + (status.counts[group.key as keyof SeedTotals] ?? 0),
+    (total, group) => total + (status.counts[group.key] ?? 0),
     status.counts.pages ?? 0,
   );
   const search = await payload.count({ collection: 'search', overrideAccess: true });

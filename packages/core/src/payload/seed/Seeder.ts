@@ -9,12 +9,13 @@ import { wipeSearchIndex, wipeSeedCollections } from './lib/wipe.js';
 export class PayloadSeeder {
   private readonly report: SeedReport = {
     services: 0,
-    projectTypes: 0,
+    'project-types': 0,
     projects: 0,
-    postCategories: 0,
+    'post-categories': 0,
     posts: 0,
-    faqCategories: 0,
+    'faq-categories': 0,
     faqs: 0,
+    'testimonial-sources': 0,
     testimonials: 0,
     macros: 0,
     pages: 0,
@@ -29,7 +30,7 @@ export class PayloadSeeder {
   ) {}
 
   async run(): Promise<SeedReport> {
-    await wipeSeedCollections(this.payload);
+    await wipeSeedCollections(this.payload, this.pack.totals);
     await wipeSearchIndex(this.payload);
 
     // Macros first: Settings and seeded copy may store {{macros-key}} tokens,
@@ -48,14 +49,14 @@ export class PayloadSeeder {
     await this.pack.seedSectionPages(this.payload, macros);
     this.report.services = await this.pack.seedServices(this.payload, macros);
     const projectTypes = await this.pack.seedProjectTypes(this.payload);
-    this.report.projectTypes = projectTypes.count;
+    this.report['project-types'] = projectTypes.count;
     this.report.projects = await this.pack.seedProjects(
       this.payload,
       projectTypes.ids,
       macros,
     );
     const categories = await this.pack.seedPostCategories(this.payload);
-    this.report.postCategories = categories.count;
+    this.report['post-categories'] = categories.count;
     this.report.posts = await this.pack.seedPosts(
       this.payload,
       this.authorId,
@@ -63,13 +64,14 @@ export class PayloadSeeder {
       macros,
     );
     const faqCategories = await this.pack.seedFaqCategories(this.payload);
-    this.report.faqCategories = faqCategories.count;
+    this.report['faq-categories'] = faqCategories.count;
     this.report.faqs = await this.pack.seedFaqs(
       this.payload,
       faqCategories.ids,
       macros,
     );
     const testimonialSources = await this.pack.seedTestimonialSources(this.payload);
+    this.report['testimonial-sources'] = testimonialSources.size;
     this.report.testimonials = await this.pack.seedTestimonials(
       this.payload,
       testimonialSources,

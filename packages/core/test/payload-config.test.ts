@@ -2,11 +2,13 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import { Macros } from '../src/payload/collections/Macros';
 import { Post } from './fixtures/Posts';
-import { PostCategories } from '../src/payload/collections/PostCategories';
 import { Projects } from './fixtures/Projects';
-import { ProjectTypes } from '../src/payload/collections/ProjectTypes';
 import { Services } from './fixtures/Services';
-import { syncCollectionLabels } from '../src/lib/site/collection-labels';
+import {
+  sectionTaxonomyLabels,
+  syncCollectionLabels,
+} from '../src/lib/site/collection-labels';
+import { coreCollections } from '../src/payload/site-defaults';
 import { stampPublishDate, stampPostAuthor } from './fixtures/posts/hooks';
 import {
   makeSlugHook,
@@ -233,17 +235,15 @@ test('new Posts receive the signed-in author but edits do not', async () => {
   assert.equal(existingResult.author, 'user-2');
 });
 
-test('project types are their own collection referenced by projects', () => {
-  assert.equal(ProjectTypes.slug, 'project-types');
-  assert.equal(resolvedLabel(ProjectTypes.labels?.singular), 'Project Type');
-  assert.equal(resolvedLabel(ProjectTypes.labels?.plural), 'Project Types');
-
-  const titleField = ProjectTypes.fields.find(
-    (field): field is any => typeof field === 'object' && (field as any).name === 'title',
-  );
-  assert.ok(titleField);
-  assert.equal(titleField.required, true);
-  assert.equal(titleField.unique, true);
+test('core ships no content taxonomies; group relationships stay declarative', () => {
+  // The site declares its taxonomies; core keeps only its system collections.
+  for (const slug of ['project-types', 'post-categories', 'testimonial-sources', 'faq-categories']) {
+    assert.equal(
+      coreCollections.some((collection) => collection.slug === slug),
+      false,
+      `core still ships ${slug}`,
+    );
+  }
 
   const tabsField = Projects.fields.find(
     (field): field is any => typeof field === 'object' && (field as any).type === 'tabs',
@@ -281,6 +281,16 @@ test('content collections use natural fallback labels', () => {
   assert.equal(resolvedLabel(Projects.labels?.plural), 'Projects');
   assert.equal(resolvedLabel(Services.labels?.plural), 'Services');
 
+  const projectTypes = sectionTaxonomyLabels('projects', { singular: 'Type', plural: 'Types' });
+  const postCategories = sectionTaxonomyLabels('posts', {
+    singular: 'Category',
+    plural: 'Categories',
+  });
+  assert.equal(resolvedLabel(projectTypes.singular), 'Project Type');
+  assert.equal(resolvedLabel(projectTypes.plural), 'Project Types');
+  assert.equal(resolvedLabel(postCategories.singular), 'Post Category');
+  assert.equal(resolvedLabel(postCategories.plural), 'Post Categories');
+
   syncCollectionLabels({
     contentRoutes: {
       projects: { label: 'Projects', singularLabel: 'Piece', pluralLabel: 'Pieces' },
@@ -296,13 +306,13 @@ test('content collections use natural fallback labels', () => {
   assert.equal(resolvedLabel(Projects.labels?.plural), 'Pieces');
   assert.equal(resolvedLabel(Services.labels?.singular), 'Offering');
   assert.equal(resolvedLabel(Services.labels?.plural), 'Offerings');
-  assert.equal(resolvedLabel(ProjectTypes.labels?.singular), 'Piece Type');
-  assert.equal(resolvedLabel(ProjectTypes.labels?.plural), 'Piece Types');
-  assert.equal(resolvedLabel(PostCategories.labels?.singular), 'Article Category');
-  assert.equal(resolvedLabel(PostCategories.labels?.plural), 'Article Categories');
+  assert.equal(resolvedLabel(projectTypes.singular), 'Piece Type');
+  assert.equal(resolvedLabel(projectTypes.plural), 'Piece Types');
+  assert.equal(resolvedLabel(postCategories.singular), 'Article Category');
+  assert.equal(resolvedLabel(postCategories.plural), 'Article Categories');
   syncCollectionLabels(null);
-  assert.equal(resolvedLabel(ProjectTypes.labels?.singular), 'Project Type');
-  assert.equal(resolvedLabel(ProjectTypes.labels?.plural), 'Project Types');
-  assert.equal(resolvedLabel(PostCategories.labels?.singular), 'Post Category');
-  assert.equal(resolvedLabel(PostCategories.labels?.plural), 'Post Categories');
+  assert.equal(resolvedLabel(projectTypes.singular), 'Project Type');
+  assert.equal(resolvedLabel(projectTypes.plural), 'Project Types');
+  assert.equal(resolvedLabel(postCategories.singular), 'Post Category');
+  assert.equal(resolvedLabel(postCategories.plural), 'Post Categories');
 });

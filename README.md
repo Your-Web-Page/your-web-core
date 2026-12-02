@@ -11,10 +11,11 @@ deliberate additions.
 
 `createPayloadConfig(site)` now supplies the standard backend automatically:
 
-- all content, taxonomy, media and system collections and globals;
+- the media, macro, form-upload and user collections, plus the navigation,
+  footer and generated settings globals;
 - the storage, redirects, search, SEO, form-builder and MCP plugins;
-- Sharp media transforms, scheduled publishing and the ignored generated-types
-  location;
+- Sharp media transforms, scheduled publishing and the site-owned generated-
+  types location (`src/payload-types.ts`);
 - the sorted startup migrations and the authenticated seed endpoints when a
   `seedPack` is present;
 - SMTP/Nodemailer email unless the site passes a different adapter.
@@ -22,6 +23,13 @@ deliberate additions.
 A site can append collections, globals or plugins, or override email, editor,
 upload, jobs, types and startup hooks. The current site definition is a useful
 reference for the small surface that remains site-owned.
+
+Content is site-owned: the page collection, each landing-page/child-collection
+pair and every taxonomy those children reference are declared in the site and
+passed to `defineSite`. Core derives cache tags, search labels, admin labels,
+seed wiping and seed status from the declared relationships, so a core upgrade
+never changes an editor-facing content type and core keeps no list of section
+names.
 
 ## Entry points
 
@@ -41,8 +49,6 @@ reference for the small surface that remains site-owned.
 - `@your-web-page/yourweb-core/payload/components/*` — the shared admin components
   referenced by the core schema; sites can reuse them or override the default
   sidebar entries.
-- `@your-web-page/yourweb-core/payload-types` — the generated schema types for the default
-  backend.
 
 Sites mount one `/api/core/[[...slug]]` binding for custom APIs and one
 `(payload)/api/[[...slug]]` binding for Payload. Core owns the standard admin

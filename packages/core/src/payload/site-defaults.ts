@@ -19,10 +19,6 @@ import { createFormBuilderPlugin } from './plugins/formBuilder.js';
 import { createMcpPlugin } from './plugins/mcp.js';
 import { macroValidationPlugin } from './plugins/macroValidation.js';
 import { Macros } from './collections/Macros.js';
-import { ProjectTypes } from './collections/ProjectTypes.js';
-import { PostCategories } from './collections/PostCategories.js';
-import { TestimonialSources } from './collections/TestimonialSources.js';
-import { FaqCategories } from './collections/FaqCategories.js';
 import { Media } from './collections/Media.js';
 import { FormUploads } from './collections/FormUploads.js';
 import { Users } from './collections/Users.js';
@@ -157,13 +153,13 @@ export function coreAdmin(site: {
   };
 }
 
-/** Core-owned taxonomy, media and system collections. */
+/**
+ * Core-owned system collections. Every content collection - pages, section
+ * children and their taxonomies - is declared by the site, so an upgrade of
+ * core never adds or removes an editor-facing content type.
+ */
 export const coreCollections: CollectionConfig[] = [
   Macros,
-  ProjectTypes,
-  PostCategories,
-  TestimonialSources,
-  FaqCategories,
   Media,
   FormUploads,
   Users,
@@ -337,10 +333,17 @@ export const coreJobs: NonNullable<Config['jobs']> = {
   autoRun: [{ cron: '* * * * *', queue: 'default', limit: 10 }],
 };
 
-/** Keep Payload's generated schema in the site's ignored build cache. */
+/**
+ * Keep Payload's generated schema in the site's source tree.
+ *
+ * The site owns its content schema, so it owns the generated types too: the
+ * file augments Payload's `GeneratedTypes` with the site's collections and is
+ * committed next to the config that produced it. A site can still override
+ * `typescript` in `defineSite`.
+ */
 export function coreTypescript(): NonNullable<Config['typescript']> {
   return {
-    outputFile: path.resolve(process.cwd(), 'node_modules/.cache/payload-types.ts'),
+    outputFile: path.resolve(process.cwd(), 'src/payload-types.ts'),
   };
 }
 

@@ -1,47 +1,39 @@
 /** Module for wipe (payload/seed/lib/wipe.ts). */
 import type { Payload } from 'payload';
-import { getSiteRuntime } from '../../site-runtime.js';
+import { declaredTaxonomyCollections, getSiteRuntime } from '../../site-runtime.js';
+import type { SeedTotals } from '../pack.js';
 
-/** SeedableCollection type. */
-type SeedableCollection =
-  | 'form-submissions'
-  | 'forms'
-  | 'pages'
-  | 'services'
-  | 'projects'
-  | 'project-types'
-  | 'posts'
-  | 'post-categories'
-  | 'faq-categories'
-  | 'faqs'
-  | 'testimonials'
-  | 'testimonial-sources'
-  | 'macros';
+/** Core-owned collections that hold seeded data. */
+const SYSTEM_SEEDED_COLLECTIONS = ['form-submissions'] as const;
 
-/** System collections that are not part of the declared page/group pairs. */
-const SYSTEM_SEEDED_COLLECTIONS = [
-  'form-submissions',
-  'project-types',
-  'post-categories',
-  'faq-categories',
-  'testimonial-sources',
-  'macros',
-  'forms',
-] as const;
-
-/** The page collection plus every declared group, resolved at seed time. */
-function seededCollections(): string[] {
+/**
+ * The collections a pack reports as seeded. Core never wipes a collection a
+ * group merely references: only the page collection, the groups and the
+ * taxonomies the pack counts are seeded content.
+ */
+function seededCollections(totals: SeedTotals): string[] {
   const runtime = getSiteRuntime();
+  const seeded = new Set(Object.keys(totals));
   return [
-    ...SYSTEM_SEEDED_COLLECTIONS,
-    runtime.pageSlug,
-    ...runtime.groups.map((group) => group.collectionSlug),
+    ...new Set([
+      ...SYSTEM_SEEDED_COLLECTIONS,
+      ...(seeded.has('macros') ? ['macros'] : []),
+      ...(seeded.has('forms') ? ['forms'] : []),
+      ...declaredTaxonomyCollections().filter((slug) => seeded.has(slug)),
+      ...(seeded.has('pages') ? [runtime.pageSlug] : []),
+      ...runtime.groups
+        .filter((group) => seeded.has(group.key))
+        .map((group) => group.collectionSlug),
+    ]),
   ];
 }
 
 /** wipeSeedCollections. */
-export async function wipeSeedCollections(payload: Payload): Promise<void> {
-  for (const collection of seededCollections()) {
+export async function wipeSeedCollections(
+  payload: Payload,
+  totals: SeedTotals,
+): Promise<void> {
+  for (const collection of seededCollections(totals)) {
     const existing = await payload.find({
       collection: collection as any,
       limit: 1000,

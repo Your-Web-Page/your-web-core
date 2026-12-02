@@ -49,10 +49,6 @@
       "types": "./dist/payload/seed/index.d.ts",
       "import": "./dist/payload/seed/index.js"
     },
-    "./payload-types": {
-      "types": "./dist/payload-types.d.ts",
-      "import": "./dist/payload-types.js"
-    },
     "./lib/*": {
       "types": "./dist/lib/*.d.ts",
       "import": "./dist/lib/*.js"

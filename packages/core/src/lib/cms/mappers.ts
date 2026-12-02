@@ -140,11 +140,15 @@ export function toProject(value: unknown): Project {
   };
 }
 
-/** Category is a relationship: read its populated title. */
+/**
+ * Category is a relationship: read its populated label. Taxonomies use
+ * `title` or, where they have no slug, `name`.
+ */
 export function categoryTitle(value: unknown): string {
   if (typeof value === 'object' && value !== null && !Array.isArray(value)) {
-    const title = (value as { title?: unknown }).title;
-    if (typeof title === 'string') return title;
+    const record = value as { title?: unknown; name?: unknown };
+    if (typeof record.title === 'string') return record.title;
+    if (typeof record.name === 'string') return record.name;
   }
   return '';
 }

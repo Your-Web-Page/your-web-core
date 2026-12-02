@@ -6,12 +6,13 @@ export type SeedText = string | SeedTextPart[];
 /** SeedReport interface. */
 export interface SeedReport {
   services: number;
-  projectTypes: number;
+  'project-types': number;
   projects: number;
-  postCategories: number;
+  'post-categories': number;
   posts: number;
-  faqCategories: number;
+  'faq-categories': number;
   faqs: number;
+  'testimonial-sources': number;
   testimonials: number;
   macros: number;
   pages: number;
@@ -21,30 +22,7 @@ export interface SeedReport {
 
 /** SeedStatus interface. */
 export interface SeedStatus {
-  counts: {
-    services: number;
-    projectTypes: number;
-    projects: number;
-    postCategories: number;
-    posts: number;
-    faqCategories: number;
-    faqs: number;
-    testimonials: number;
-    macros: number;
-    pages: number;
-    forms: number;
-  };
-  totals: {
-    services: number;
-    projectTypes: number;
-    projects: number;
-    postCategories: number;
-    posts: number;
-    faqCategories: number;
-    faqs: number;
-    testimonials: number;
-    macros: number;
-    pages: number;
-    forms: number;
-  };
+  /** Counts keyed by group key and taxonomy collection slug. */
+  counts: Record<string, number>;
+  totals: Record<string, number>;
 }

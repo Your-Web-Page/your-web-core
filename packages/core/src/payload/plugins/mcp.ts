@@ -113,9 +113,9 @@ export function createMcpPlugin(options: McpPluginOptions = {}) {
         }),
       },
       contentIndex: {
-        title: 'Index of pages, Posts, and Projects',
+        title: ['Index of pages', ...runtime.groups.map((group) => group.pluralLabel)].join(', '),
         description:
-          'Live list of every page, post, project and registered site collection entry with id, title, slug, status and last-updated timestamp. Use it to find the right document to edit or publish.',
+          'Live list of every page, declared section entry and registered site collection entry with id, title, slug, status and last-updated timestamp. Use it to find the right document to edit or publish.',
         uri: 'payload://content-index',
         mimeType: 'application/json',
         handler: async ({ req }: { req: PayloadRequest }) => {

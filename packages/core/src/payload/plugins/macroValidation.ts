@@ -77,10 +77,14 @@ function mapField(field: Field): Field {
   if ('blocks' in next && Array.isArray(next.blocks)) {
     next = {
       ...next,
-      blocks: next.blocks.map((block) => ({
-        ...block,
-        fields: mapFields(block.fields),
-      })),
+      blocks: next.blocks.map((block) =>
+        typeof block === 'string'
+          ? block
+          : {
+              ...block,
+              fields: mapFields(block.fields),
+            },
+      ),
     } as Field;
   }
 

@@ -156,21 +156,24 @@ export const CMS_METADATA_REVALIDATE_PATHS = [
   '/robots.txt',
 ] as const;
 
-/** The public listing page each collection feeds, refreshed on every change. */
-const COLLECTION_LISTING_PATHS: Record<string, string[]> = {};
-
-/** `cardGrid` sources (and the dedicated testimonials block) that pull a
- * collection into a page layout. Used to find every page showing the content. */
-const COLLECTION_BLOCK_SOURCES: Record<string, string[]> = {
-  services: ['services'],
-  projects: ['projects'],
-  'project-types': ['projects'],
-  posts: ['posts'],
-  'post-categories': ['posts'],
-  faqs: ['faqs'],
-  'faq-categories': ['faqs'],
-  testimonials: ['testimonials'],
-};
+/**
+ * `cardGrid` sources that pull a collection into a page layout. Derived from
+ * the declared groups: a group collection feeds its own source, and a
+ * taxonomy feeds every group whose entries reference it. Core keeps no map of
+ * section names, so a site can add or rename content groups without a change.
+ */
+function collectionBlockSources(slug: string): string[] {
+  return [
+    ...new Set(
+      getSiteRuntime()
+        .groups.filter(
+          (group) =>
+            group.collectionSlug === slug || relatedCollectionsFor(group).includes(slug),
+        )
+        .map((group) => group.key),
+    ),
+  ];
+}
 
 /**
  * Return every public path for a single document.
@@ -239,7 +242,7 @@ export function cmsCollectionRevalidationPlan(
   }
   tags.push('site-sitemap');
 
-  const paths = new Set<string>(COLLECTION_LISTING_PATHS[slug] ?? []);
+  const paths = new Set<string>();
   const runtime = getSiteRuntime();
   for (const group of runtime.groups) {
     if (
@@ -286,12 +289,15 @@ async function pagesUsingCollection(
   slug: string,
   routes: ContentRoutes,
 ): Promise<string[]> {
-  const sources = COLLECTION_BLOCK_SOURCES[slug];
-  if (!sources?.length) return [];
+  const sources = collectionBlockSources(slug);
+  if (!sources.length) return [];
 
   const conditions: Where[] = sources.map((source) => ({ 'layout.source': { equals: source } }));
-  if (slug === 'testimonials') {
-    conditions.push({ 'layout.blockType': { equals: 'testimonials' } });
+  // A group may also render through its dedicated block, which has no source
+  // selector. Match the block type named by the group's own key.
+  const group = getSiteRuntime().groups.find((candidate) => candidate.collectionSlug === slug);
+  if (group) {
+    conditions.push({ 'layout.blockType': { equals: group.key } });
   }
 
   try {
@@ -351,8 +357,7 @@ function macroDependentTags(): string[] {
   const runtime = getSiteRuntime();
   // The content collections are the declared groups and the taxonomies their
   // entries populate, so a custom group is cleared even though core cannot
-  // name it. The fixed taxonomy slugs of core's content pack need no entry of
-  // their own: a declared group references them and they are derived here.
+  // name it. A declared group references its taxonomy, so it is derived here.
   const contentTags = runtime.groups.flatMap((group) => [
     `collection-${group.collectionSlug}`,
     ...relatedCollectionsFor(group).map((slug) => `collection-${slug}`),

@@ -9,6 +9,7 @@ import {
   feedGroup,
   type ContentSectionKey,
 } from '../../routing/content-routes.js';
+import { getSiteGroup, taxonomyRelationFor } from '../../../payload/site-runtime.js';
 import { type NextRequest, NextResponse } from 'next/server';
 
 type PayloadReader = Pick<Payload, 'findByID'>;
@@ -36,10 +37,6 @@ export type PublicSearchDocument = {
   sections: unknown[];
 };
 
-const CATEGORY_COLLECTIONS: Partial<Record<string, CollectionSlug>> = {
-  faqs: 'faq-categories',
-  projects: 'project-types',
-};
 const OBJECT_ID = /^[a-f0-9]{24}$/i;
 
 function text(value: unknown): string {
@@ -80,19 +77,21 @@ async function categoryLabel(
   const candidate = text(value) || text(item.category);
   if (!candidate || !OBJECT_ID.test(candidate)) return candidate;
 
-  const collection = CATEGORY_COLLECTIONS[relationTo];
+  // The group's own declaration names the taxonomy collection; core keeps no
+  // map of section names to taxonomy slugs.
+  const collection = taxonomyRelationFor(relationTo)?.collection;
   if (!collection) return '';
 
   const category = (await payload
     .findByID({
-      collection,
+      collection: collection as CollectionSlug,
       id: candidate,
       depth: 0,
       overrideAccess: true,
       disableErrors: true,
     })
-    .catch(() => null)) as { title?: unknown } | null;
-  return text(category?.title);
+    .catch(() => null)) as { title?: unknown; name?: unknown } | null;
+  return text(category?.title) || text(category?.name);
 }
 
 async function normalizeSearchDocument(
@@ -115,8 +114,13 @@ async function normalizeSearchDocument(
     text(item.excerpt)
   ).slice(0, 300);
 
+  // A section stores its taxonomy in whatever field its collection declares;
+  // `category` remains the fallback for older index rows.
+  const relationField = taxonomyRelationFor(relationTo)?.field;
   const categoryValue =
-    source.category || (relationTo === 'projects' ? source.type : undefined);
+    (relationField ? source[relationField] : undefined) ||
+    source.category ||
+    source.type;
 
   return {
     id: String(source.id ?? item.id),
@@ -213,35 +217,47 @@ export async function GET(request: NextRequest): Promise<Response> {
       declared.filter((section) => routes[section].enabled === false),
     );
 
-    if (collection === 'posts' && disabled.has('posts')) {
+    // The feed group gets a direct collection query: its dated entries need
+    // the published fields the search index does not store. Everything else
+    // reads the index below.
+    const feedCollection = feedGroup();
+    const feedGroupDefinition =
+      feedCollection?.key === collection ? getSiteGroup(collection) : undefined;
+    const feedTaxonomy = feedGroupDefinition
+      ? taxonomyRelationFor(feedGroupDefinition.collectionSlug)
+      : undefined;
+
+    if (feedGroupDefinition && disabled.has(collection)) {
       return NextResponse.json({ docs: [], totalDocs: 0, source: 'collection' });
     }
 
-    if (collection === 'posts') {
+    if (feedGroupDefinition) {
       const conditions: Where[] = [{ _status: { equals: 'published' } }];
       if (q) conditions.push({ or: [
         { title: { contains: q } }, { excerpt: { contains: q } },
         { 'meta.title': { contains: q } }, { 'meta.description': { contains: q } },
         { 'tags.tag': { contains: q } },
       ] });
-      if (category && category.toLowerCase() !== 'all') {
+      if (category && category.toLowerCase() !== 'all' && feedTaxonomy) {
         const matchedCategory = await payload.find({
-          collection: 'post-categories',
+          collection: feedTaxonomy.collection as CollectionSlug,
           limit: 200,
           depth: 0,
           overrideAccess: true,
         });
         const wanted = category.trim().toLowerCase();
         const categoryId = matchedCategory.docs.find(
-          (doc) => String(doc.title ?? '').trim().toLowerCase() === wanted,
+          (doc) =>
+            String((doc as { title?: unknown }).title ?? '').trim().toLowerCase() === wanted,
         )?.id;
         if (!categoryId) {
           return NextResponse.json({ docs: [], totalDocs: 0, source: 'collection' });
         }
-        conditions.push({ category: { equals: categoryId } });
+        conditions.push({ [feedTaxonomy.field]: { equals: categoryId } });
       }
       const result = await payload.find({
-        collection: 'posts', where: { and: conditions }, limit: 100,
+        collection: feedGroupDefinition.collectionSlug as CollectionSlug,
+        where: { and: conditions }, limit: 100,
         depth: 1, sort: ['-isoDate', '-createdAt'], overrideAccess: false,
       });
       return NextResponse.json({

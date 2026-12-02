@@ -376,6 +376,10 @@ async function ensureSectionSettings(payload: Payload): Promise<void> {
 
 /** Create categories from legacy `groupTitle` values and link each FAQ to one. */
 async function migrateFaqCategories(payload: Payload): Promise<void> {
+  // The FAQ collections are site-owned; a site that does not declare this
+  // content pair simply has nothing to migrate.
+  if (!payload.collections?.faqs || !payload.collections?.['faq-categories']) return;
+
   const result = await payload.find({
     collection: 'faqs',
     limit: 1000,

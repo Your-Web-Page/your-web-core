@@ -30,7 +30,7 @@ export function seedEndpoints(pack: SeedPack): Endpoint[] {
         }
 
         try {
-          const report = await seedAllPayloadData(req.payload, req.user.id, pack);
+          const report = await seedAllPayloadData(req.payload, String(req.user.id), pack);
           const { status, mismatches } = await verifySeedPack(req.payload, pack);
           revalidateAllCmsCaches(req.payload);
 

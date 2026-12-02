@@ -16,6 +16,12 @@ export interface GroupCollectionDefinition {
   /** Default public slug before Settings overrides it. */
   slug?: string;
   /**
+   * The relationship field on the child collection that stores this group's
+   * taxonomy, e.g. `type` on projects. Declaring it keeps taxonomy behavior
+   * out of field order; when omitted, the first named relationship is used.
+   */
+  taxonomy?: string;
+  /**
    * Mark the group whose entries drive the dated surfaces: the news sitemap
    * and the RSS discovery entry. Core never assumes a section name, so a site
    * opts in by setting this on exactly one group.
@@ -36,6 +42,8 @@ export interface SiteGroup {
   detail: boolean;
   /** The group drives the news sitemap and RSS discovery entry. */
   feed: boolean;
+  /** The child collection field that stores the group's taxonomy. */
+  taxonomy?: string;
   collection?: CollectionConfig;
   page?: GlobalConfig;
 }
@@ -111,6 +119,7 @@ export function resolveGroup(definition: GroupCollectionDefinition): SiteGroup {
     defaultSlug: definition.slug ?? key,
     detail: hasDetailPages(definition.collection),
     feed: definition.feed === true,
+    taxonomy: definition.taxonomy,
     collection: definition.collection,
     page: definition.page,
   };
@@ -183,24 +192,35 @@ export function getSiteFeedGroup(): SiteGroup | undefined {
 /** Field types that point at another collection. */
 const RELATION_TYPES = new Set(['relationship', 'upload']);
 
+/** Collections every site shares; they are never a section's taxonomy. */
+const SHARED_RELATION_TARGETS = ['media', 'users', 'form-uploads'];
+
+/** One named relationship from a group's entries to another collection. */
+export interface TaxonomyRelation {
+  /** The field on the group collection that stores the relationship. */
+  field: string;
+  /** The collection the field points at. */
+  collection: string;
+}
+
 /**
- * Collection slugs a group's entries reference, such as their taxonomies.
- * Derived from the passed schema, so core never keeps a taxonomy map of its
- * own. Site-level collections (pages, the groups themselves, media, users) are
- * excluded: they are shared targets, not part of this section.
+ * Relationships a group's entries store, excluding shared content and the
+ * site's own page/group collections. Derived from the passed schema, so core
+ * keeps no taxonomy map of its own.
  */
-export function relatedCollectionsFor(group: SiteGroup): string[] {
+function relationTargetsFor(
+  group: SiteGroup,
+  allowed: ReadonlySet<string> = RELATION_TYPES,
+): TaxonomyRelation[] {
   if (!group.collection) return [];
   const runtime = getSiteRuntime();
   const excluded = new Set<string>([
     group.collectionSlug,
-    'media',
-    'users',
-    'form-uploads',
+    ...SHARED_RELATION_TARGETS,
     ...runtime.groups.map((candidate) => candidate.collectionSlug),
     runtime.pageSlug,
   ]);
-  const found = new Set<string>();
+  const found = new Map<string, TaxonomyRelation>();
 
   const walk = (fields: unknown[], depth = 0): void => {
     if (depth > 4) return;
@@ -208,17 +228,20 @@ export function relatedCollectionsFor(group: SiteGroup): string[] {
       if (!field || typeof field !== 'object') continue;
       const value = field as {
         type?: unknown;
+        name?: unknown;
         relationTo?: unknown;
         fields?: unknown[];
         tabs?: Array<{ fields?: unknown[] }>;
         blocks?: Array<{ fields?: unknown[] }>;
       };
-      if (RELATION_TYPES.has(String(value.type))) {
+      if (allowed.has(String(value.type))) {
         const targets = Array.isArray(value.relationTo)
           ? value.relationTo
           : [value.relationTo];
+        const name = typeof value.name === 'string' ? value.name : '';
         for (const target of targets) {
-          if (typeof target === 'string') found.add(target);
+          if (typeof target !== 'string' || excluded.has(target)) continue;
+          found.set(`${name}:${target}`, { field: name, collection: target });
         }
       }
       if (Array.isArray(value.fields)) walk(value.fields, depth + 1);
@@ -233,7 +256,48 @@ export function relatedCollectionsFor(group: SiteGroup): string[] {
 
   // A partial or still-building collection config may have no fields yet.
   walk(Array.isArray(group.collection.fields) ? group.collection.fields : []);
-  return [...found].filter((slug) => !excluded.has(slug));
+  return [...found.values()];
+}
+
+/**
+ * Collection slugs a group's entries reference, such as their taxonomies.
+ * Site-level collections (pages, the groups themselves, media, users) are
+ * excluded: they are shared targets, not part of this section.
+ */
+export function relatedCollectionsFor(group: SiteGroup): string[] {
+  return [...new Set(relationTargetsFor(group).map((relation) => relation.collection))];
+}
+
+/** Named relationship fields on a group collection, i.e. its taxonomies. */
+export function taxonomyRelationsFor(collectionSlug: string): TaxonomyRelation[] {
+  const group = getSiteGroupByCollection(collectionSlug);
+  if (!group) return [];
+  // Only named `relationship` fields are taxonomy links. An `upload` points
+  // at an asset collection, not at editor vocabulary.
+  const relations = relationTargetsFor(group, new Set(['relationship'])).filter(
+    (relation) => relation.field,
+  );
+  // A declared field wins over field order, so adding another relationship
+  // earlier in the collection cannot silently change the taxonomy.
+  return group.taxonomy
+    ? relations.filter((relation) => relation.field === group.taxonomy)
+    : relations;
+}
+
+/** The first taxonomy relationship a group collection stores, if any. */
+export function taxonomyRelationFor(collectionSlug: string): TaxonomyRelation | undefined {
+  return taxonomyRelationsFor(collectionSlug)[0];
+}
+
+/** Every taxonomy collection the declared groups reference. */
+export function declaredTaxonomyCollections(): string[] {
+  return [
+    ...new Set(
+      getSiteRuntime().groups.flatMap((group) =>
+        taxonomyRelationsFor(group.collectionSlug).map((relation) => relation.collection),
+      ),
+    ),
+  ];
 }
 
 /** Reset to an unconfigured runtime, mainly for tests. */

@@ -135,6 +135,15 @@ const withSiteSchema = (site: Omit<SiteDefinition, 'page' | 'groupCollection'>):
     { key: 'faqs', page: FaqsPage, collection: Faqs, slug: 'faqs' },
   ],
   ...site,
+  // Taxonomies are site-owned; core no longer ships the content collections
+  // these group fields point at.
+  collections: [
+    { slug: 'project-types', fields: [] } as never,
+    { slug: 'post-categories', fields: [] } as never,
+    { slug: 'testimonial-sources', fields: [] } as never,
+    { slug: 'faq-categories', fields: [] } as never,
+    ...(site.collections ?? []),
+  ],
 });
 
 test('coreAdmin derives the title suffix from the site brand and keeps overrides', () => {

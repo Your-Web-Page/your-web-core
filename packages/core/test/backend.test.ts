@@ -11,6 +11,10 @@ import {
   type PublicSearchDocument,
 } from '../src/lib/http/routes/search.js';
 import { GET as adminSessionGet } from '../src/lib/http/routes/admin-session.js';
+import { configureFixtureSite } from './fixtures/site.js';
+
+// Taxonomy labels and routes come from the site's declaration, not a core map.
+configureFixtureSite();
 
 test('core exports the Next route handlers the site mounts', () => {
   for (const handler of [searchGet, adminSessionGet]) {

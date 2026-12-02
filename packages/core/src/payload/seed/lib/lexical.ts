@@ -1,6 +1,5 @@
 /** Module for lexical (payload/seed/lib/lexical.ts). */
 import { randomBytes } from 'node:crypto';
-import type { Post } from '../../../payload-types.js';
 import type { MacroDefinition, MacroMap } from '../../../lib/macros/macros.js';
 import type { SeedText } from './types.js';
 
@@ -11,18 +10,61 @@ interface PostSection {
   bullets?: SeedText[];
 }
 
-/** LexicalNode type. */
-type LexicalNode = Post['content']['root']['children'][number];
-/** LexicalTextNode type. */
-type LexicalTextNode = Extract<LexicalNode, { type: 'text' }>;
-/** LexicalParagraphNode type. */
-type LexicalParagraphNode = Extract<LexicalNode, { type: 'paragraph' }>;
-/** LexicalHeadingNode type. */
-type LexicalHeadingNode = Extract<LexicalNode, { type: 'heading' }>;
-/** LexicalListNode type. */
-type LexicalListNode = Extract<LexicalNode, { type: 'list' }>;
-/** LexicalListItemNode type. */
-type LexicalListItemNode = Extract<LexicalNode, { type: 'listitem' }>;
+/**
+ * Structural Lexical node types for the seed builders.
+ *
+ * Core ships no generated content types: these describe the node shapes the
+ * seed engine writes, not any site's collection schema.
+ */
+interface LexicalNode {
+  type: string;
+  version: number;
+  children?: LexicalNode[];
+  [key: string]: unknown;
+}
+interface LexicalTextNode extends LexicalNode {
+  type: 'text';
+  text: string;
+  format: number;
+  style: string;
+  mode: string;
+  detail: number;
+}
+interface LexicalParagraphNode extends LexicalNode {
+  type: 'paragraph';
+  format: string;
+  indent: number;
+  direction: string;
+  textStyle: string;
+  textFormat: number;
+  children: LexicalNode[];
+}
+interface LexicalHeadingNode extends LexicalNode {
+  type: 'heading';
+  tag: 'h2' | 'h3' | 'h4';
+  format: string;
+  indent: number;
+  direction: string;
+  children: LexicalNode[];
+}
+interface LexicalListNode extends LexicalNode {
+  type: 'list';
+  listType: 'bullet';
+  tag: 'ul';
+  format: string;
+  indent: number;
+  start: number;
+  direction: string;
+  children: LexicalNode[];
+}
+interface LexicalListItemNode extends LexicalNode {
+  type: 'listitem';
+  value: number;
+  format: string;
+  indent: number;
+  direction: string;
+  children: LexicalNode[];
+}
 
 /** lexicalText. */
 function lexicalText(text: string): LexicalTextNode {
