@@ -25,6 +25,26 @@ export default createPayloadConfig(
 );
 ```
 
+A group lists the taxonomy collections its entries reference:
+
+```ts
+groupCollection: [
+  {
+    key: 'projects',
+    page: ProjectsPage,
+    collection: Projects,
+    taxonomies: [ProjectTypes],
+  },
+];
+```
+
+Core follows the declared order: singular readers such as search labels and
+the post-category reader use the first entry, while cache tags, link exclusion
+and seed status cover all of them. Omit the list to treat every named
+relationship as a taxonomy, or pass `[]` to declare none. Every declared slug
+must be registered in `collections`, or `createPayloadConfig` throws before the
+app starts.
+
 `createPayloadConfig` supplies the shared system schema (media, macros, forms,
 users), Navigation, Footer, plugins, uploads, jobs, generated-types path and
 startup migrations. It also supplies the admin title, default auth collection, timezone

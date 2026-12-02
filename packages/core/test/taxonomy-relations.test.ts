@@ -8,6 +8,8 @@ import {
   taxonomyRelationFor,
   taxonomyRelationsFor,
 } from '../src/payload/site-runtime.js';
+import { cmsCollectionRevalidationPlan } from '../src/lib/cache/cms-cache.js';
+import { contentRoutesWithDefaults } from '../src/lib/routing/content-routes.js';
 import { wipeSeedCollections } from '../src/payload/seed/lib/wipe.js';
 import type { SeedTotals } from '../src/payload/seed/pack.js';
 import { configureFixtureSite } from './fixtures/site.js';
@@ -172,6 +174,15 @@ test('a declared taxonomy counts even without a detected relationship', () => {
   assert.deepEqual(taxonomyRelationsFor('projects'), []);
   assert.deepEqual(declaredTaxonomyCollections(), ['project-types']);
   assert.deepEqual(relatedCollectionsFor(getSiteRuntime().groups[0]), ['project-types']);
+
+  // Cache invalidation follows the declaration too: a taxonomy write clears
+  // the group that owns it even without a detected field.
+  const plan = cmsCollectionRevalidationPlan(
+    'project-types',
+    {},
+    contentRoutesWithDefaults(null),
+  );
+  assert.ok(plan.tags.includes('collection-projects'));
 
   configureFixtureSite();
 });

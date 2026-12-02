@@ -16,11 +16,12 @@ export interface GroupCollectionDefinition {
   /** Default public slug before Settings overrides it. */
   slug?: string;
   /**
-   * The taxonomy collections these entries reference, in admin/search order.
+   * The taxonomy collections these entries reference, in declared order.
    * Declaring them keeps taxonomy behavior independent of field order and
-   * limits it to the collections the group actually owns. When omitted, every
+   * limits it to the collections the group actually owns. Singular readers
+   * (search labels, post categories) use the first entry. When omitted, every
    * named relationship (other than shared collections) is treated as a
-   * taxonomy.
+   * taxonomy; an empty list declares none.
    */
   taxonomies?: CollectionConfig[];
   /**
@@ -46,7 +47,8 @@ export interface SiteGroup {
   feed: boolean;
   /**
    * Taxonomy collection slugs declared for this group, in declared order.
-   * Undefined means the group did not declare a list.
+   * Singular readers use the first. Undefined means the group did not declare
+   * a list.
    */
   taxonomies?: string[];
   collection?: CollectionConfig;
@@ -274,9 +276,10 @@ function relationTargetsFor(
 }
 
 /**
- * Collection slugs a group's entries reference, such as their taxonomies.
- * Site-level collections (pages, the groups themselves, media, users) are
- * excluded: they are shared targets, not part of this section.
+ * Collection slugs a group owns or references: its declared taxonomies plus
+ * the relationships its entries store. Site-level collections (pages, the
+ * groups themselves, media, users) are excluded: they are shared targets, not
+ * part of this section. Cache tags and link exclusion follow this set.
  */
 export function relatedCollectionsFor(group: SiteGroup): string[] {
   // Declared taxonomies count even when the relationship walk misses them
@@ -314,7 +317,7 @@ export function taxonomyRelationFor(collectionSlug: string): TaxonomyRelation | 
   return taxonomyRelationsFor(collectionSlug)[0];
 }
 
-/** Every taxonomy collection the declared groups reference. */
+/** Every taxonomy collection the declared groups own or reference. */
 export function declaredTaxonomyCollections(): string[] {
   return [
     ...new Set(

@@ -671,6 +671,29 @@ test('createPayloadConfig rejects an unknown extension slug at build time', asyn
   );
 });
 
+test('createPayloadConfig rejects a declared taxonomy that is not registered', async () => {
+  await assert.rejects(
+    async () =>
+      createPayloadConfig({
+        brand: 'Example',
+        admin,
+        db: {} as never,
+        page: Pages,
+        groupCollection: [
+          {
+            key: 'projects',
+            page: ProjectsPage,
+            collection: Projects,
+            slug: 'from-the-shop',
+            taxonomies: [{ slug: 'project-types', fields: [] } as never],
+          },
+        ],
+        collections: [],
+      }),
+    /projects -> project-types/,
+  );
+});
+
 test('a site SEO URL resolver runs before core URL generation', async () => {
   const url = await generateSeoURL({
     collectionSlug: 'press',

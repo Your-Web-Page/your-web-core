@@ -159,8 +159,9 @@ export const CMS_METADATA_REVALIDATE_PATHS = [
 /**
  * `cardGrid` sources that pull a collection into a page layout. Derived from
  * the declared groups: a group collection feeds its own source, and a
- * taxonomy feeds every group whose entries reference it. Core keeps no map of
- * section names, so a site can add or rename content groups without a change.
+ * taxonomy feeds every group that declares or references it. Core keeps no
+ * map of section names, so a site can add or rename content groups without a
+ * change.
  */
 function collectionBlockSources(slug: string): string[] {
   return [

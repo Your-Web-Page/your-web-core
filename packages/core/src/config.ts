@@ -369,6 +369,22 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     // Taxonomies are editor vocabulary, not link or card-grid targets: the
     // site declares them alongside its content, but only pages and groups
     // belong in the shared link and layout pickers.
+    // A declared taxonomy must exist in the assembled schema. Without this,
+    // a typo or a missing site collection only surfaces later as a seed-status
+    // query against a collection Payload does not have.
+    const missingTaxonomies = runtime.groups.flatMap((group) =>
+      (group.taxonomies ?? [])
+        .filter((slug) => !builtCollections.has(slug))
+        .map((slug) => `${group.key} -> ${slug}`),
+    );
+    if (missingTaxonomies.length > 0) {
+      throw new Error(
+        `[yourweb] Declared taxonomy collections are not registered: ${missingTaxonomies.join(
+          ', ',
+        )}. Add them to \`collections\` or remove them from the group's \`taxonomies\` list.`,
+      );
+    }
+
     const taxonomySlugs = new Set(declaredTaxonomyCollections());
     const declaredCollections = [
       runtime.pageSlug,

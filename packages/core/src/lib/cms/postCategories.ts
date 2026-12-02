@@ -8,6 +8,7 @@ import { resolveMacrosInValue } from '../macros/macros.js';
 import { getPayloadClient } from './client.js';
 import { getCmsMacros } from './macros.js';
 import type { PostCategoryEntry } from './types.js';
+import { postCategoryCache } from './postCategoriesCache.js';
 import { getSiteFeedGroup, taxonomyRelationFor } from '../../payload/site-runtime.js';
 
 /** The taxonomy collection the feed group declares, if any. */
@@ -47,10 +48,11 @@ let cached: { collection: string; reader: CachedPostCategories } | undefined;
 
 function cachedPostCategories(collection: string): CachedPostCategories {
   if (cached?.collection !== collection) {
+    const cache = postCategoryCache(collection);
     cached = {
       collection,
-      reader: unstable_cache(queryPostCategories, ['cms-post-categories', collection], {
-        tags: [`collection-${collection}`],
+      reader: unstable_cache(queryPostCategories, cache.keyParts, {
+        tags: cache.tags,
         revalidate: false,
       }),
     };
