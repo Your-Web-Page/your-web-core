@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.21.5
+
+### Patch Changes
+
+- [`0ba82ba`](https://github.com/Your-Web-Page/your-web-core/commit/0ba82bad28609f23a04a76d11d24ce5d9f06c475) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Restore known macro tokens as inline Macro blocks when coercing a legacy plain string into a rich field, so contact details and answers flattened by 0.21.1 keep their mailto, tel and page links.
+
 ## 0.21.4
 
 ### Patch Changes
