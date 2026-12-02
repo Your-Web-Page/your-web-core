@@ -7,9 +7,9 @@ import type { GlobalConfig } from 'payload';
 import { cmsGlobalCacheHooks } from '../../src/cache/cms-cache';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../src/lib/preview/live-preview';
 import {
-  DEFAULT_CONTENT_ROUTES,
   type ContentSectionKey,
 } from '../../src/lib/routing/content-routes';
+import { getSiteGroup } from '../../src/payload/site-runtime';
 import { sectionPageLabel } from '../../src/lib/site/collection-labels';
 import { pageLayoutField } from '../../src/payload/fields/pageLayout';
 
@@ -34,7 +34,7 @@ function sectionPageGlobal({
     slug,
     label: () => sectionPageLabel(section as any),
     admin: {
-      group: DEFAULT_CONTENT_ROUTES[section].label,
+      group: getSiteGroup(section)?.label ?? section,
       livePreview: {
         url: ({ req }) =>
           livePreviewUrl({ data: {}, globalSlug: slug, payload: req.payload }),

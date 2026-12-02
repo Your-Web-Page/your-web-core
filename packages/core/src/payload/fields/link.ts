@@ -5,18 +5,6 @@ import { validateLinkUrl } from '../../lib/routing/links.js';
 import { macroEditor } from './macroEditor.js';
 import { getSiteRuntime } from '../site-runtime.js';
 
-/** The default document targets for a link field. */
-export const LINK_COLLECTIONS: CollectionSlug[] = ['pages', 'services', 'projects', 'posts'];
-
-/** The default section targets for a link field. */
-export const LINK_SECTIONS = [
-  { label: 'Projects', value: 'projects' },
-  { label: 'Posts', value: 'posts' },
-  { label: 'Services', value: 'services' },
-  { label: 'Testimonials', value: 'testimonials' },
-  { label: 'FAQs', value: 'faqs' },
-] as const;
-
 /** One section destination a site can expose on a link field. */
 export type LinkSectionOption = { label: string; value: string };
 
@@ -26,7 +14,7 @@ export function defaultLinkCollections(): string[] {
   return [
     runtime.pageSlug,
     ...runtime.groups.map((group) => group.collectionSlug),
-  ];
+  ].filter((slug) => Boolean(slug));
 }
 
 /** Section targets for the current site, generated from its groups. */
@@ -52,8 +40,8 @@ export interface LinkFieldOptions {
   /** Require the editor to choose internal or external. Defaults to true. */
   requiredType?: boolean;
   /**
-   * Document collections this field can link to. Pass the site's own group
-   * collections here; core defaults to its five built-in content sections.
+   * Document collections this field can link to. Defaults to the site's own
+   * page and group collections.
    */
   collections?: string[];
   /** Section landing pages this field can link to. */
@@ -72,9 +60,13 @@ export function linkField({
   optional = false,
   description,
   requiredType = true,
-  collections = defaultLinkCollections(),
-  sections = defaultLinkSections(),
+  collections,
+  sections,
 }: LinkFieldOptions = {}): GroupField {
+  // A site's own `collections`/`sections` are explicit; `rebaseLinkFields`
+  // must not overwrite them with the declaration defaults.
+  const documentCollections = collections ?? defaultLinkCollections();
+  const sectionOptions = sections ?? defaultLinkSections();
   const fields: Field[] = [];
 
   const visible = (condition?: (data: any, siblingData: any) => boolean) => {
@@ -120,7 +112,7 @@ export function linkField({
       name: 'internal',
       type: 'relationship',
       label: 'Page or entry',
-      relationTo: collections as CollectionSlug[],
+      relationTo: documentCollections as CollectionSlug[],
       admin: {
         condition: visible((_, siblingData: any) => siblingData?.type === 'internal'),
       },
@@ -129,7 +121,7 @@ export function linkField({
       name: 'section',
       type: 'select',
       label: 'Section',
-      options: sections,
+      options: sectionOptions,
       admin: {
         condition: visible((_, siblingData: any) => siblingData?.type === 'section'),
       },
@@ -164,5 +156,9 @@ export function linkField({
     label,
     ...(description ? { admin: { description } } : {}),
     fields,
+    custom: {
+      explicitLinkCollections: Array.isArray(collections),
+      explicitLinkSections: Array.isArray(sections),
+    },
   };
 }

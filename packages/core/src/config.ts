@@ -7,7 +7,7 @@
  * site-specific: its content pack, MCP copy and any deliberate additions.
  */
 import { buildConfig } from 'payload';
-import type { Block, CollectionConfig, GlobalConfig, Plugin } from 'payload';
+import type { Block, CollectionConfig, Config, GlobalConfig, Plugin } from 'payload';
 import type { SiteDefinition } from './site.js';
 import { requireEnv } from './env.js';
 import { registerPayloadConfig } from './payload/config-registry.js';
@@ -22,7 +22,8 @@ import {
   siteCollectionUsesSeo,
 } from './payload/site-collections.js';
 import { registerSiteCollectionPaths } from './payload/site-collection-paths.js';
-import { DEFAULT_CONTENT_ROUTES, reservedSectionSlugs } from './routing/content-routes.js';
+import { reservedSectionSlugs } from './routing/content-routes.js';
+import { withAdminImportMap } from './payload/import-map.js';
 import { configureSiteRuntime } from './payload/site-runtime.js';
 import {
   groupChildContract,
@@ -88,19 +89,158 @@ function rebaseLinkFields(
     const nested = rebaseLinkFields(field.fields, collections, sections);
     if (!isLinkGroup(field)) return { ...field, fields: nested };
 
+    const custom = field.custom ?? {};
     return {
       ...field,
       fields: nested.map((child: any) => {
         if (child?.name === 'internal' && child.type === 'relationship') {
+          // A site that passed its own `collections` keeps that restriction;
+          // only core's import-time defaults follow the declaration.
+          if (custom.explicitLinkCollections === true) return child;
           return { ...child, relationTo: collections };
         }
         if (child?.name === 'section' && child.type === 'select') {
+          if (custom.explicitLinkSections === true) return child;
           return { ...child, options: sections };
         }
         return child;
       }),
     };
   });
+}
+
+/**
+ * Collection-backed sources in the shared card-grid block. Core's content
+ * pack owns these names; a site that did not declare one must not receive a
+ * relationship or select option that points at a missing collection, or
+ * Payload rejects the whole config.
+ */
+const CARD_GRID_CONTENT_SOURCES = new Set([
+  'services',
+  'projects',
+  'posts',
+  'faqs',
+  'testimonials',
+]);
+
+/**
+ * Drop a missing collection from any relationship field's target list.
+ *
+ * Plugins built their relationship options from the site declaration before a
+ * later schema plugin or `extendCollections` dropped a collection; Payload
+ * rejects the config if any target is missing, so filter those out.
+ */
+function pruneMissingRelationships(field: any, builtCollections: Set<string>): any {
+  if (field?.type === 'tabs' && Array.isArray(field.tabs)) {
+    return {
+      ...field,
+      tabs: field.tabs.map((tab: any) => ({
+        ...tab,
+        fields: (tab.fields ?? [])
+          .map((child: any) => pruneMissingRelationships(child, builtCollections))
+          .filter(Boolean),
+      })),
+    };
+  }
+  if (field?.type === 'blocks' && Array.isArray(field.blocks)) {
+    return {
+      ...field,
+      blocks: field.blocks.map((block: any) => ({
+        ...block,
+        fields: (block.fields ?? [])
+          .map((child: any) => pruneMissingRelationships(child, builtCollections))
+          .filter(Boolean),
+      })),
+    };
+  }
+
+  const pruned =
+    field?.type === 'relationship' && Array.isArray(field.relationTo)
+      ? (() => {
+          const relationTo = field.relationTo.filter((slug: unknown) =>
+            builtCollections.has(String(slug)),
+          );
+          // A relationship with no valid target left would fail validation;
+          // remove the field instead of leaving it empty.
+          return relationTo.length ? { ...field, relationTo } : undefined;
+        })()
+      : field;
+  if (!pruned || !Array.isArray(pruned?.fields)) return pruned;
+  return {
+    ...pruned,
+    fields: pruned.fields
+      .map((child: any) => pruneMissingRelationships(child, builtCollections))
+      .filter(Boolean),
+  };
+}
+
+/**
+ * Trim the shared page layout to the collections this build actually has.
+ *
+ * `pageLayoutField` is built at import time, before the site definition is
+ * known, so its card grid still carries core's content-pack targets. This pass
+ * removes only those known pack targets the assembled config does not include;
+ * an option or relationship a site added itself is left alone.
+ */
+function rebasePageLayouts(field: any, availableCollections: Set<string>): any {
+  if (field?.type === 'tabs' && Array.isArray(field.tabs)) {
+    return {
+      ...field,
+      tabs: field.tabs.map((tab: any) => ({
+        ...tab,
+        fields: (tab.fields ?? []).map((child: any) =>
+          rebasePageLayouts(child, availableCollections),
+        ),
+      })),
+    };
+  }
+  // A blocks field holds `blocks`, not `fields`, so handle the page layout
+  // before the generic field recursion (which only descends into `fields`).
+  if (
+    field?.type === 'blocks' &&
+    field.name === 'layout' &&
+    Array.isArray(field.blocks)
+  ) {
+    const blocks = field.blocks.map((block: any) => {
+      if (block?.slug !== 'cardGrid' || !Array.isArray(block.fields)) return block;
+      return {
+        ...block,
+        fields: block.fields.flatMap((blockField: any) => {
+          if (blockField?.name === 'source' && blockField.type === 'select') {
+            // Only core's content-pack names are candidates for removal; an
+            // option a site added itself stays untouched.
+            const options = (blockField.options ?? []).filter((option: any) => {
+              const value = typeof option === 'string' ? option : option?.value;
+              return (
+                !CARD_GRID_CONTENT_SOURCES.has(value) ||
+                availableCollections.has(value)
+              );
+            });
+            return [{ ...blockField, options }];
+          }
+          if (
+            blockField?.type === 'relationship' &&
+            typeof blockField.relationTo === 'string' &&
+            CARD_GRID_CONTENT_SOURCES.has(blockField.relationTo) &&
+            !availableCollections.has(blockField.relationTo)
+          ) {
+            return [];
+          }
+          return [blockField];
+        }),
+      };
+    });
+
+    return { ...field, blocks };
+  }
+
+  if (!Array.isArray(field?.fields)) return field;
+  return {
+    ...field,
+    fields: field.fields.map((child: any) =>
+      rebasePageLayouts(child, availableCollections),
+    ),
+  };
 }
 
 /** Read the optional public site URL, trimming an empty value to undefined. */
@@ -212,37 +352,64 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
   ).map((global: GlobalConfig) =>
     siteBlocks.length ? { ...global, fields: addSiteBlocks(global.fields, siteBlocks) } : global,
   );
-  const linkCollections = [
-    runtime.pageSlug,
-    ...groups.map((group) => group.collectionSlug),
-  ];
-  const linkSections = groups.map((group) => ({
-    label: group.label,
-    value: group.key,
-  }));
-  const collections = assembledCollections.map((collection) => ({
-    ...collection,
-    fields: rebaseLinkFields(collection.fields, linkCollections, linkSections),
-  }));
-  const globals = assembledGlobals.map((global) => ({
-    ...global,
-    fields: rebaseLinkFields(global.fields, linkCollections, linkSections),
-  }));
+  /**
+   * Trim core's shared fields to the collections this build actually has.
+   *
+   * Runs as the last plugin so a site's schema plugins can add collections
+   * first; the inputs are then the assembled collections, not the site's
+   * declaration, and an `extendCollections` drop is honoured too.
+   */
+  const rebaseDeclaredSchemas = (assembled: Config): Config => {
+    const builtCollections = new Set(
+      (assembled.collections ?? []).map((collection) => String(collection.slug)),
+    );
+    // Only the content collections the site declared are link or card-grid
+    // targets; system and plugin collections (media, users, redirects, the
+    // payload-* tables) must not become editor options.
+    const declaredCollections = [
+      runtime.pageSlug,
+      ...groups.map((group) => group.collectionSlug),
+      ...siteCollectionDefinitions.map((definition) => String(definition.slug)),
+      ...(site.collections ?? []).map((collection) => String(collection.slug)),
+    ].filter((slug) => builtCollections.has(slug));
+    const availableCollections = new Set(declaredCollections);
+    const linkSections = groups.map((group) => ({
+      label: group.label,
+      value: group.key,
+    }));
+    const rebaseFields = (fields: any[] = []) =>
+      rebaseLinkFields(fields, declaredCollections, linkSections)
+        .map((field) => rebasePageLayouts(field, availableCollections))
+        .map((field) => pruneMissingRelationships(field, builtCollections))
+        .filter(Boolean);
+
+    return {
+      ...assembled,
+      collections: (assembled.collections ?? []).map((collection) => ({
+        ...collection,
+        fields: rebaseFields(collection.fields),
+      })),
+      globals: (assembled.globals ?? []).map((global) => ({
+        ...global,
+        fields: rebaseFields(global.fields),
+      })),
+    };
+  };
 
   const validateExtensions: Plugin = (assembled) => {
-    assertExtensionSlugs(
-      site,
-      assembled.collections ?? [],
-      assembled.globals ?? [],
-    );
-    return assembled;
+    const config = rebaseDeclaredSchemas(assembled);
+    assertExtensionSlugs(site, config.collections ?? [], config.globals ?? []);
+    return config;
   };
+  // Payload sorts plugins by `order`; this pass needs every site plugin,
+  // including a schema plugin with a high order, to have run first.
+  validateExtensions.order = Number.MAX_SAFE_INTEGER;
 
   const config = buildConfig({
     ...(site.payloadConfig ?? {}),
     admin: coreAdmin({
       brand: site.brand,
-      admin: site.admin,
+      admin: withAdminImportMap(site.admin),
       useCoreAdminDefaults: site.useCoreAdminDefaults,
     }),
     serverURL,
@@ -251,8 +418,8 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     secret: site.secret ?? requireEnv('PAYLOAD_SECRET'),
     db: site.db,
     email: site.email ?? createEmailAdapter(),
-    collections,
-    globals,
+    collections: assembledCollections,
+    globals: assembledGlobals,
     plugins: [
       ...(site.schemaPlugins ?? []),
       ...corePlugins({

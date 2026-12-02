@@ -2,7 +2,6 @@
 import { createHmac } from 'node:crypto';
 import type { Payload } from 'payload';
 import {
-  DEFAULT_CONTENT_ROUTES,
   contentRoutesWithDefaults,
   sectionPath,
   type ContentRoutes,
@@ -40,7 +39,8 @@ export function clearPreviewRouteCache(): void {
 
 /** sectionRoutes. */
 async function sectionRoutes(payload?: Payload): Promise<ContentRoutes> {
-  if (!payload) return DEFAULT_CONTENT_ROUTES;
+  // No database: the site's declared defaults are the only routes available.
+  if (!payload) return contentRoutesWithDefaults(null);
 
   const now = Date.now();
   if (cachedRoutes && cachedRoutes.expiresAt > now) return cachedRoutes.routes;
@@ -75,10 +75,9 @@ export const livePreviewUrl = async (args: LivePreviewUrlArgs = {}): Promise<str
         (candidate) => candidate.collectionSlug === colSlug,
       );
       if (group) {
-        route =
-          group.key === 'faqs' || group.key === 'testimonials'
-            ? sectionPath(group.key, routes)
-            : sectionPath(group.key, routes, rawSlug);
+        route = group.detail
+          ? sectionPath(group.key, routes, rawSlug)
+          : sectionPath(group.key, routes);
       }
     }
   } else if (globSlug) {

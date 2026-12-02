@@ -16,6 +16,11 @@ import {
   sectionPath,
 } from '../src/lib/routing/content-routes.js';
 import { textToLexical } from '../src/payload/seed/lib/lexical.js';
+import { configureFixtureSite } from './fixtures/site.js';
+
+// Core ships no content sections, so declare the fixture site before the
+// module-level route map is built.
+configureFixtureSite();
 
 const routes = contentRoutes({
   contentRoutes: {

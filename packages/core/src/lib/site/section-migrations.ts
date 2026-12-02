@@ -7,8 +7,8 @@
  */
 import type { Payload } from 'payload';
 import {
-  CONTENT_SECTION_KEYS,
-  DEFAULT_CONTENT_ROUTES,
+  contentSectionKeys,
+  groupDefaults,
   type ContentSectionKey,
 } from '../routing/content-routes.js';
 import { lexicalToPlainText } from '../lexical/text.js';
@@ -343,9 +343,9 @@ async function ensureSectionSettings(payload: Payload): Promise<void> {
     }
   >;
 
-  for (const section of CONTENT_SECTION_KEYS) {
+  for (const section of contentSectionKeys()) {
     const value = configured[section];
-    const fallback = DEFAULT_CONTENT_ROUTES[section];
+    const fallback = groupDefaults(section);
     const slug = typeof value?.slug === 'string' && value.slug.trim()
       ? value.slug.trim()
       : fallback.slug;
@@ -360,12 +360,7 @@ async function ensureSectionSettings(payload: Payload): Promise<void> {
       typeof value?.pluralLabel === 'string' && value.pluralLabel.trim()
         ? value.pluralLabel.trim()
         : fallback.pluralLabel;
-    const enabled =
-      typeof value?.enabled === 'boolean'
-        ? value.enabled
-        : section === 'posts'
-          ? settings.postsEnabled !== false
-          : true;
+    const enabled = typeof value?.enabled === 'boolean' ? value.enabled : true;
 
     next[section] = { enabled, label, singularLabel, pluralLabel, slug };
   }

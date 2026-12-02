@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { defaultLinkCollections, linkField } from '../src/payload/fields/link.js';
+import { configureFixtureSite } from './fixtures/site.js';
+
+configureFixtureSite();
 
 /** Find a nested field by name. */
 function field(fields: any[], name: string): any {

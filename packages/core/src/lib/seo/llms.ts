@@ -8,14 +8,17 @@ import {
   getCmsSettings,
 } from '../cms.js';
 import {
-  CONTENT_SECTION_KEYS,
   contentRoutes,
+  contentSectionKeys,
+  feedGroup,
+  feedRoute,
   newsSitemapPath,
   publicPagePath,
   sectionPath,
   sectionSitemapPath,
 } from '../routing/content-routes.js';
 import { normalizeEmailAddress } from '../site/contact.js';
+import { getSiteGroupByCollection } from '../../payload/site-runtime.js';
 import { getBaseUrl } from './seo.js';
 
 const clean = (value: unknown): string =>
@@ -45,18 +48,28 @@ function entry(title: string, path: string, note?: string): string {
  */
 export async function buildLlmsTxt(): Promise<string> {
   const base = getBaseUrl();
+  // The typed readers query core's content pack. A site that did not declare
+  // those collections must not query them, or /llms.txt fails at the data
+  // layer even though every section it does declare is fine.
+  const servicesGroup = getSiteGroupByCollection('services');
+  const projectsGroup = getSiteGroupByCollection('projects');
+  const postsGroup = getSiteGroupByCollection('posts');
   const [settings, pages, services, projects, posts, sectionPages] = await Promise.all([
     getCmsSettings(),
     getCmsPages(),
-    getCmsServices(),
-    getCmsProjects(),
-    getCmsPosts(),
-    Promise.all(
-      CONTENT_SECTION_KEYS.map((section) => getCmsSectionPage(section)),
-    ),
+    servicesGroup ? getCmsServices() : Promise.resolve([]),
+    projectsGroup ? getCmsProjects() : Promise.resolve([]),
+    postsGroup ? getCmsPosts() : Promise.resolve([]),
+    Promise.all(contentSectionKeys().map((section) => getCmsSectionPage(section))),
   ]);
 
   const routes = contentRoutes(settings);
+  const feed = feedRoute(routes);
+  const feedGroupInfo = feedGroup();
+  const feedKey = feedGroupInfo?.key;
+  const servicesRoute = servicesGroup ? routes[servicesGroup.key] : undefined;
+  const projectsRoute = projectsGroup ? routes[projectsGroup.key] : undefined;
+  const feedPosts = feed && feedGroupInfo?.collectionSlug === 'posts' ? posts : [];
   const brand = clean(settings?.seoName) || clean(settings?.brand);
   const description = clean(settings?.meta?.description);
   const city = clean(settings?.location?.city);
@@ -84,26 +97,39 @@ export async function buildLlmsTxt(): Promise<string> {
     );
   }
 
-  if (services.length && routes.services.enabled !== false) {
-    lines.push(`## ${routes.services.label}`, '');
+  if (services.length && servicesGroup && servicesRoute && servicesRoute.enabled !== false) {
+    lines.push(`## ${servicesRoute.label}`, '');
     for (const service of services) {
-      lines.push(entry(service.title, `${base}${sectionPath('services', routes, service.slug)}`, oneLine(service.short)));
+      lines.push(
+        entry(
+          service.title,
+          `${base}${sectionPath(servicesGroup.key, routes, service.slug)}`,
+          oneLine(service.short),
+        ),
+      );
     }
     lines.push('');
   }
 
-  if (projects.length && routes.projects.enabled !== false) {
-    lines.push(`## ${routes.projects.label}`, '');
+  if (projects.length && projectsGroup && projectsRoute && projectsRoute.enabled !== false) {
+    lines.push(`## ${projectsRoute.label}`, '');
     for (const project of projects) {
       const note = [project.type, oneLine(project.summary)].filter(Boolean).join(': ');
-      lines.push(entry(project.title, `${base}${sectionPath('projects', routes, project.slug)}`, note));
+      lines.push(
+        entry(
+          project.title,
+          `${base}${sectionPath(projectsGroup.key, routes, project.slug)}`,
+          note,
+        ),
+      );
     }
     lines.push('');
   }
 
-  const latest = routes.posts.enabled === false ? [] : [...posts].slice(0, 20);
-  if (latest.length) {
-    lines.push(`## Latest from ${routes.posts.label}`, '');
+  const latest =
+    !feed || feed.enabled === false || !feedKey ? [] : [...feedPosts].slice(0, 20);
+  if (latest.length && feed && feedKey) {
+    lines.push(`## Latest from ${feed.label}`, '');
     for (const item of latest) {
       const date = new Date(item.isoDate);
       const when = Number.isNaN(date.getTime())
@@ -115,12 +141,12 @@ export async function buildLlmsTxt(): Promise<string> {
             timeZone: 'UTC',
           });
       const note = [item.category, when, oneLine(item.excerpt)].filter(Boolean).join(' / ');
-      lines.push(entry(item.title, `${base}${sectionPath('posts', routes, item.slug)}`, note));
+      lines.push(entry(item.title, `${base}${sectionPath(feedKey, routes, item.slug)}`, note));
     }
     lines.push('');
   }
 
-  const sectionLinks = CONTENT_SECTION_KEYS.flatMap(
+  const sectionLinks = contentSectionKeys().flatMap(
     (section, index) =>
       routes[section].enabled === false
         ? []
@@ -152,7 +178,7 @@ export async function buildLlmsTxt(): Promise<string> {
 
   lines.push('## Machine-readable', '');
   lines.push(entry('Sitemap', `${base}/sitemap.xml`, 'every indexable URL'));
-  for (const section of CONTENT_SECTION_KEYS) {
+  for (const section of contentSectionKeys()) {
     if (routes[section].enabled === false) continue;
     lines.push(
       entry(
@@ -162,14 +188,15 @@ export async function buildLlmsTxt(): Promise<string> {
       ),
     );
   }
-  if (routes.posts.enabled !== false) {
+  const newsSitemap = newsSitemapPath(routes);
+  if (feed && newsSitemap && feed.enabled !== false) {
     lines.push(
       entry(
         'News sitemap',
-        `${base}${newsSitemapPath(routes)}`,
-        `${routes.posts.label.toLowerCase()} from the last 48 hours`,
+        `${base}${newsSitemap}`,
+        `${feed.label.toLowerCase()} from the last 48 hours`,
       ),
-      entry('RSS feed', `${base}/feed.xml`, `latest from ${routes.posts.label}`),
+      entry('RSS feed', `${base}/feed.xml`, `latest from ${feed.label}`),
     );
   }
   lines.push('');

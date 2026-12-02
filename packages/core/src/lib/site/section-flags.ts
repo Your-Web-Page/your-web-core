@@ -7,20 +7,25 @@
  * the Settings global changes. Missing values mean the section is on.
  */
 
-import {
-  CONTENT_SECTION_KEYS,
-  type ContentSectionKey,
-} from '../routing/content-routes.js';
+import { contentSectionKeys, type ContentSectionKey } from '../routing/content-routes.js';
 
 type SectionSwitches = Record<ContentSectionKey, boolean>;
 
-const enabled: SectionSwitches = {
-  projects: true,
-  posts: true,
-  services: true,
-  testimonials: true,
-  faqs: true,
+/**
+ * The switches live on globalThis for the same reason the site runtime does:
+ * Next can evaluate this module once per layer, and a module-local cache
+ * filled by the startup layer would be empty in the API layer. An empty cache
+ * defaults every section to enabled.
+ */
+const flagStore = globalThis as typeof globalThis & {
+  __yourwebSectionFlags?: SectionSwitches;
 };
+
+/** The process-wide switch cache, created on first use. */
+function flags(): SectionSwitches {
+  flagStore.__yourwebSectionFlags ??= {};
+  return flagStore.__yourwebSectionFlags;
+}
 
 /** Read one section's switch from a Settings document. */
 export function sectionEnabledFrom(
@@ -28,28 +33,21 @@ export function sectionEnabledFrom(
   section: ContentSectionKey,
 ): boolean {
   const doc = settings as
-    | { contentRoutes?: Record<string, { enabled?: unknown } | undefined>; postsEnabled?: unknown }
+    | { contentRoutes?: Record<string, { enabled?: unknown } | undefined> }
     | null;
   const configured = doc?.contentRoutes?.[section]?.enabled;
-  if (typeof configured === 'boolean') return configured;
-  // Sites that predate the per-section switch stored Posts visibility alone.
-  if (section === 'posts') return doc?.postsEnabled !== false;
-  return true;
+  return typeof configured === 'boolean' ? configured : true;
 }
 
 /** Copy the Settings switches into the process cache. */
 export function syncSectionFlags(settings: unknown): void {
-  for (const section of CONTENT_SECTION_KEYS) {
+  const enabled = flags();
+  for (const section of contentSectionKeys()) {
     enabled[section] = sectionEnabledFrom(settings, section);
   }
 }
 
 /** Whether one content section is currently enabled. */
 export function isSectionEnabled(section: ContentSectionKey): boolean {
-  return enabled[section];
-}
-
-/** Whether the Posts section is currently enabled. */
-export function isPostsSectionEnabled(): boolean {
-  return isSectionEnabled('posts');
+  return flags()[section] ?? true;
 }

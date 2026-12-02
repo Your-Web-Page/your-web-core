@@ -13,7 +13,7 @@ import {
   sectionSitemapPath,
   type ContentRoutes,
 } from '../routing/content-routes.js';
-import { getSiteRuntime } from '../payload/site-runtime.js';
+import { getSiteRuntime, relatedCollectionsFor } from '../payload/site-runtime.js';
 
 let cacheRefresh: Promise<void> | null = null;
 let cacheRefreshTimer: ReturnType<typeof setTimeout> | null = null;
@@ -156,14 +156,6 @@ export const CMS_METADATA_REVALIDATE_PATHS = [
   '/robots.txt',
 ] as const;
 
-/** Taxonomy collections whose changes must refresh their parent group. */
-const TAXONOMY_GROUP: Record<string, string> = {
-  'project-types': 'projects',
-  'post-categories': 'posts',
-  'testimonial-sources': 'testimonials',
-  'faq-categories': 'faqs',
-};
-
 /** The public listing page each collection feeds, refreshed on every change. */
 const COLLECTION_LISTING_PATHS: Record<string, string[]> = {};
 
@@ -199,8 +191,9 @@ function documentPaths(
   if (slug === runtime.pageSlug) return [publicPagePath(value)];
   const group = runtime.groups.find((candidate) => candidate.collectionSlug === slug);
   if (!group) return [];
-  // FAQs and testimonials render on their landing page, not at a per-item URL.
-  if (group.key === 'faqs' || group.key === 'testimonials') return [];
+  // A root-only group renders its entries on the landing page, not at a
+  // per-item URL.
+  if (!group.detail) return [];
   return [sectionPath(group.key, routes, value)];
 }
 
@@ -237,11 +230,13 @@ export function cmsCollectionRevalidationPlan(
 ): CmsRevalidationPlan {
   const tags = [`collection-${slug}`];
 
-  // Populated relationships live inside the parent cache entry.
-  if (slug === 'post-categories') tags.push('collection-posts');
-  if (slug === 'project-types') tags.push('collection-projects');
-  if (slug === 'testimonial-sources') tags.push('collection-testimonials');
-  if (slug === 'faq-categories') tags.push('collection-faqs');
+  // Populated relationships live inside the parent cache entry: a collection
+  // a group's entries reference (its taxonomies) must refresh that group.
+  for (const group of getSiteRuntime().groups) {
+    if (relatedCollectionsFor(group).includes(slug)) {
+      tags.push(`collection-${group.collectionSlug}`);
+    }
+  }
   tags.push('site-sitemap');
 
   const paths = new Set<string>(COLLECTION_LISTING_PATHS[slug] ?? []);
@@ -250,7 +245,7 @@ export function cmsCollectionRevalidationPlan(
     if (
       slug === group.collectionSlug ||
       slug.startsWith(`${group.collectionSlug}-`) ||
-      TAXONOMY_GROUP[slug] === group.key
+      relatedCollectionsFor(group).includes(slug)
     ) {
       paths.add(sectionPath(group.key, routes));
     }
@@ -260,7 +255,8 @@ export function cmsCollectionRevalidationPlan(
   for (const group of runtime.groups) {
     paths.add(sectionSitemapPath(group.key, routes));
   }
-  if (routes.posts) paths.add(newsSitemapPath(routes));
+  const newsSitemap = newsSitemapPath(routes);
+  if (newsSitemap) paths.add(newsSitemap);
 
   for (const path of documentPaths(slug, doc, routes)) paths.add(path);
 
@@ -352,20 +348,24 @@ export async function revalidateCmsCollection(
 
 /** Tags whose cached values can contain a resolved macro or a macro link. */
 function macroDependentTags(): string[] {
+  const runtime = getSiteRuntime();
+  // The content collections are the declared groups and the taxonomies their
+  // entries populate, so a custom group is cleared even though core cannot
+  // name it. The fixed taxonomy slugs of core's content pack need no entry of
+  // their own: a declared group references them and they are derived here.
+  const contentTags = runtime.groups.flatMap((group) => [
+    `collection-${group.collectionSlug}`,
+    ...relatedCollectionsFor(group).map((slug) => `collection-${slug}`),
+  ]);
   return [
-  'collection-macros',
-  'collection-pages',
-  'collection-services',
-  'collection-projects',
-  'collection-posts',
-  'collection-post-categories',
-  'collection-faqs',
-  'collection-testimonials',
-  'global-settings',
-  'global-navigation',
-  'global-footer',
-  'site-sitemap',
-  ...getSiteRuntime().groups.map((group) => `global-${group.pageSlug}`),
+    'collection-macros',
+    ...(runtime.pageSlug ? [`collection-${runtime.pageSlug}`] : []),
+    ...contentTags,
+    'global-settings',
+    'global-navigation',
+    'global-footer',
+    'site-sitemap',
+    ...runtime.groups.map((group) => `global-${group.pageSlug}`),
   ];
 }
 

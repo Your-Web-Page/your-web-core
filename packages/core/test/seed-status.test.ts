@@ -6,6 +6,10 @@ import {
   verifySeedPack,
 } from '../src/payload/seed/lib/status.js';
 import type { SeedTotals } from '../src/payload/seed/pack.js';
+import { configureFixtureSite } from './fixtures/site.js';
+
+// Seed verification counts the site's declared groups.
+configureFixtureSite();
 
 const totals: SeedTotals = {
   services: 3,

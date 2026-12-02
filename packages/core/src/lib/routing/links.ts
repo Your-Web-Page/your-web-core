@@ -255,9 +255,9 @@ export function resolveLink(
   if (!isPage && !group) return null;
   if (!isPage && !routes) return null;
 
-  if (group && (group.key === 'faqs' || group.key === 'testimonials')) {
-    // Those groups render on their landing page, not at a detail URL, so they
-    // do not need a slug (their documents use keyId).
+  if (group && !group.detail) {
+    // A group without per-entry pages renders its documents on the landing
+    // page, so it does not need a slug (such documents may use keyId).
     if (routes?.[group.key]?.enabled === false) return null;
     const href = sectionPath(group.key, routes as ContentRoutes);
     const label =

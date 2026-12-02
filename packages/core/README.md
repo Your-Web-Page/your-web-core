@@ -6,8 +6,6 @@ The shared Payload 4 backend for Your Web Page sites.
 
 ```ts
 // payload.config.ts
-import path from 'node:path';
-import { fileURLToPath } from 'node:url';
 import { mongooseAdapter } from '@payloadcms/db-mongodb';
 import { createPayloadConfig, defineSite } from '@your-web-page/yourweb-core';
 import { requireEnv } from '@your-web-page/yourweb-core/lib/http/env';
@@ -16,17 +14,12 @@ import { Pages } from './collections/Pages';
 import { Services } from './collections/Services';
 import { ServicesPage } from './globals/SectionPages';
 
-const dirname = path.dirname(fileURLToPath(import.meta.url));
-
 export default createPayloadConfig(
   defineSite({
     brand: 'Example',
     page: Pages,
     groupCollection: [{ page: ServicesPage, collection: Services, slug: 'services' }],
-    admin: {
-      user: 'users',
-      importMap: { baseDir: dirname },
-    },
+    admin: { user: 'users' },
     db: mongooseAdapter({ url: requireEnv('DATABASE_URI') }),
   }),
 );
@@ -35,9 +28,13 @@ export default createPayloadConfig(
 `createPayloadConfig` supplies the shared taxonomies, media, forms, users,
 Navigation, Footer, plugins, uploads, jobs, generated-types path and startup
 migrations. It also supplies the admin title, default auth collection, timezone
-choices, live-preview wiring and the standard admin components; sites add their
-import map, icons, brand components, database adapter, page/content schema,
-content pack, MCP copy and deliberate overrides. Core appends its View site,
+choices, live-preview wiring, the admin import map and the standard admin
+components; sites add their icons, brand components, database adapter,
+page/content schema, content pack, MCP copy and deliberate overrides. Core finds
+`importMap.js` under `app` or `src/app` itself, so no site config points at it.
+The shared page-layout card grid and link targets are trimmed at config time
+to the declared content collections, so a site without core's content pack
+still boots. Core appends its View site,
 cache-clear and section-visibility components to the sidebar, and a site can add
 its own entries around them.
 
@@ -69,6 +66,10 @@ defineSite({
   child, wires the landing global's live preview, cache hooks and access, and
   registers both in routing, navigation, footer, sitemap, feeds, search, SEO,
   redirects and link targets.
+- Mark exactly one group `feed: true` to drive the dated surfaces: the news
+  sitemap and the RSS discovery entry. A child collection with a `slug` field
+  (or a `title`, which receives the required slug) renders one page per entry;
+  a root-only child renders its entries on the landing page.
 - Settings generates one group per declaration with `enabled`, `label`,
   `singularLabel`, `pluralLabel` and `slug`. The slug is validated against
   reserved routes and the other groups using the live Settings document, so a
@@ -96,8 +97,9 @@ plugins when a new collection needs search, SEO or redirect support:
 export default createPayloadConfig(
   defineSite({
     brand: 'Example',
+    page: Pages,
+    groupCollection: [{ page: ServicesPage, collection: Services, slug: 'services' }],
     admin: {
-      importMap: { baseDir: dirname },
       components: { graphics: { Logo: '@/admin/Logo#Logo' } },
     },
     db: mongooseAdapter({ url: requireEnv('DATABASE_URI') }),
