@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.25.1
+
+### Patch Changes
+
+- [`56671e8`](https://github.com/Your-Web-Page/your-web-core/commit/56671e8c870bf13c3edc91d08d798a6cc82fc57d) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Keep required macro fields required: the macro validator now rejects empty required text and rich-text values instead of replacing Payload's built-in check.
+
 ## 0.25.0
 
 ### Minor Changes
