@@ -1,5 +1,15 @@
 # @your-web-page/yourweb-core
 
+## 0.20.2
+
+### Patch Changes
+
+- [`e13b9d8`](https://github.com/Your-Web-Page/your-web-core/commit/e13b9d8f73b7f2c19f6ca5860c827aecd8621a71) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Reject a group's `taxonomies` entry at config build when the declared
+  collection is not registered, instead of failing later in seed status or
+  serving a dead admin link. Document the list contract and its first-entry
+  search semantics, and keep the post-category cache key and tag in a tested
+  helper so a taxonomy rename cannot leave a stale cache entry.
+
 ## 0.20.1
 
 ### Patch Changes
