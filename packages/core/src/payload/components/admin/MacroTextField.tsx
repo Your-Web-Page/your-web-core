@@ -4,11 +4,14 @@
  * Macro-aware text and textarea field.
  *
  * The stored value always stays the token (`{{macros-key}}`), so the editor can
- * see and change the source. Payload's select sits in the field's label row and
- * inserts a macro at the caret; the token chips below the input show the
- * resolved preview on hover so nobody has to leave the field to check it.
+ * see and change the source. The field's label row carries two controls:
+ * an eye that reveals the whole field with every macro resolved, and Payload's
+ * select that inserts a macro at the caret. Both are shared by the text and the
+ * textarea rendering of the field.
  */
 import {
+  Button,
+  EyeIcon,
   FieldLabel,
   ReactSelect,
   TextareaInput,
@@ -42,7 +45,7 @@ const API_LIMIT = 200;
 /** Deduplicate an in-flight list request; never cache an old macro list. */
 let macroRequest: Promise<MacroOption[]> | null = null;
 
-/** Read the macro list when the picker opens so a new macro is available. */
+/** Read the macro list when the select opens so a new macro is available. */
 function loadMacros(api: string): Promise<MacroOption[]> {
   if (macroRequest) return macroRequest;
 
@@ -66,11 +69,20 @@ function loadMacros(api: string): Promise<MacroOption[]> {
   return macroRequest;
 }
 
-/** The tokens currently stored in the field. */
-function tokenKeys(value: string): string[] {
+/** Replace every known token with its value, leaving unknown tokens visible. */
+function resolveMacros(value: string, byKey: Map<string, MacroOption>): string {
+  return value.replace(TOKEN_PATTERN, (token, key: string) => {
+    const macro = byKey.get(key.toLowerCase());
+    return macro ? (macro.value ?? '') : token;
+  });
+}
+
+/** The tokens in the field that no macro answers to. */
+function unknownKeys(value: string, byKey: Map<string, MacroOption>): string[] {
   const keys = new Set<string>();
   for (const match of value.matchAll(TOKEN_PATTERN)) {
-    keys.add(match[1].toLowerCase());
+    const key = match[1].toLowerCase();
+    if (!byKey.has(key)) keys.add(key);
   }
   return [...keys];
 }
@@ -82,6 +94,7 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
 
   const [macros, setMacros] = useState<MacroOption[]>([]);
   const [pendingCaret, setPendingCaret] = useState<number | null>(null);
+  const [previewOpen, setPreviewOpen] = useState(false);
   // Remounting the select after an insert returns it to the placeholder, so it
   // keeps reading as an action instead of showing the macro just inserted.
   const [pickerKey, setPickerKey] = useState(0);
@@ -91,6 +104,7 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
   const label = field.label as string | undefined;
   const isTextarea = field.type === 'textarea';
   const disabled = Boolean(readOnly);
+  const previewId = `macro-preview-${path.replace(/\./g, '-')}`;
 
   const refreshMacros = useCallback(() => {
     void loadMacros(api).then(setMacros);
@@ -140,6 +154,8 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
     [setValue],
   );
 
+  const byKey = useMemo(() => new Map(macros.map((macro) => [macro.key, macro])), [macros]);
+
   const options = useMemo(
     () =>
       macros.map((macro) => ({
@@ -150,8 +166,8 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
     [macros],
   );
 
-  const tokens = tokenKeys(text);
-  const byKey = useMemo(() => new Map(macros.map((macro) => [macro.key, macro])), [macros]);
+  const preview = useMemo(() => resolveMacros(text, byKey), [byKey, text]);
+  const missing = useMemo(() => unknownKeys(text, byKey), [byKey, text]);
 
   const labelRow = (
     <div
@@ -164,46 +180,59 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
       }}
     >
       <FieldLabel htmlFor={`field-${path}`} label={label} required={field.required} />
-      {!disabled && (
-        <div style={{ flex: '0 0 190px', minWidth: 0 }}>
-          <ReactSelect
-            key={pickerKey}
-            aria-label="Insert macro"
-            formatOptionLabel={(option) => (
-              <span>
-                <span style={{ display: 'block', fontSize: '13px' }}>
-                  {String(option.label)}
+      <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+        <Button
+          aria-controls={previewId}
+          aria-expanded={previewOpen}
+          aria-label="Preview the field with macros resolved"
+          buttonStyle="ghost"
+          icon={<EyeIcon active={previewOpen} size={16} />}
+          margin={false}
+          onClick={() => setPreviewOpen((current) => !current)}
+          tooltip={previewOpen ? 'Hide preview' : 'Preview'}
+          type="button"
+        />
+        {!disabled && (
+          <div style={{ flex: '0 0 190px', minWidth: 0 }}>
+            <ReactSelect
+              key={pickerKey}
+              aria-label="Insert macro"
+              formatOptionLabel={(option) => (
+                <span>
+                  <span style={{ display: 'block', fontSize: '13px' }}>
+                    {String(option.label)}
+                  </span>
+                  <span
+                    style={{
+                      display: 'block',
+                      fontSize: '11px',
+                      color: 'var(--color-text-tertiary)',
+                    }}
+                  >
+                    {String(option.token)}
+                  </span>
                 </span>
-                <span
-                  style={{
-                    display: 'block',
-                    fontSize: '11px',
-                    color: 'var(--color-text-tertiary)',
-                  }}
-                >
-                  {String(option.token)}
-                </span>
-              </span>
-            )}
-            isClearable={false}
-            isSearchable
-            menuPortalTarget={typeof document === 'undefined' ? undefined : document.body}
-            menuPosition="fixed"
-            onChange={(selected) => {
-              if (!selected || Array.isArray(selected)) return;
-              const macro = macros.find((entry) => String(entry.id) === String(selected.value));
-              if (macro) insert(macro);
-            }}
-            onMenuOpen={refreshMacros}
-            options={options}
-            placeholder="Insert macro"
-            styles={{
-              control: (base) => ({ ...base, fontSize: '12px', minHeight: '32px' }),
-              singleValue: (base) => ({ ...base, fontSize: '12px' }),
-            }}
-          />
-        </div>
-      )}
+              )}
+              isClearable={false}
+              isSearchable
+              menuPortalTarget={typeof document === 'undefined' ? undefined : document.body}
+              menuPosition="fixed"
+              onChange={(selected) => {
+                if (!selected || Array.isArray(selected)) return;
+                const macro = macros.find((entry) => String(entry.id) === String(selected.value));
+                if (macro) insert(macro);
+              }}
+              onMenuOpen={refreshMacros}
+              options={options}
+              placeholder="Insert macro"
+              styles={{
+                control: (base) => ({ ...base, fontSize: '12px', minHeight: '32px' }),
+                singleValue: (base) => ({ ...base, fontSize: '12px' }),
+              }}
+            />
+          </div>
+        )}
+      </div>
     </div>
   );
 
@@ -230,38 +259,44 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
         <TextInput {...inputProps} description={field.admin?.description} />
       )}
 
-      {tokens.length > 0 && (
+      {previewOpen && (
         <div
+          id={previewId}
+          role="region"
+          aria-label="Field preview with macros resolved"
           style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: '4px',
             marginTop: '6px',
+            padding: '8px 10px',
+            maxHeight: '220px',
+            overflowY: 'auto',
+            border: '1px solid var(--color-border)',
+            borderRadius: '4px',
+            background: 'var(--color-bg-elevated)',
+            color: 'var(--color-text)',
+            fontSize: '13px',
+            lineHeight: 1.5,
+            whiteSpace: 'pre-wrap',
+            wordBreak: 'break-word',
           }}
         >
-          {tokens.map((key) => {
-            const macro = byKey.get(key);
-            const preview = macro
-              ? `${macro.title ?? key}: ${macro.value ?? ''}`.trim()
-              : `Macro not found: macros-${key}`;
-            return (
-              <span
-                key={key}
-                title={preview}
-                style={{
-                  border: '1px solid var(--color-border)',
-                  borderRadius: '4px',
-                  padding: '2px 6px',
-                  fontSize: '11px',
-                  color: macro ? 'var(--color-text-secondary)' : 'var(--color-text-danger)',
-                  background: 'var(--color-bg-secondary)',
-                  cursor: 'help',
-                }}
-              >
-                {`{{macros-${key}}}`}
-              </span>
-            );
-          })}
+          {preview.trim() ? (
+            preview
+          ) : (
+            <span style={{ color: 'var(--color-text-tertiary)' }}>
+              Nothing to preview yet.
+            </span>
+          )}
+          {missing.length > 0 && (
+            <div
+              style={{
+                marginTop: '6px',
+                fontSize: '11px',
+                color: 'var(--color-text-danger)',
+              }}
+            >
+              {`Unknown macros: ${missing.map((key) => `{{macros-${key}}}`).join(', ')}`}
+            </div>
+          )}
         </div>
       )}
     </div>

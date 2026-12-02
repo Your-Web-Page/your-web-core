@@ -13,9 +13,9 @@ export type MacroTextareaFieldOptions = Omit<TextareaField, 'type'>;
  * Mark any supported field as macro-aware, preserving its native type.
  *
  * richText gets core's macro editor (including the inline macro block) unless
- * the site supplied its own editor. text/textarea get an insert-macro select in
- * the label row and hover preview in the admin. Every marked field is validated
- * on save.
+ * the site supplied its own editor. text/textarea get an insert-macro select and
+ * a resolved preview toggle in the label row, in the admin. Every marked field
+ * is validated on save.
  */
 export function macroField<T extends Field>(field: T): T {
   if (field.type === 'richText') {
