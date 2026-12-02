@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.15.1
+
+### Patch Changes
+
+- [`f37ac8f`](https://github.com/Your-Web-Page/your-web-core/commit/f37ac8fe6c7114e96f2d76af11bd3fa2e8fca3d4) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Style the macro field with Payload 4 `--color-*` tokens so the slash picker, its options, the macro chips, the insert button and the slug lock badge are solid and readable in both admin themes instead of falling back to transparent backgrounds. A slash escaped as `\/` now stores a literal `/` without leaving the backslash behind, and the picker shows the escape and Esc hints.
+
 ## 0.15.0
 
 ### Minor Changes
