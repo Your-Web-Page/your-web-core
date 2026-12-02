@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.22.0
+
+### Minor Changes
+
+- [`11eddd4`](https://github.com/Your-Web-Page/your-web-core/commit/11eddd4af8590df5355deac59aba40eb754f44f9) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Add inline visual editor plugin (`createVisualEditorPlugin`), admin `VisualEditorBridge`, and `@your-web-page/yourweb-core/visual-editor` frontend SDK (`VisualEditing`, `payloadEditable`/`pve`).
+
 ## 0.21.8
 
 ### Patch Changes
