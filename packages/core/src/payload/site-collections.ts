@@ -9,6 +9,7 @@
 import type { CollectionConfig, Field } from 'payload';
 import { publicReadAdminWrite } from './access.js';
 import { macroRichText } from './fields/macroEditor.js';
+import { macroTextareaField, macroTextField } from './fields/macroField.js';
 import { makeSlugHook, slugField } from './fields/slug.js';
 
 /** The built-in field set a site collection can start from. */
@@ -51,12 +52,11 @@ export interface SiteCollectionDefinition {
 /** Default fields for an entry collection. */
 function entryFields(): Field[] {
   return [
-    { name: 'title', type: 'text', required: true },
-    {
+    macroTextField({ name: 'title', required: true }),
+    macroTextareaField({
       name: 'summary',
-      type: 'textarea',
       admin: { description: 'A short introduction used on the collection index.' },
-    },
+    }),
     { name: 'image', type: 'upload', relationTo: 'media' },
     macroRichText({ name: 'body' }),
     {
@@ -69,7 +69,7 @@ function entryFields(): Field[] {
 
 /** Default fields for a minimal collection. */
 function minimalFields(): Field[] {
-  return [{ name: 'title', type: 'text', required: true }];
+  return [macroTextField({ name: 'title', required: true })];
 }
 
 /** The field name, when a top-level field has one. */

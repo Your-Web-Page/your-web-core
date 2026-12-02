@@ -5,7 +5,7 @@ import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-p
 import { coerceMacroRichText } from '../../lib/lexical/text.js';
 import { linkField } from '../fields/link.js';
 import { macroEditor } from '../fields/macroEditor.js';
-import { macroField } from '../fields/macroField.js';
+import { macroField, macroTextareaField, macroTextField } from '../fields/macroField.js';
 
 /** Footer. */
 export const Footer: GlobalConfig = {
@@ -19,7 +19,7 @@ export const Footer: GlobalConfig = {
   },
   versions: { drafts: { autosave: true } },
   fields: [
-    { name: 'tagline', type: 'textarea', required: true },
+    macroTextareaField({ name: 'tagline', required: true }),
     // Contact details are links as well as copy (mailto/tel), so this field
     // keeps the rich macro editor. Plain strings from an earlier rollout are
     // coerced on read and write.
@@ -37,7 +37,7 @@ export const Footer: GlobalConfig = {
       name: 'columns',
       type: 'array',
       fields: [
-        { name: 'label', type: 'text', required: true },
+        macroTextField({ name: 'label', required: true }),
         {
           name: 'items',
           type: 'array',

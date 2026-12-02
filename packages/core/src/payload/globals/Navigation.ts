@@ -3,6 +3,7 @@ import type { GlobalConfig } from 'payload';
 import { cmsGlobalCacheHooks } from '../../lib/cache/cms-cache.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
 import { linkField } from '../fields/link.js';
+import { macroTextareaField, macroTextField } from '../fields/macroField.js';
 
 /** Navigation. */
 export const Navigation: GlobalConfig = {
@@ -43,13 +44,9 @@ export const Navigation: GlobalConfig = {
               labels: { singular: 'Dropdown item', plural: 'Dropdown items' },
               fields: [linkField({ name: 'link', label: 'Link' })],
             },
-            {
-              name: 'dropdownEyebrow',
-              type: 'text',
-              label: 'Dropdown eyebrow',
-            },
-            { name: 'dropdownHeading', type: 'textarea', label: 'Dropdown heading' },
-            { name: 'dropdownCtaLabel', type: 'text', label: 'Dropdown view-all label' },
+            macroTextField({ name: 'dropdownEyebrow', label: 'Dropdown eyebrow' }),
+            macroTextareaField({ name: 'dropdownHeading', label: 'Dropdown heading' }),
+            macroTextField({ name: 'dropdownCtaLabel', label: 'Dropdown view-all label' }),
           ],
         },
       ],
