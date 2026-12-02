@@ -41,7 +41,8 @@ groupCollection: [
 Core follows the declared order: singular readers such as search labels and
 the post-category reader use the first entry, while cache tags, link exclusion
 and seed status cover all of them. Omit the list to treat every named
-relationship as a taxonomy, or pass `[]` to declare none. Every declared slug
+relationship as a taxonomy, except uploads and shared collections such as
+media and users; pass `[]` to declare none. Every declared slug
 must be registered in `collections`, or `createPayloadConfig` throws before the
 app starts.
 

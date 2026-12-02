@@ -694,6 +694,38 @@ test('createPayloadConfig rejects a declared taxonomy that is not registered', a
   );
 });
 
+test('createPayloadConfig accepts a taxonomy added by a schema plugin', async () => {
+  const addProjectTypes: Plugin = (config) => ({
+    ...config,
+    collections: [
+      ...(config.collections ?? []),
+      { slug: 'project-types', fields: [] } as never,
+    ],
+  });
+
+  const config = await createPayloadConfig({
+    brand: 'Example',
+    admin,
+    db: {} as never,
+    page: Pages,
+    groupCollection: [
+      {
+        key: 'projects',
+        page: ProjectsPage,
+        collection: Projects,
+        slug: 'from-the-shop',
+        taxonomies: [{ slug: 'project-types', fields: [] } as never],
+      },
+    ],
+    collections: [],
+    schemaPlugins: [addProjectTypes],
+  });
+
+  assert.ok(
+    config.collections.some((collection) => String(collection.slug) === 'project-types'),
+  );
+});
+
 test('a site SEO URL resolver runs before core URL generation', async () => {
   const url = await generateSeoURL({
     collectionSlug: 'press',

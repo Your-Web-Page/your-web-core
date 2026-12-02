@@ -20,8 +20,8 @@ export interface GroupCollectionDefinition {
    * Declaring them keeps taxonomy behavior independent of field order and
    * limits it to the collections the group actually owns. Singular readers
    * (search labels, post categories) use the first entry. When omitted, every
-   * named relationship (other than shared collections) is treated as a
-   * taxonomy; an empty list declares none.
+   * named relationship (other than shared collections and uploads) is treated
+   * as a taxonomy; an empty list declares none.
    */
   taxonomies?: CollectionConfig[];
   /**
@@ -283,8 +283,8 @@ function relationTargetsFor(
  */
 export function relatedCollectionsFor(group: SiteGroup): string[] {
   // Declared taxonomies count even when the relationship walk misses them
-  // (for example a deeply nested field), so cache tags, seed status and link
-  // exclusion follow the site's declaration rather than field shape alone.
+  // (for example a deeply nested field), so cache tags and link exclusion
+  // follow the site's declaration rather than field shape alone.
   return [
     ...new Set([
       ...(group.taxonomies ?? []),
