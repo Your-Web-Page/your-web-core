@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.21.4
+
+### Patch Changes
+
+- [`e7f81b3`](https://github.com/Your-Web-Page/your-web-core/commit/e7f81b31bd14d53566258bcd5d97cfdcf7f2ae02) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Keep plain string newlines as separate paragraphs when coercing a rich field, so flattened contact details, answers and card copy do not collapse onto one line.
+
 ## 0.21.3
 
 ### Patch Changes
