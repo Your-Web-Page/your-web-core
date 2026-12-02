@@ -182,6 +182,12 @@ test('the plugin validates marked fields through tabs and nested fields only', a
                 label: 'Content',
                 fields: [
                   macroTextField({ name: 'brand', required: true }),
+                  {
+                    name: 'requiredRich',
+                    type: 'richText',
+                    editor: macroEditor(),
+                    required: true,
+                  },
                   { name: 'legacy', type: 'richText', editor: macroEditor() },
                   { name: 'plain', type: 'text' },
                 ],
@@ -197,12 +203,20 @@ test('the plugin validates marked fields through tabs and nested fields only', a
   const assembled = macroValidationPlugin()(config) as Config;
   const collection = assembled.collections?.[0] as any;
   const brand = findField(collection.fields, 'brand');
+  const requiredRich = findField(collection.fields, 'requiredRich');
   const legacy = findField(collection.fields, 'legacy');
   const plain = findField(collection.fields, 'plain');
   const req = requestWith(['phone']);
 
   assert.equal(await brand.validate('{{macros-phone}}', { req }), true);
   assert.match(String(await brand.validate('{{macros-missing}}', { req })), /Unknown/);
+  // Replacing the field validator must not drop Payload's required check.
+  assert.equal(await brand.validate(undefined, { req }), 'This field is required.');
+  assert.equal(await brand.validate('   ', { req }), 'This field is required.');
+  assert.equal(
+    await requiredRich.validate({ root: { children: [] } }, { req }),
+    'This field is required.',
+  );
   // A rich-text field built with macroEditor() is detected even when it was not
   // migrated to macroRichText().
   assert.ok(legacy.validate, 'macroEditor rich text did not get macro validation');

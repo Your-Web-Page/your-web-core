@@ -33,12 +33,29 @@ export function markMacroField<T extends Field>(field: T, kind: MacroFieldKind):
   } as T;
 }
 
+/** True when a required field's value counts as empty. */
+function isEmptyRequiredValue(value: unknown): boolean {
+  if (value === undefined || value === null) return true;
+  if (typeof value === 'string') return value.trim() === '';
+  if (Array.isArray(value)) return value.length === 0;
+  if (typeof value === 'object' && 'root' in (value as Record<string, unknown>)) {
+    const children = (value as { root?: { children?: unknown } }).root?.children;
+    return !Array.isArray(children) || children.length === 0;
+  }
+  return false;
+}
+
 /** Chain a macro validator after the field's own validator. */
 function withMacroValidation(field: Field, kind: MacroFieldKind): Field {
   if (field.custom?.macroValidated === true) return field;
 
   const existing = (field as { validate?: (value: unknown, options: any) => unknown }).validate;
   const validate = async (value: unknown, options: any) => {
+    // A custom validate replaces Payload's built-in one, which used to enforce
+    // `required`; without this a required title or alt could be saved empty.
+    if ((field as { required?: unknown }).required === true && isEmptyRequiredValue(value)) {
+      return options?.req?.i18n?.t?.('validation:required') ?? 'This field is required.';
+    }
     if (existing) {
       const result = await existing(value, options);
       if (result !== true) return result;
