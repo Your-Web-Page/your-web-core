@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.21.7
+
+### Patch Changes
+
+- [`447f13b`](https://github.com/Your-Web-Page/your-web-core/commit/447f13b1be3d5fdc63fc1ccf507b6cdc6f13aab7) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Give recovered inline Macro blocks unique ids across paragraphs and cache the macro key lookup for each request, so legacy rich fields do not duplicate editor keys or query the collection once per field.
+
 ## 0.21.6
 
 ### Patch Changes
