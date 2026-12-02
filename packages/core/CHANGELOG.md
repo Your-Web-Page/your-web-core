@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.21.2
+
+### Patch Changes
+
+- [`fcfc07f`](https://github.com/Your-Web-Page/your-web-core/commit/fcfc07fc298d9e78ac91e3b3d018a715d642da94) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Keep link-bearing copy rich: footer contact, FAQ answers, card descriptions and the map address retain inline macro links, and custom link URLs stay rich text. The macro text migration now skips all writes when the macros collection cannot be read instead of dropping every inline macro.
+
 ## 0.21.1
 
 ### Patch Changes
