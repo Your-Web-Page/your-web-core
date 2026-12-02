@@ -88,10 +88,14 @@ export function coerceLexical(value: unknown): unknown {
  */
 export async function coerceMacroRichText(args: {
   value?: unknown;
+  collection?: null | { slug?: string };
   req: { payload: Payload };
 }): Promise<unknown> {
-  const { value, req } = args;
+  const { value, collection, req } = args;
   if (lexicalValue(value) || typeof value !== 'string') return coerceLexical(value);
+  // Reading a macro's own URL must not query macros again. Old URL strings
+  // still become editable text; the normal rich macro blocks are untouched.
+  if (collection?.slug === 'macros') return coerceLexical(value);
 
   let macroIds: MacroIdLookup | undefined;
   try {

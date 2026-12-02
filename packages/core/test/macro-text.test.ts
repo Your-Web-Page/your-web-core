@@ -153,6 +153,21 @@ test('coerceMacroRichText restores known macro tokens as inline blocks', async (
   assert.equal(value.root.children[1].children[0].text, '{{macros-phone}}');
 });
 
+test('coerceMacroRichText does not query macros from a macro URL', async () => {
+  const payload = {
+    find: async () => {
+      throw new Error('should not run');
+    },
+  };
+  const value = (await coerceMacroRichText({
+    value: '{{macros-email}}',
+    collection: { slug: 'macros' },
+    req: { payload } as any,
+  })) as any;
+
+  assert.equal(value.root.children[0].children[0].type, 'text');
+});
+
 test('the migration writes nothing when the macros collection cannot be read', async () => {
   const updates: unknown[] = [];
   const payload: any = {
