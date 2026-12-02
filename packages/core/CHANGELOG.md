@@ -1,5 +1,13 @@
 # @your-web-page/yourweb-core
 
+## 0.25.0
+
+### Minor Changes
+
+- [`192d60c`](https://github.com/Your-Web-Page/your-web-core/commit/192d60c7faf981e7751027922bc92c2c3c854d88) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Add inline block editing to live preview. A site renders `<VisualEditing />` in its draft preview and wraps each page block in `<EditableBlock field="layout" index={index} blockType={block.blockType} enabled={draft}>`; clicking a block then opens that block's own fields in a Payload drawer bound to the document form, and the normal save refreshes the preview. The new `createVisualEditorPlugin` attaches the admin bridge to live-preview collections and globals, and only accepts messages from the preview window it opened, on an allowed origin.
+
+- [`e0ac15f`](https://github.com/Your-Web-Page/your-web-core/commit/e0ac15f44b167ce12a9d8281c758a9946481ea6c) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Allow video uploads in the media library. Video is stored as the original file because the Sharp transformer only builds variants for images, `mediaKind`/`resolveMediaForDisplay` now report whether a document is an image, video or other file, and SEO image helpers ignore non-image artwork. Flattened media (`MediaAsset`) now carries the document's `updatedAt` so cards and detail pages can cache-bust replaced files, and `buildPageMetadata` falls back to the site image instead of the branded default when a page's artwork is a video. Form uploads remain open to any file type, so video already passes their validation.
+
 ## 0.24.0
 
 ### Minor Changes
