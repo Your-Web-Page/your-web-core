@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { coerceLexical, lexicalToPlainText } from '../src/lib/lexical/text.js';
 import { lexicalToMacroText } from '../src/lib/macros/text.js';
 import {
   convertMacroTextFields,
@@ -126,6 +127,12 @@ test('convertMacroTextFields leaves plain strings alone', () => {
   const fields = [macroTextareaField({ name: 'lead' })];
   assert.equal(convertMacroTextFields(fields as any, { lead: 'Already text' }, macros), null);
   assert.equal(convertMacroTextFields(fields as any, {}, macros), null);
+});
+
+test('coerceLexical keeps plain string lines as separate paragraphs', () => {
+  const value = coerceLexical('{{macros-email}}\n{{macros-phone}}') as any;
+  assert.equal(value.root.children.length, 2);
+  assert.equal(lexicalToPlainText(value), '{{macros-email}}\n{{macros-phone}}');
 });
 
 test('the migration writes nothing when the macros collection cannot be read', async () => {

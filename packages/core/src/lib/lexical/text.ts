@@ -13,6 +13,22 @@ export function coerceLexical(value: unknown): unknown {
   if (lexicalValue(value)) return value;
   if (typeof value !== 'string') return value;
 
+  // A flattened textarea or rich field uses newlines between blocks. Keep
+  // those lines as separate paragraphs so they do not collapse on display.
+  const lines = value.split(/\r?\n/);
+  const children = lines.map((line) => ({
+    type: 'paragraph',
+    format: '',
+    indent: 0,
+    version: 1,
+    direction: 'ltr',
+    textStyle: '',
+    textFormat: 0,
+    children: [
+      { type: 'text', text: line, format: 0, style: '', mode: 'normal', detail: 0, version: 1 },
+    ],
+  }));
+
   return {
     root: {
       type: 'root',
@@ -20,20 +36,7 @@ export function coerceLexical(value: unknown): unknown {
       indent: 0,
       version: 1,
       direction: 'ltr',
-      children: [
-        {
-          type: 'paragraph',
-          format: '',
-          indent: 0,
-          version: 1,
-          direction: 'ltr',
-          textStyle: '',
-          textFormat: 0,
-          children: [
-            { type: 'text', text: value, format: 0, style: '', mode: 'normal', detail: 0, version: 1 },
-          ],
-        },
-      ],
+      children,
     },
   };
 }
