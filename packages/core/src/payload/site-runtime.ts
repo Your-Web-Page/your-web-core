@@ -16,11 +16,13 @@ export interface GroupCollectionDefinition {
   /** Default public slug before Settings overrides it. */
   slug?: string;
   /**
-   * The relationship field on the child collection that stores this group's
-   * taxonomy, e.g. `type` on projects. Declaring it keeps taxonomy behavior
-   * out of field order; when omitted, the first named relationship is used.
+   * The taxonomy collections these entries reference, in admin/search order.
+   * Declaring them keeps taxonomy behavior independent of field order and
+   * limits it to the collections the group actually owns. When omitted, every
+   * named relationship (other than shared collections) is treated as a
+   * taxonomy.
    */
-  taxonomy?: string;
+  taxonomies?: CollectionConfig[];
   /**
    * Mark the group whose entries drive the dated surfaces: the news sitemap
    * and the RSS discovery entry. Core never assumes a section name, so a site
@@ -42,8 +44,11 @@ export interface SiteGroup {
   detail: boolean;
   /** The group drives the news sitemap and RSS discovery entry. */
   feed: boolean;
-  /** The child collection field that stores the group's taxonomy. */
-  taxonomy?: string;
+  /**
+   * Taxonomy collection slugs declared for this group, in declared order.
+   * Undefined means the group did not declare a list.
+   */
+  taxonomies?: string[];
   collection?: CollectionConfig;
   page?: GlobalConfig;
 }
@@ -109,6 +114,15 @@ export function resolveGroup(definition: GroupCollectionDefinition): SiteGroup {
         : undefined,
       plural.replace(/s$/, ''),
     );
+  const taxonomies = definition.taxonomies
+    ? [
+        ...new Set(
+          definition.taxonomies
+            .map((taxonomy) => taxonomy?.slug)
+            .filter((slug): slug is string => typeof slug === 'string' && slug.length > 0),
+        ),
+      ]
+    : undefined;
   return {
     key,
     collectionSlug,
@@ -119,7 +133,7 @@ export function resolveGroup(definition: GroupCollectionDefinition): SiteGroup {
     defaultSlug: definition.slug ?? key,
     detail: hasDetailPages(definition.collection),
     feed: definition.feed === true,
-    taxonomy: definition.taxonomy,
+    taxonomies,
     collection: definition.collection,
     page: definition.page,
   };
@@ -277,11 +291,14 @@ export function taxonomyRelationsFor(collectionSlug: string): TaxonomyRelation[]
   const relations = relationTargetsFor(group, new Set(['relationship'])).filter(
     (relation) => relation.field,
   );
-  // A declared field wins over field order, so adding another relationship
-  // earlier in the collection cannot silently change the taxonomy.
-  return group.taxonomy
-    ? relations.filter((relation) => relation.field === group.taxonomy)
-    : relations;
+  // A declared collection list wins over field order, so adding another
+  // relationship earlier in the collection cannot silently change the
+  // taxonomy. Keep the site's order: the first declared collection is the
+  // one singular readers (search labels, post categories) use.
+  if (!group.taxonomies) return relations;
+  return group.taxonomies.flatMap((collection) =>
+    relations.filter((relation) => relation.collection === collection),
+  );
 }
 
 /** The first taxonomy relationship a group collection stores, if any. */

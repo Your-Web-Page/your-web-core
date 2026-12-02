@@ -26,10 +26,12 @@ reference for the small surface that remains site-owned.
 
 Content is site-owned: the page collection, each landing-page/child-collection
 pair and every taxonomy those children reference are declared in the site and
-passed to `defineSite`. Core derives cache tags, search labels, admin labels,
-seed wiping and seed status from the declared relationships, so a core upgrade
-never changes an editor-facing content type and core keeps no list of section
-names.
+passed to `defineSite`. A group lists its taxonomy collections, for example
+`taxonomies: [ProjectTypes]`, so core knows the vocabulary it owns and the
+order editors see. Core derives cache tags, search labels, admin labels, seed
+wiping and seed status from those collections and relationships, so a core
+upgrade never changes an editor-facing content type and core keeps no list of
+section names.
 
 ## Entry points
 

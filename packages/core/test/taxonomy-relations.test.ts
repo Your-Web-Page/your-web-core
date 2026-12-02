@@ -3,6 +3,7 @@ import test from 'node:test';
 import {
   configureSiteRuntime,
   declaredTaxonomyCollections,
+  getSiteRuntime,
   taxonomyRelationFor,
   taxonomyRelationsFor,
 } from '../src/payload/site-runtime.js';
@@ -113,18 +114,22 @@ test('an upload relation is an asset, not a taxonomy', () => {
   configureFixtureSite();
 });
 
-test('a declared taxonomy field wins over relationship order', () => {
+test('declared taxonomy collections filter relationships and keep their order', () => {
   configureSiteRuntime({
     pageSlug: 'pages',
     groups: [
       {
         key: 'projects',
         page: { slug: 'projects-page', fields: [] } as never,
-        taxonomy: 'type',
+        taxonomies: [
+          { slug: 'project-types' } as never,
+          { slug: 'project-tags' } as never,
+        ],
         collection: {
           slug: 'projects',
           fields: [
             { name: 'client', type: 'relationship', relationTo: 'clients' },
+            { name: 'tag', type: 'relationship', relationTo: 'project-tags' },
             { name: 'type', type: 'relationship', relationTo: 'project-types' },
           ],
         } as never,
@@ -132,10 +137,40 @@ test('a declared taxonomy field wins over relationship order', () => {
     ],
   });
 
+  // The site's list, not the collection's field order, decides which
+  // relationships are taxonomies and which one singular readers use first.
+  assert.deepEqual(getSiteRuntime().groups[0].taxonomies, ['project-types', 'project-tags']);
   assert.deepEqual(taxonomyRelationsFor('projects'), [
     { field: 'type', collection: 'project-types' },
+    { field: 'tag', collection: 'project-tags' },
   ]);
-  assert.deepEqual(declaredTaxonomyCollections(), ['project-types']);
+  assert.deepEqual(taxonomyRelationFor('projects'), {
+    field: 'type',
+    collection: 'project-types',
+  });
+  assert.deepEqual(declaredTaxonomyCollections(), ['project-types', 'project-tags']);
+
+  configureFixtureSite();
+});
+
+test('an explicit empty taxonomy list declares no taxonomy', () => {
+  configureSiteRuntime({
+    pageSlug: 'pages',
+    groups: [
+      {
+        key: 'projects',
+        page: { slug: 'projects-page', fields: [] } as never,
+        taxonomies: [],
+        collection: {
+          slug: 'projects',
+          fields: [{ name: 'type', type: 'relationship', relationTo: 'project-types' }],
+        } as never,
+      },
+    ],
+  });
+
+  assert.deepEqual(taxonomyRelationsFor('projects'), []);
+  assert.deepEqual(declaredTaxonomyCollections(), []);
 
   configureFixtureSite();
 });

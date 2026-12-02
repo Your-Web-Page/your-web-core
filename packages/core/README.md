@@ -25,7 +25,8 @@ export default createPayloadConfig(
 );
 ```
 
-`createPayloadConfig` supplies the shared taxonomies, media, forms, users,
+`createPayloadConfig` supplies the shared system schema (media, macros, forms,
+users),
 Navigation, Footer, plugins, uploads, jobs, generated-types path and startup
 migrations. It also supplies the admin title, default auth collection, timezone
 choices, live-preview wiring, the admin import map and the standard admin
