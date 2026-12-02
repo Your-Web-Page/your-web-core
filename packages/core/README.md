@@ -82,8 +82,9 @@ defineSite({
   config pass rewrites shared link fields in core globals and presets so
   relationship options cannot point at a schema the site did not pass.
 - Macros are core-owned. `macroField` is the single interceptor: rich text gets
-  the macro editor and inline macro block, text/textarea get the slash picker and
-  hover preview, and every marked field is validated on save. Unknown
+  the macro editor and inline macro block, text/textarea get an insert-macro
+  select beside the label and a hover preview, and every marked field is
+  validated on save. Unknown
   `{{macros-key}}` tokens and stale inline macro blocks block the write. Stored
   values remain tokens/blocks; public reads resolve them.
 
