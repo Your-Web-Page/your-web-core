@@ -33,11 +33,11 @@ defineSite({
 `linkField` provides:
 
 - optional enable checkbox;
-- macro-aware display label;
+- a macro-aware text display label;
 - internal, section or custom URL choice;
 - a relationship to a configurable collection list;
 - configurable section landing-page options;
-- macro-aware custom URL validation and Lexical coercion.
+- a rich custom URL so a Macro block can supply the link, with URL validation.
 
 The defaults are the five core document collections (`pages`, `services`,
 `projects`, `posts`) and the five core section values. Pass `collections` and

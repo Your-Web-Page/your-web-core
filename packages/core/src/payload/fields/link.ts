@@ -1,7 +1,9 @@
 /** Module for link (payload/fields/link.ts). */
 import type { CollectionSlug, Field, GroupField } from 'payload';
+import { coerceLexical } from '../../lib/lexical/text.js';
 import { validateLinkUrl } from '../../lib/routing/links.js';
-import { macroTextField } from './macroField.js';
+import { macroEditor } from './macroEditor.js';
+import { macroField, macroTextField } from './macroField.js';
 import { getSiteRuntime } from '../site-runtime.js';
 
 /** One section destination a site can expose on a link field. */
@@ -125,12 +127,19 @@ export function linkField({
         condition: visible((_, siblingData: any) => siblingData?.type === 'section'),
       },
     },
-    macroTextField({
+    macroField({
       name: 'url',
+      type: 'richText',
       label: 'URL',
+      editor: macroEditor(),
       admin: {
         condition: visible((_, siblingData: any) => siblingData?.type === 'external'),
-        description: 'A path, mailto:, tel: or full URL. A macro that resolves to a URL also works.',
+      },
+      hooks: {
+        // A URL can embed a Macro block, whose link becomes the href. Plain
+        // strings are coerced so the editor and older values keep working.
+        afterRead: [({ value }: { value?: unknown }) => coerceLexical(value)],
+        beforeChange: [({ value }: { value?: unknown }) => coerceLexical(value)],
       },
       validate: validateLinkUrl,
     }),

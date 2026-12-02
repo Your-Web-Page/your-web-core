@@ -135,7 +135,7 @@ test('slugField exposes the shared admin control', () => {
   });
 });
 
-test('link text and URL are macro-aware text fields, not rich text', () => {
+test('link labels are macro text and custom URLs keep the macro editor', () => {
   const field = linkField();
   const fields = field.fields as any[];
   const label = fields.find((candidate) => candidate.name === 'label');
@@ -143,13 +143,12 @@ test('link text and URL are macro-aware text fields, not rich text', () => {
 
   assert.equal(label.type, 'text');
   assert.equal(label.custom.macroField, 'token');
-  assert.equal(url.type, 'text');
-  assert.equal(url.custom.macroField, 'token');
+  assert.equal(url.type, 'richText');
+  assert.equal(url.custom.macroField, 'lexical');
   assert.equal(fields.some((candidate) => candidate.name === 'urlSource'), false);
   assert.equal(fields.some((candidate) => candidate.name === 'macro'), false);
 
   assert.equal(url.validate('/contact'), true);
-  assert.equal(url.validate('{{macros-phone}}'), true);
   assert.match(String(url.validate('javascript:alert(1)')), /Enter a full URL/);
 });
 

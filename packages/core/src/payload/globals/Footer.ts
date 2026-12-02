@@ -2,8 +2,10 @@
 import type { GlobalConfig } from 'payload';
 import { cmsGlobalCacheHooks } from '../../lib/cache/cms-cache.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
+import { coerceLexical } from '../../lib/lexical/text.js';
 import { linkField } from '../fields/link.js';
-import { macroTextareaField } from '../fields/macroField.js';
+import { macroEditor } from '../fields/macroEditor.js';
+import { macroField } from '../fields/macroField.js';
 
 /** Footer. */
 export const Footer: GlobalConfig = {
@@ -18,10 +20,18 @@ export const Footer: GlobalConfig = {
   versions: { drafts: { autosave: true } },
   fields: [
     { name: 'tagline', type: 'textarea', required: true },
-    macroTextareaField({
+    // Contact details are links as well as copy (mailto/tel), so this field
+    // keeps the rich macro editor. Plain strings from an earlier rollout are
+    // coerced on read and write.
+    macroField({
       name: 'contact',
+      type: 'richText',
       label: 'Contact details',
-      admin: { description: 'One item per line. Insert macros for the phone, email or address.' },
+      editor: macroEditor(),
+      hooks: {
+        afterRead: [({ value }: { value?: unknown }) => coerceLexical(value)],
+        beforeChange: [({ value }: { value?: unknown }) => coerceLexical(value)],
+      },
     }),
     {
       name: 'columns',

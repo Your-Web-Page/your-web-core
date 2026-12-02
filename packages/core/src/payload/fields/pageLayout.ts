@@ -2,9 +2,17 @@
 import type { Field } from 'payload';
 import { linkField } from './link.js';
 import { macroEditor } from './macroEditor.js';
-import { macroTextareaField, macroTextField } from './macroField.js';
+import { macroField, macroTextareaField, macroTextField } from './macroField.js';
+import { coerceLexical } from '../../lib/lexical/text.js';
 import { urlField } from './urlField.js';
 import { mapLinkUrl } from '../../lib/maps/map.js';
+
+/** Let fields that became rich text read old plain strings too. */
+const coerceRichTextValue = ({ value }: { value?: unknown }) => coerceLexical(value);
+const richTextHooks = {
+  afterRead: [coerceRichTextValue],
+  beforeChange: [coerceRichTextValue],
+};
 
 /** Fold secondary fields away so a page block opens with only its main controls. */
 const optionalSection = (
@@ -172,7 +180,13 @@ export const pageLayoutField: Field = {
                     macroTextField({ name: 'title', required: true }),
                     optionalSection('Card details', [
                       macroTextField({ name: 'eyebrow' }),
-                      macroTextareaField({ name: 'description' }),
+                      // Contact cards put linked email/phone macros in their copy.
+                      macroField({
+                        name: 'description',
+                        type: 'richText',
+                        editor: macroEditor(),
+                        hooks: richTextHooks,
+                      }),
                       linkField({
                         name: 'link',
                         label: 'Link',
@@ -223,7 +237,14 @@ export const pageLayoutField: Field = {
               macroTextField({ name: 'eyebrow' }),
               macroTextField({ name: 'heading' }),
             ]),
-            macroTextareaField({ name: 'address' }),
+            // The address macro can carry a Maps link, so its display keeps
+            // the rich inline macro rather than a plain token.
+            macroField({
+              name: 'address',
+              type: 'richText',
+              editor: macroEditor(),
+              hooks: richTextHooks,
+            }),
             optionalSection('Map pin', [
               {
                 name: 'latitude',

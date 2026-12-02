@@ -51,13 +51,13 @@ test('optional link fields keep the enable checkbox and label controls', () => {
   assert.equal(field(built.fields as any[], 'label'), null);
 });
 
-test('link labels and custom URLs use macro text fields', () => {
+test('link labels are macro text and custom URLs keep the macro rich editor', () => {
   const built = linkField({ name: 'link' });
   const label = field(built.fields as any[], 'label');
   const url = field(built.fields as any[], 'url');
 
   assert.equal(label.type, 'text');
   assert.equal(label.custom.macroField, 'token');
-  assert.equal(url.type, 'text');
-  assert.equal(url.custom.macroField, 'token');
+  assert.equal(url.type, 'richText');
+  assert.equal(url.custom.macroField, 'lexical');
 });

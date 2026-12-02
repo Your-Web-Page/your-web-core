@@ -134,22 +134,28 @@ function convertField(
 }
 
 /** Macro document id to key, used to rebuild inline tokens. */
-async function macroKeyLookup(payload: Payload): Promise<Map<string, string>> {
-  const result = await payload
-    .find({
+async function macroKeyLookup(payload: Payload): Promise<Map<string, string> | null> {
+  try {
+    const result = await payload.find({
       collection: 'macros' as any,
       limit: 1000,
       pagination: false,
       depth: 0,
       overrideAccess: true,
-    })
-    .catch(() => null);
-  const keys = new Map<string, string>();
-  for (const doc of (result?.docs ?? []) as Record<string, unknown>[]) {
-    const key = typeof doc.key === 'string' ? doc.key.trim().toLowerCase() : '';
-    if (key && doc.id !== undefined && doc.id !== null) keys.set(String(doc.id), key);
+    });
+    const keys = new Map<string, string>();
+    for (const doc of result.docs as Record<string, unknown>[]) {
+      const key = typeof doc.key === 'string' ? doc.key.trim().toLowerCase() : '';
+      if (key && doc.id !== undefined && doc.id !== null) keys.set(String(doc.id), key);
+    }
+    return keys;
+  } catch (error) {
+    // Never flatten with an empty lookup: that would drop every inline macro
+    // from the converted copy. Leaving the old Lexical values in place keeps
+    // the content intact and lets the next boot retry.
+    console.error('[yourweb] Macro text migration skipped: could not read macros.', error);
+    return null;
   }
-  return keys;
 }
 
 /** Collection/global config shape used by the migration. */
@@ -244,6 +250,7 @@ async function migrateGlobal(
  */
 export async function migrateMacroTextFields(payload: Payload): Promise<void> {
   const macroKeys = await macroKeyLookup(payload);
+  if (!macroKeys) return;
   const collections = (payload.config.collections ?? []) as unknown as Migratable[];
   const globals = (payload.config.globals ?? []) as unknown as Migratable[];
 

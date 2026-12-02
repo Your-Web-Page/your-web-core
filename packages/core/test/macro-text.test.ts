@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { lexicalToMacroText } from '../src/lib/macros/text.js';
-import { convertMacroTextFields } from '../src/payload/migrations/macro-text.js';
+import {
+  convertMacroTextFields,
+  migrateMacroTextFields,
+} from '../src/payload/migrations/macro-text.js';
 import { macroTextareaField, macroTextField } from '../src/payload/fields/macroField.js';
 
 const macros = new Map([['macro-phone', 'phone']]);
@@ -123,4 +126,27 @@ test('convertMacroTextFields leaves plain strings alone', () => {
   const fields = [macroTextareaField({ name: 'lead' })];
   assert.equal(convertMacroTextFields(fields as any, { lead: 'Already text' }, macros), null);
   assert.equal(convertMacroTextFields(fields as any, {}, macros), null);
+});
+
+test('the migration writes nothing when the macros collection cannot be read', async () => {
+  const updates: unknown[] = [];
+  const payload: any = {
+    config: {
+      collections: [{ slug: 'pages', fields: [macroTextareaField({ name: 'lead' })] }],
+      globals: [],
+    },
+    find: async () => {
+      throw new Error('macros unavailable');
+    },
+    update: async (args: unknown) => updates.push(args),
+  };
+  const originalError = console.error;
+  console.error = () => {};
+  try {
+    await migrateMacroTextFields(payload);
+  } finally {
+    console.error = originalError;
+  }
+
+  assert.deepEqual(updates, []);
 });
