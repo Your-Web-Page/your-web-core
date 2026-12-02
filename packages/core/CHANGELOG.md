@@ -1,5 +1,30 @@
 # @your-web-page/yourweb-core
 
+## 0.20.0
+
+### Minor Changes
+
+- [`0a391e9`](https://github.com/Your-Web-Page/your-web-core/commit/0a391e98c0fe620c66349beba30f6933a11f1b62) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - A group now lists the taxonomy collections its entries reference instead of
+  naming a single relationship field:
+  
+  ```ts
+  groupCollection: [
+    {
+      key: 'projects',
+      page: ProjectsPage,
+      collection: Projects,
+      taxonomies: [ProjectTypes],
+    },
+  ];
+  ```
+  
+  Core uses the declared order for singular readers (search labels, post
+  categories) and the declared set for cache tags, seed wiping and seed status,
+  so another relationship earlier in the collection cannot silently become the
+  taxonomy. Sites that omit `taxonomies` keep the previous fallback: every named
+  relationship on the group collection is treated as a taxonomy. The `taxonomy`
+  field added in 0.19.0 is removed.
+
 ## 0.19.0
 
 ### Minor Changes
