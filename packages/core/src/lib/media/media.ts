@@ -24,6 +24,9 @@ export type PayloadImageSize = 'thumbnail' | 'square' | 'small' | 'medium' | 'la
 export interface PayloadMediaObject {
   url?: string | null;
   alt?: string | null;
+  /** Payload's detected type, e.g. `image/jpeg` or `video/mp4`. */
+  mimeType?: string | null;
+  filename?: string | null;
   width?: number | null;
   height?: number | null;
   /** Payload focal point percentages, used for `object-position` on crops. */
@@ -53,6 +56,23 @@ export function mediaSize(
 ): PayloadImageSizeData | null {
   if (!media) return null;
   return media.variants?.[size] ?? media.sizes?.[size] ?? null;
+}
+
+/** How a media document should be rendered. */
+export type MediaKind = 'image' | 'video' | 'file';
+
+/**
+ * Classify an uploaded file by its MIME type.
+ *
+ * Payload writes `mimeType` on every upload. Documents and flat assets from
+ * before that field existed have none, and this library has always treated
+ * those as images, so an unknown type still renders as one.
+ */
+export function mediaKind(media: PayloadMediaObject | null | undefined): MediaKind {
+  const mimeType = (media?.mimeType ?? '').toLowerCase();
+  if (mimeType.startsWith('video/')) return 'video';
+  if (!mimeType || mimeType.startsWith('image/')) return 'image';
+  return 'file';
 }
 
 /** Resolve the best URL for a given logical size, falling back to the original URL. */
@@ -107,6 +127,17 @@ export function withCacheBuster(url: string | null | undefined, updatedAt?: stri
   return `${path}?${params.toString()}`;
 }
 
+/** What `resolveMediaForDisplay` found for a media document. */
+export interface ResolvedMediaDisplay {
+  src: string | null;
+  width?: number;
+  height?: number;
+  alt: string;
+  /** Element the caller should render: an image, a video, or a plain file link. */
+  kind: MediaKind;
+  mimeType?: string;
+}
+
 /**
  * Returns the best src + dimensions for a given display context.
  *
@@ -118,8 +149,26 @@ export function withCacheBuster(url: string | null | undefined, updatedAt?: stri
 export function resolveMediaForDisplay(
   media: PayloadMediaObject | null | undefined,
   aspect: 'wide' | 'card' | 'thumb' | 'og' = 'card',
-): { src: string | null; width?: number; height?: number; alt: string } {
-  if (!media) return { src: null, alt: '' };
+): ResolvedMediaDisplay {
+  if (!media) return { src: null, alt: '', kind: 'image' };
+
+  const kind = mediaKind(media);
+  const mimeType =
+    typeof media.mimeType === 'string' && media.mimeType ? media.mimeType : undefined;
+
+  // Videos are stored as the original file: the Sharp transformer only builds
+  // variants for image MIME types, so there is no size to pick and nothing to
+  // crop. A non-image file keeps the same original-file fallback.
+  if (kind !== 'image') {
+    return {
+      // Passing the original URL alone keeps the same-origin normalization
+      // without looking up a size variant that only images have.
+      src: withCacheBuster(resolveImageUrl({ url: media.url }, 'large'), media.updatedAt),
+      alt: media.alt ?? '',
+      kind,
+      ...(mimeType ? { mimeType } : {}),
+    };
+  }
 
   const sizeMap: Record<typeof aspect, PayloadImageSize[]> = {
     wide:  ['large', 'medium', 'small'],
@@ -154,5 +203,7 @@ export function resolveMediaForDisplay(
     width,
     height,
     alt: media.alt ?? '',
+    kind: 'image',
+    ...(mimeType ? { mimeType } : {}),
   };
 }

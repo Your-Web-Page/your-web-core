@@ -9,6 +9,8 @@ export const DEFAULT_OG_IMAGE_PATH = '/og-default.jpg';
 export interface SeoImage {
   url?: string | null;
   alt?: string | null;
+  /** Payload's detected type; a video cannot be used as an image preview. */
+  mimeType?: string | null;
   sizes?: Partial<Record<'square' | 'large' | 'og', { url?: string | null; width?: number | null; height?: number | null }>>;
 }
 
@@ -38,11 +40,21 @@ export function buildCanonicalUrl(path: string): string {
 }
 
 /**
+ * Whether a media object can stand in as a still social image.
+ * Documents from before Payload wrote `mimeType` have none and are images.
+ */
+export function isImageSeoMedia(media: SeoImage | null | undefined): media is SeoImage {
+  if (!media) return false;
+  return !media.mimeType || media.mimeType.startsWith('image/');
+}
+
+/**
  * Resolve the best OG-sized URL from a Payload Media object.
  * Prefers the `og` image size (1200×630), falls back to the original URL.
  */
 export function resolveOgImageUrl(mediaObj: SeoImage | null | undefined): string | undefined {
-  if (!mediaObj) return undefined;
+  // A video selected as artwork has no still image; let the caller fall back.
+  if (!isImageSeoMedia(mediaObj)) return undefined;
   const base = getBaseUrl();
   const ogUrl = mediaObj.sizes?.og?.url;
   if (ogUrl) return ogUrl.startsWith('http') ? ogUrl : `${base}${ogUrl}`;
@@ -52,7 +64,7 @@ export function resolveOgImageUrl(mediaObj: SeoImage | null | undefined): string
 
 /** Collect unique absolute image URLs (square, large, og, original) for JSON-LD structured data. */
 export function resolveStructuredImageUrls(mediaObj: SeoImage | null | undefined): string[] {
-  if (!mediaObj) return [];
+  if (!isImageSeoMedia(mediaObj)) return [];
   const base = getBaseUrl();
   const candidates = [
     mediaObj.sizes?.square?.url,
@@ -102,7 +114,9 @@ export function buildPageMetadata({
   rss?: boolean;
 }): Metadata {
   const url = buildCanonicalUrl(path);
-  const selectedImage = image ?? fallbackImage;
+  // A video chosen as artwork has no still frame to share, so the site's
+  // fallback image is a better preview than the branded default.
+  const selectedImage = isImageSeoMedia(image) ? image : (fallbackImage ?? image ?? null);
   const ogImage = resolveOgImageUrl(selectedImage) ?? buildCanonicalUrl(DEFAULT_OG_IMAGE_PATH);
   const isArticle = type === 'article';
   const cleanKeywords = keywords?.map((keyword) => keyword.trim()).filter(Boolean);

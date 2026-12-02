@@ -1,6 +1,6 @@
 /**
- * Payload CMS upload collection for site images, including alt text, captions,
- * and licensing metadata.
+ * Payload CMS upload collection for site images and video, including alt text,
+ * captions, and licensing metadata.
  */
 
 import type { CollectionConfig } from 'payload';
@@ -9,7 +9,7 @@ import { cmsMediaCacheHooks } from '../../lib/cache/cms-cache.js';
 import { macroTextareaField, macroTextField } from '../fields/macroField.js';
 import { urlField } from '../fields/urlField.js';
 
-/** Collection storing uploaded and URL-pasted image assets. */
+/** Collection storing uploaded images/videos and URL-pasted image assets. */
 export const Media: CollectionConfig = {
   slug: 'media',
   admin: {
@@ -20,8 +20,13 @@ export const Media: CollectionConfig = {
   access: publicReadAdminWrite,
   hooks: cmsMediaCacheHooks(),
   upload: {
+    // A video has no generated `thumbnail` variant, so Payload resolves this to
+    // no thumbnail and the admin falls back to its file/video preview.
     adminThumbnail: 'thumbnail',
-    mimeTypes: ['image/*'],
+    // Photography and video live in the same library. The Sharp transformer
+    // only builds variants for image MIME types, so a video is stored as the
+    // original file.
+    mimeTypes: ['image/*', 'video/*'],
     // Lets an editor pick the part of the photo that stays visible when a card
     // crops it; the transformers below use the same point for cropped variants.
     focalPoint: true,

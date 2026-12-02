@@ -70,7 +70,9 @@ export const FormUploads: CollectionConfig = {
     ],
   },
   upload: {
-    // Public forms accept any file type: images, PDFs and embroidery formats.
+    // Public forms accept any file type, including video: images, video, PDFs
+    // and embroidery formats. Deliberately no `mimeTypes` list, so a new format
+    // an editor needs does not require a code change.
   },
   fields: [],
 };

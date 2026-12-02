@@ -24,6 +24,8 @@ export interface MediaImageVariant {
 export interface MediaAsset {
   url: string;
   alt: string;
+  /** Payload's detected type, e.g. `image/jpeg` or `video/mp4`. */
+  mimeType?: string | null;
   /** Intrinsic pixel size of the uploaded file, when the CMS reports it. */
   width?: number | null;
   height?: number | null;
@@ -31,6 +33,8 @@ export interface MediaAsset {
   focalX?: number | null;
   focalY?: number | null;
   sizes?: Partial<Record<MediaImageSize, MediaImageVariant>>;
+  /** Last CMS save time, used to cache-bust the file URL. */
+  updatedAt?: string | null;
 }
 
 /** Service interface. */

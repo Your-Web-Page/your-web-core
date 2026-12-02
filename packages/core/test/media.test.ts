@@ -1,11 +1,14 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import {
+  mediaKind,
   mediaSize,
   resolveImageUrl,
   resolveMediaForDisplay,
   withCacheBuster,
 } from '../src/lib/media/media.js';
+import { FormUploads } from '../src/payload/collections/FormUploads.js';
+import { Media } from '../src/payload/collections/Media.js';
 
 const media = {
   url: '/api/media/file/photo.jpg?prefix=media',
@@ -109,6 +112,7 @@ test('resolveMediaForDisplay selects the size that matches each aspect', () => {
     width: 1400,
     height: 1050,
     alt: 'A photo',
+    kind: 'image',
   });
   assert.equal(resolveMediaForDisplay(media, 'card').width, 900);
   assert.equal(resolveMediaForDisplay(media, 'thumb').width, 300);
@@ -152,9 +156,47 @@ test('resolveMediaForDisplay busts the cache with updatedAt and defaults to card
 });
 
 test('resolveMediaForDisplay returns an empty result for missing media', () => {
-  assert.deepEqual(resolveMediaForDisplay(null), { src: null, alt: '' });
+  assert.deepEqual(resolveMediaForDisplay(null), { src: null, alt: '', kind: 'image' });
   const noUrl = resolveMediaForDisplay({ alt: 'No url' });
   assert.equal(noUrl.src, null);
   assert.equal(noUrl.alt, 'No url');
   assert.equal(noUrl.width, undefined);
+});
+
+test('video media keeps its original file instead of an image variant', () => {
+  const video = {
+    url: '/api/media/file/clip.mp4?prefix=media',
+    alt: 'A clip',
+    mimeType: 'video/mp4',
+    updatedAt: '2026-11-30T12:00:00.000Z',
+    variants: {
+      thumbnail: { url: '/api/media/file/clip-300x300.jpg', width: 300, height: 300 },
+    },
+  };
+
+  assert.deepEqual(resolveMediaForDisplay(video, 'wide'), {
+    src: '/api/media/file/clip.mp4?prefix=media&v=2026-11-30T12%3A00%3A00.000Z',
+    alt: 'A clip',
+    kind: 'video',
+    mimeType: 'video/mp4',
+  });
+});
+
+test('mediaKind classifies uploads by MIME type', () => {
+  assert.equal(mediaKind({ url: '/photo.jpg', mimeType: 'image/jpeg' }), 'image');
+  assert.equal(mediaKind({ url: '/clip.mp4', mimeType: 'video/mp4' }), 'video');
+  assert.equal(mediaKind({ url: '/file.pdf', mimeType: 'application/pdf' }), 'file');
+  // Documents from before Payload recorded `mimeType` have always been images.
+  assert.equal(mediaKind({ url: '/legacy.jpg' }), 'image');
+  assert.equal(mediaKind(null), 'image');
+});
+
+test('the media library accepts video and form uploads accept any file', () => {
+  const mediaUpload = Media.upload as { mimeTypes?: string[] } | undefined;
+  assert.deepEqual(mediaUpload?.mimeTypes, ['image/*', 'video/*']);
+
+  // Form uploads stay unrestricted so editors can accept formats we never
+  // anticipated, video included.
+  const formUpload = FormUploads.upload as { mimeTypes?: string[] } | undefined;
+  assert.equal(formUpload?.mimeTypes, undefined);
 });

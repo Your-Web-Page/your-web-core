@@ -75,10 +75,12 @@ function mediaAsset(value: unknown): MediaAsset | null {
   return {
     url: media.url,
     alt: typeof media.alt === 'string' ? media.alt : '',
+    ...(typeof media.mimeType === 'string' ? { mimeType: media.mimeType } : {}),
     width: number(media.width),
     height: number(media.height),
     focalX: number(media.focalX),
     focalY: number(media.focalY),
+    ...(typeof media.updatedAt === 'string' ? { updatedAt: media.updatedAt } : {}),
     ...(Object.keys(sizes).length ? { sizes } : {}),
   };
 }
