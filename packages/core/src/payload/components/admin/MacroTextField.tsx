@@ -248,7 +248,9 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
   };
 
   return (
-    <div ref={wrapperRef} style={{ position: 'relative' }}>
+    // Payload gives every field its bottom spacing and positioning through the
+    // `field-type` class; a bare wrapper lost the form's field spacing.
+    <div ref={wrapperRef} className={isTextarea ? 'field-type textarea' : 'field-type text'}>
       {isTextarea ? (
         <TextareaInput
           {...inputProps}

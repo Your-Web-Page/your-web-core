@@ -1,9 +1,28 @@
 'use client';
 
-/** Module for slug field (payload/components/SlugField.tsx). */
-
-import React, { useCallback, useEffect, useState } from 'react';
-import { useField, useFormFields, TextInput, FieldLabel } from '@payloadcms/ui';
+/**
+ * Slug field with an explicit mode instead of an implied one.
+ *
+ *   Auto    — the slug is generated from the source field (the title by default)
+ *             and follows it while it changes. The input is read-only.
+ *   Locked  — the slug keeps its current value and cannot be edited.
+ *   Manual  — the slug is edited by hand and never follows the source field.
+ *
+ * Auto and Locked are both read-only; the difference is only whether the slug
+ * tracks the title. Unlocking always drops to Manual, so typing is never
+ * fighting an automatic write.
+ */
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  Button,
+  FieldLabel,
+  LockIcon,
+  LockOpenIcon,
+  RefreshIcon,
+  TextInput,
+  useField,
+  useFormFields,
+} from '@payloadcms/ui';
 
 /** toSlug. */
 function toSlug(value: string): string {
@@ -27,84 +46,150 @@ type SlugFieldProps = {
   allowNested?: boolean;
 };
 
+type SlugMode = 'auto' | 'locked' | 'manual';
+
 /** SlugField. */
 export const SlugField: React.FC<SlugFieldProps> = ({
   path,
   label = 'Slug',
   watchField = 'title',
+  readOnly = false,
   required,
   allowNested = false,
 }) => {
   const { value, setValue, showError } = useField<string>({ path });
-  // Start locked if a slug already exists, unlocked for new documents
-  const [locked, setLocked] = useState(() => !!value);
+  // An existing slug is kept as it is; a new document starts from the title.
+  const [mode, setMode] = useState<SlugMode>(() => (value ? 'locked' : 'auto'));
 
   const sourceField = useFormFields(([fields]) => fields[watchField]);
   const sourceValue = (sourceField?.value as string) || '';
 
-  const generatedSlug = allowNested
-    ? sourceValue.trim().replace(/^\/+|\/+$/g, '').split('/').map(toSlug).join('/')
-    : toSlug(sourceValue);
+  const generatedSlug = useMemo(() => {
+    if (!sourceValue.trim()) return '';
+    return allowNested
+      ? sourceValue.trim().replace(/^\/+|\/+$/g, '').split('/').map(toSlug).join('/')
+      : toSlug(sourceValue);
+  }, [allowNested, sourceValue]);
 
-  const regenerate = useCallback(() => {
-    if (sourceValue) {
-      setValue(generatedSlug);
-    }
-  }, [sourceValue, generatedSlug, setValue]);
-
+  // Auto is the only mode that writes: it keeps the slug equal to the title.
   useEffect(() => {
-    if (!locked) {
-      regenerate();
-    }
-  }, [locked, regenerate]);
+    if (mode !== 'auto' || !generatedSlug) return;
+    if (generatedSlug !== value) setValue(generatedSlug);
+  }, [generatedSlug, mode, setValue, value]);
 
-  const handleLockToggle = () => {
-    const next = !locked;
-    setLocked(next);
-    if (!next) regenerate();
-  };
+  const startAuto = useCallback(() => {
+    setMode('auto');
+    if (generatedSlug) setValue(generatedSlug);
+  }, [generatedSlug, setValue]);
+
+  const lock = useCallback(() => setMode('locked'), []);
+  const unlock = useCallback(() => setMode('manual'), []);
+
+  const handleChange = useCallback(
+    (event: React.ChangeEvent<HTMLInputElement>) => {
+      setValue(event.target.value);
+      // Typing implies a manual slug, so it must never be overwritten.
+      setMode('manual');
+    },
+    [setValue],
+  );
+
+  // Auto is read-only once it has something to write; before a title exists the
+  // editor can still type a slug, which switches the field to Manual.
+  const editingDisabled = readOnly || mode === 'locked' || (mode === 'auto' && Boolean(generatedSlug));
+
+  const hint = (() => {
+    if (mode === 'auto') {
+      return sourceValue
+        ? `Following the ${watchField}. The slug updates while you edit it.`
+        : `Add a ${watchField} to generate the slug.`;
+    }
+    if (mode === 'locked') {
+      return 'Locked. The slug cannot be edited or changed by the title.';
+    }
+    return `Manual. The slug will not follow the ${watchField}.`;
+  })();
 
   return (
     <div className="field-type text">
       <FieldLabel htmlFor={`field-${path}`} label={label} required={required} />
-      <div style={{ display: 'flex', gap: '8px', alignItems: 'center' }}>
-        <div style={{ flex: 1 }}>
+
+      <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+        <div style={{ flex: 1, minWidth: 0 }}>
           <TextInput
             path={path}
-            onChange={(e: React.ChangeEvent<HTMLInputElement>) => {
-              setValue(e.target.value);
-              setLocked(true);
-            }}
+            onChange={handleChange}
             value={value ?? ''}
             showError={showError}
-            readOnly={false}
+            readOnly={editingDisabled}
           />
         </div>
-        <button
-          type="button"
-          title={locked ? 'Unlock to auto-generate from title' : 'Lock slug (manual edit)'}
-          onClick={handleLockToggle}
+
+        {!readOnly && (
+          <div style={{ display: 'flex', gap: '6px', flexShrink: 0 }}>
+            <Button
+              aria-pressed={mode === 'auto'}
+              buttonStyle={mode === 'auto' ? 'primary' : 'secondary'}
+              disabled={!generatedSlug}
+              icon={<RefreshIcon size={16} />}
+              onClick={startAuto}
+              size="medium"
+              tooltip={
+                generatedSlug
+                  ? `Use the ${watchField} and keep the slug in sync`
+                  : `Add a ${watchField} first`
+              }
+              type="button"
+            >
+              Auto
+            </Button>
+
+            <Button
+              aria-pressed={mode !== 'manual'}
+              buttonStyle="secondary"
+              icon={
+                mode === 'manual' ? <LockIcon size={16} /> : <LockOpenIcon size={16} />
+              }
+              onClick={mode === 'manual' ? lock : unlock}
+              size="medium"
+              tooltip={
+                mode === 'manual'
+                  ? 'Freeze this slug so it cannot be edited'
+                  : 'Unlock this slug to edit it by hand'
+              }
+              type="button"
+            >
+              {mode === 'manual' ? 'Lock' : 'Unlock'}
+            </Button>
+          </div>
+        )}
+      </div>
+
+      <p
+        style={{
+          marginTop: '4px',
+          fontSize: '12px',
+          color: 'var(--color-text-tertiary)',
+        }}
+      >
+        {hint}
+        {mode === 'auto' && generatedSlug ? (
+          <>
+            {' '}
+            Current: <code>{generatedSlug}</code>
+          </>
+        ) : null}
+      </p>
+
+      {allowNested && (
+        <p
           style={{
-            flexShrink: 0,
-            padding: '8px 10px',
-            borderRadius: '4px',
-            border: '1px solid var(--color-border-control)',
-            background: locked ? 'var(--color-bg-secondary)' : 'var(--color-bg-success)',
-            color: locked ? 'var(--color-text)' : 'var(--color-text-onsuccess)',
-            cursor: 'pointer',
+            marginTop: '2px',
             fontSize: '12px',
-            fontWeight: 600,
-            lineHeight: 1,
-            whiteSpace: 'nowrap',
+            color: 'var(--color-text-tertiary)',
           }}
         >
-          {locked ? '🔒 Locked' : '✨ Auto'}
-        </button>
-      </div>
-      {allowNested && <p style={{ marginTop: '4px', fontSize: '12px' }}>For nested pages, enter a path such as <code>test/more</code>.</p>}
-      {!locked && sourceValue && (
-        <p style={{ marginTop: '4px', fontSize: '12px', color: 'var(--color-text-tertiary)' }}>
-          Will generate: <code>{generatedSlug}</code>
+          For nested pages, enter a path such as <code>test/more</code>.
         </p>
       )}
     </div>
