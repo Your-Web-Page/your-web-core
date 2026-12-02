@@ -355,8 +355,11 @@ export function coreTypescript(): NonNullable<Config['typescript']> {
  * work can be appended through `SiteDefinition.onInit`.
  */
 export async function coreOnInit(payload: Payload): Promise<void> {
-  await migrateContentSections(payload);
+  // Flatten legacy Lexical copy first: the section upgrade below writes whole
+  // link arrays back to Payload, and those old rich-text labels would fail the
+  // new text-field cast before the macro migration gets a chance to fix them.
   await migrateMacroTextFields(payload);
+  await migrateContentSections(payload);
 
   const settings = await payload
     .findGlobal({ slug: 'settings', depth: 0, overrideAccess: true })
