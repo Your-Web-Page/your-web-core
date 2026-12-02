@@ -1,5 +1,15 @@
 # @your-web-page/yourweb-core
 
+## 0.18.0
+
+### Minor Changes
+
+- [#3](https://github.com/Your-Web-Page/your-web-core/pull/3) [`96b37b5`](https://github.com/Your-Web-Page/your-web-core/commit/96b37b5337392757c3bf99143785f0a491145e65) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Give the slug field explicit Auto, Locked and Manual modes. Lock now actually makes the slug read-only (it previously read "Locked" while staying editable), Auto generates the slug from the title and keeps it in sync, and Unlock always drops to Manual so an automatic write can never overwrite what an editor typed. The field also honours the field's own readOnly setting instead of always rendering an editable input, and the helper line states which mode is active.
+
+### Patch Changes
+
+- [#3](https://github.com/Your-Web-Page/your-web-core/pull/3) [`96b37b5`](https://github.com/Your-Web-Page/your-web-core/commit/96b37b5337392757c3bf99143785f0a491145e65) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Restore the macro field's normal vertical spacing. The field rendered its Payload input inside a bare wrapper, which skipped the `field-type` class that carries `margin-bottom: var(--spacing-field)`, so the following field sat flush against it in text and textarea fields alike.
+
 ## 0.17.0
 
 ### Minor Changes
