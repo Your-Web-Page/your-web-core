@@ -44,6 +44,9 @@ export const coreAdminComponents = {
   htmlRenderer: component('admin/HtmlRenderer', 'HtmlRenderer'),
   emailTemplateRenderer: component('admin/HtmlRenderer', 'EmailTemplateRenderer'),
 
+  /** Drawer that edits a block clicked in a live preview. */
+  visualEditorBridge: component('admin/VisualEditorBridge', 'VisualEditorBridge'),
+
   /** Admin sidebar helpers every site gets by default. */
   viewSiteLink: component('admin/ViewSiteLink', 'ViewSiteLink'),
   clearAdminBarCache: component('admin/ClearAdminBarCache', 'ClearAdminBarCache'),

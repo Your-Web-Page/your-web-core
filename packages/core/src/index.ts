@@ -62,6 +62,10 @@ export {
 } from './payload/site-collection-paths.js';
 export { generateSeoURL } from './payload/plugins/seo.js';
 export {
+  createVisualEditorPlugin,
+  type VisualEditorPluginOptions,
+} from './payload/plugins/visualEditor.js';
+export {
   findAdminImportMap,
   hasAdminImportMap,
   withAdminImportMap,
