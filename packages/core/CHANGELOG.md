@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.21.8
+
+### Patch Changes
+
+- [`57f7eff`](https://github.com/Your-Web-Page/your-web-core/commit/57f7eff035a004241b4f6830c1eeaf5814dafad3) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Store the map address as single-line macro text: the map uses it as one geocoding query and its links are separate buttons, so a textarea implies line breaks the map cannot use.
+
 ## 0.21.7
 
 ### Patch Changes
