@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.17.0
+
+### Minor Changes
+
+- [#2](https://github.com/Your-Web-Page/your-web-core/pull/2) [`bbfbb74`](https://github.com/Your-Web-Page/your-web-core/commit/bbfbb74137205f72f31afb3ab6bc2da7b3ab7e54) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Give the macro field a preview toggle: an eye button next to the insert-macro select reveals the whole field with every macro resolved, and names any token no macro answers to. The token chips with hover previews are replaced by that panel, so the resolved text is readable without hovering each chip, and the toggle sits in the same label row for text and textarea fields.
+
 ## 0.16.0
 
 ### Minor Changes
