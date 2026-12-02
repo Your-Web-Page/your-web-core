@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.21.1
+
+### Patch Changes
+
+- [`2585bc9`](https://github.com/Your-Web-Page/your-web-core/commit/2585bc9d75dd339271ab22f6d80831cb14d42e1e) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Run the macro text migration before the section link repair so old rich-text link labels are converted before the repair writes whole navigation arrays back to Payload.
+
 ## 0.21.0
 
 ### Minor Changes
