@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.16.0
+
+### Minor Changes
+
+- [#1](https://github.com/Your-Web-Page/your-web-core/pull/1) [`6529cb4`](https://github.com/Your-Web-Page/your-web-core/commit/6529cb4117a139fe9840b8d05a345c6f789418a5) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Replace the macro field's slash-triggered picker with a Payload `ReactSelect` in the field's label row, so inserting a macro is an explicit "Insert macro" dropdown instead of a hidden shortcut that hijacked every `/` typed into the field. Text and textarea fields no longer intercept keystrokes, so slashes can be typed normally again, and the token chips and hover previews stay.
+
 ## 0.15.1
 
 ### Patch Changes
