@@ -279,7 +279,15 @@ function relationTargetsFor(
  * excluded: they are shared targets, not part of this section.
  */
 export function relatedCollectionsFor(group: SiteGroup): string[] {
-  return [...new Set(relationTargetsFor(group).map((relation) => relation.collection))];
+  // Declared taxonomies count even when the relationship walk misses them
+  // (for example a deeply nested field), so cache tags, seed status and link
+  // exclusion follow the site's declaration rather than field shape alone.
+  return [
+    ...new Set([
+      ...(group.taxonomies ?? []),
+      ...relationTargetsFor(group).map((relation) => relation.collection),
+    ]),
+  ];
 }
 
 /** Named relationship fields on a group collection, i.e. its taxonomies. */
@@ -310,8 +318,10 @@ export function taxonomyRelationFor(collectionSlug: string): TaxonomyRelation | 
 export function declaredTaxonomyCollections(): string[] {
   return [
     ...new Set(
-      getSiteRuntime().groups.flatMap((group) =>
-        taxonomyRelationsFor(group.collectionSlug).map((relation) => relation.collection),
+      getSiteRuntime().groups.flatMap(
+        (group) =>
+          group.taxonomies ??
+          taxonomyRelationsFor(group.collectionSlug).map((relation) => relation.collection),
       ),
     ),
   ];

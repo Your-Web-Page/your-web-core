@@ -10,16 +10,15 @@ import { getCmsMacros } from './macros.js';
 import type { PostCategoryEntry } from './types.js';
 import { getSiteFeedGroup, taxonomyRelationFor } from '../../payload/site-runtime.js';
 
-/** Query all post category documents from Payload and resolve inline macros. */
-async function queryPostCategories(): Promise<PostCategoryEntry[]> {
-  // Resolve the Payload client first: the runtime is installed alongside the
-  // config, and a cache entry must never be written from an unconfigured one.
-  const payload = await getPayloadClient();
-  // The feed group declares its taxonomy collection; core keeps no slug.
+/** The taxonomy collection the feed group declares, if any. */
+function feedTaxonomyCollection(): string | undefined {
   const feed = getSiteFeedGroup();
-  const collection = feed ? taxonomyRelationFor(feed.collectionSlug)?.collection : undefined;
-  if (!collection) return [];
+  return feed ? taxonomyRelationFor(feed.collectionSlug)?.collection : undefined;
+}
 
+/** Query all post category documents from Payload and resolve inline macros. */
+async function queryPostCategories(collection: string): Promise<PostCategoryEntry[]> {
+  const payload = await getPayloadClient();
   const result = await payload.find({
     collection: collection as CollectionSlug,
     sort: 'sortOrder',
@@ -38,16 +37,30 @@ async function queryPostCategories(): Promise<PostCategoryEntry[]> {
   });
 }
 
-const getCachedPostCategories = unstable_cache(
-  queryPostCategories,
-  ['cms-post-categories'],
-  {
-    tags: ['collection-post-categories'],
-    revalidate: false,
-  },
-);
+type CachedPostCategories = (collection: string) => Promise<PostCategoryEntry[]>;
+
+// The taxonomy slug is only known once the site runtime is installed, so build
+// the cached reader lazily and tag it with the collection it actually reads. A
+// site that renames its categories starts from a fresh cache entry, and its
+// writes invalidate `collection-<slug>` through the shared cache hooks.
+let cached: { collection: string; reader: CachedPostCategories } | undefined;
+
+function cachedPostCategories(collection: string): CachedPostCategories {
+  if (cached?.collection !== collection) {
+    cached = {
+      collection,
+      reader: unstable_cache(queryPostCategories, ['cms-post-categories', collection], {
+        tags: [`collection-${collection}`],
+        revalidate: false,
+      }),
+    };
+  }
+  return cached.reader;
+}
 
 /** Returns all post categories, sorted by `sortOrder`. Always served from cache; categories have no draft mode. */
-export function getCmsPostCategories(): Promise<PostCategoryEntry[]> {
-  return getCachedPostCategories();
+export async function getCmsPostCategories(): Promise<PostCategoryEntry[]> {
+  const collection = feedTaxonomyCollection();
+  if (!collection) return [];
+  return cachedPostCategories(collection)(collection);
 }

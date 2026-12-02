@@ -4,6 +4,7 @@ import {
   configureSiteRuntime,
   declaredTaxonomyCollections,
   getSiteRuntime,
+  relatedCollectionsFor,
   taxonomyRelationFor,
   taxonomyRelationsFor,
 } from '../src/payload/site-runtime.js';
@@ -149,6 +150,28 @@ test('declared taxonomy collections filter relationships and keep their order', 
     collection: 'project-types',
   });
   assert.deepEqual(declaredTaxonomyCollections(), ['project-types', 'project-tags']);
+
+  configureFixtureSite();
+});
+
+test('a declared taxonomy counts even without a detected relationship', () => {
+  configureSiteRuntime({
+    pageSlug: 'pages',
+    groups: [
+      {
+        key: 'projects',
+        page: { slug: 'projects-page', fields: [] } as never,
+        taxonomies: [{ slug: 'project-types' } as never],
+        collection: { slug: 'projects', fields: [] } as never,
+      },
+    ],
+  });
+
+  // No field means no singular label source, but the declaration still owns
+  // the collection for cache tags, link exclusion and seed reporting.
+  assert.deepEqual(taxonomyRelationsFor('projects'), []);
+  assert.deepEqual(declaredTaxonomyCollections(), ['project-types']);
+  assert.deepEqual(relatedCollectionsFor(getSiteRuntime().groups[0]), ['project-types']);
 
   configureFixtureSite();
 });
