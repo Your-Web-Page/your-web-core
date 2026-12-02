@@ -2,7 +2,7 @@
 import type { GlobalConfig } from 'payload';
 import { cmsGlobalCacheHooks } from '../../lib/cache/cms-cache.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
-import { coerceLexical } from '../../lib/lexical/text.js';
+import { coerceMacroRichText } from '../../lib/lexical/text.js';
 import { linkField } from '../fields/link.js';
 import { macroEditor } from '../fields/macroEditor.js';
 import { macroField } from '../fields/macroField.js';
@@ -29,8 +29,8 @@ export const Footer: GlobalConfig = {
       label: 'Contact details',
       editor: macroEditor(),
       hooks: {
-        afterRead: [({ value }: { value?: unknown }) => coerceLexical(value)],
-        beforeChange: [({ value }: { value?: unknown }) => coerceLexical(value)],
+        afterRead: [coerceMacroRichText],
+        beforeChange: [coerceMacroRichText],
       },
     }),
     {

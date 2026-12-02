@@ -1,6 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { coerceLexical, lexicalToPlainText } from '../src/lib/lexical/text.js';
+import {
+  coerceLexical,
+  coerceMacroRichText,
+  lexicalToPlainText,
+} from '../src/lib/lexical/text.js';
 import { lexicalToMacroText } from '../src/lib/macros/text.js';
 import {
   convertMacroTextFields,
@@ -133,6 +137,20 @@ test('coerceLexical keeps plain string lines as separate paragraphs', () => {
   const value = coerceLexical('{{macros-email}}\n{{macros-phone}}') as any;
   assert.equal(value.root.children.length, 2);
   assert.equal(lexicalToPlainText(value), '{{macros-email}}\n{{macros-phone}}');
+});
+
+test('coerceMacroRichText restores known macro tokens as inline blocks', async () => {
+  const payload = {
+    find: async () => ({ docs: [{ id: 'macro-email', key: 'email' }] }),
+  };
+  const value = (await coerceMacroRichText({
+    value: 'Email {{macros-email}}\n{{macros-phone}}',
+    req: { payload } as any,
+  })) as any;
+
+  assert.equal(value.root.children[0].children[1].type, 'inlineBlock');
+  assert.equal(value.root.children[0].children[1].fields.macro, 'macro-email');
+  assert.equal(value.root.children[1].children[0].text, '{{macros-phone}}');
 });
 
 test('the migration writes nothing when the macros collection cannot be read', async () => {

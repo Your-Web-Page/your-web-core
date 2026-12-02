@@ -1,5 +1,8 @@
 /** Module for text (lib/lexical/text.ts). */
+import type { Payload } from 'payload';
+
 const BLOCK_TYPES = new Set(['root', 'paragraph', 'heading', 'quote', 'list', 'listitem', 'block']);
+const MACRO_TOKEN = /\{\{\s*macros-([a-z0-9][a-z0-9_-]*)\s*\}\}/gi;
 
 /** Returns a Lexical document, or null for any other value. */
 export function lexicalValue(value: unknown): unknown | null {
@@ -8,11 +11,43 @@ export function lexicalValue(value: unknown): unknown | null {
     : null;
 }
 
-/** Build a Lexical document from a plain string for editor defaults. */
-export function coerceLexical(value: unknown): unknown {
-  if (lexicalValue(value)) return value;
-  if (typeof value !== 'string') return value;
+type MacroIdLookup = Map<string, string>;
 
+/** A Lexical text node. */
+function textNode(text: string) {
+  return { type: 'text', text, format: 0, style: '', mode: 'normal', detail: 0, version: 1 };
+}
+
+/** Build the inline children for one line, turning known macro tokens into blocks. */
+function lineChildren(line: string, macroIds?: MacroIdLookup): unknown[] {
+  if (!macroIds?.size) return [textNode(line)];
+
+  const children: unknown[] = [];
+  let last = 0;
+  let index = 0;
+  for (const match of line.matchAll(MACRO_TOKEN)) {
+    const start = match.index ?? 0;
+    if (start > last) children.push(textNode(line.slice(last, start)));
+    const key = match[1].toLowerCase();
+    const id = macroIds.get(key);
+    if (id) {
+      children.push({
+        type: 'inlineBlock',
+        version: 1,
+        fields: { blockType: 'macro', macro: id, id: `macro-${id}-${index}` },
+      });
+      index += 1;
+    } else {
+      children.push(textNode(match[0]));
+    }
+    last = start + match[0].length;
+  }
+  if (last < line.length) children.push(textNode(line.slice(last)));
+  return children.length ? children : [textNode('')];
+}
+
+/** Build a Lexical document from a plain string, optionally restoring macro blocks. */
+function lexicalFromPlainText(value: string, macroIds?: MacroIdLookup): unknown {
   // A flattened textarea or rich field uses newlines between blocks. Keep
   // those lines as separate paragraphs so they do not collapse on display.
   const lines = value.split(/\r?\n/);
@@ -24,9 +59,7 @@ export function coerceLexical(value: unknown): unknown {
     direction: 'ltr',
     textStyle: '',
     textFormat: 0,
-    children: [
-      { type: 'text', text: line, format: 0, style: '', mode: 'normal', detail: 0, version: 1 },
-    ],
+    children: lineChildren(line, macroIds),
   }));
 
   return {
@@ -39,6 +72,49 @@ export function coerceLexical(value: unknown): unknown {
       children,
     },
   };
+}
+
+/** Build a Lexical document from a plain string for editor defaults. */
+export function coerceLexical(value: unknown): unknown {
+  if (lexicalValue(value)) return value;
+  if (typeof value !== 'string') return value;
+  return lexicalFromPlainText(value);
+}
+
+/**
+ * Coerce a legacy plain string on a rich field, restoring any macro tokens as
+ * real inline blocks. A token inside a text node would otherwise resolve to
+ * unlinked text, because only inline blocks carry the macro's link target.
+ */
+export async function coerceMacroRichText(args: {
+  value?: unknown;
+  req: { payload: Payload };
+}): Promise<unknown> {
+  const { value, req } = args;
+  if (lexicalValue(value) || typeof value !== 'string') return coerceLexical(value);
+
+  let macroIds: MacroIdLookup | undefined;
+  try {
+    const result = await req.payload.find({
+      collection: 'macros' as any,
+      limit: 1000,
+      pagination: false,
+      depth: 0,
+      overrideAccess: true,
+    });
+    macroIds = new Map();
+    for (const doc of result.docs as Record<string, unknown>[]) {
+      const key = typeof doc.key === 'string' ? doc.key.trim().toLowerCase() : '';
+      if (key && doc.id !== undefined && doc.id !== null) {
+        macroIds.set(key, String(doc.id));
+      }
+    }
+  } catch {
+    // A failed lookup still gets readable copy, just without restored links.
+    macroIds = undefined;
+  }
+
+  return lexicalFromPlainText(value, macroIds);
 }
 
 /**

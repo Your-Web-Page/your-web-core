@@ -1,6 +1,6 @@
 /** Module for link (payload/fields/link.ts). */
 import type { CollectionSlug, Field, GroupField } from 'payload';
-import { coerceLexical } from '../../lib/lexical/text.js';
+import { coerceMacroRichText } from '../../lib/lexical/text.js';
 import { validateLinkUrl } from '../../lib/routing/links.js';
 import { macroEditor } from './macroEditor.js';
 import { macroField, macroTextField } from './macroField.js';
@@ -138,8 +138,8 @@ export function linkField({
       hooks: {
         // A URL can embed a Macro block, whose link becomes the href. Plain
         // strings are coerced so the editor and older values keep working.
-        afterRead: [({ value }: { value?: unknown }) => coerceLexical(value)],
-        beforeChange: [({ value }: { value?: unknown }) => coerceLexical(value)],
+        afterRead: [coerceMacroRichText],
+        beforeChange: [coerceMacroRichText],
       },
       validate: validateLinkUrl,
     }),

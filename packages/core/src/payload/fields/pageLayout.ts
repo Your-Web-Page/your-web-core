@@ -3,15 +3,14 @@ import type { Field } from 'payload';
 import { linkField } from './link.js';
 import { macroEditor } from './macroEditor.js';
 import { macroField, macroTextareaField, macroTextField } from './macroField.js';
-import { coerceLexical } from '../../lib/lexical/text.js';
+import { coerceMacroRichText } from '../../lib/lexical/text.js';
 import { urlField } from './urlField.js';
 import { mapLinkUrl } from '../../lib/maps/map.js';
 
-/** Let fields that became rich text read old plain strings too. */
-const coerceRichTextValue = ({ value }: { value?: unknown }) => coerceLexical(value);
+/** Let fields that became rich text read old plain strings and restore links. */
 const richTextHooks = {
-  afterRead: [coerceRichTextValue],
-  beforeChange: [coerceRichTextValue],
+  afterRead: [coerceMacroRichText],
+  beforeChange: [coerceMacroRichText],
 };
 
 /** Fold secondary fields away so a page block opens with only its main controls. */
