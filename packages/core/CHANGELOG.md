@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.21.3
+
+### Patch Changes
+
+- [`5887d7a`](https://github.com/Your-Web-Page/your-web-core/commit/5887d7add853a79adef0c4959a1fd92b095a25a6) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Keep the map address as plain macro text: the map uses it as a search string and its links are separate buttons, so no inline link needs Lexical.
+
 ## 0.21.2
 
 ### Patch Changes
