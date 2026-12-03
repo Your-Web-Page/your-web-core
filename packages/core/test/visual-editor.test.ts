@@ -77,6 +77,10 @@ test('the protocol ignores unrelated window messages', () => {
     true,
   );
   assert.equal(isVisualEditingMessage({ source: VISUAL_EDITING_SOURCE, type: 'close-request' }), true);
+  assert.equal(
+    isVisualEditingMessage({ source: VISUAL_EDITING_SOURCE, type: 'dirty', dirty: true }),
+    true,
+  );
   assert.equal(isVisualEditingMessage({ source: VISUAL_EDITING_SOURCE, type: 'closed' }), true);
   assert.equal(selectionKey({ field: 'layout', index: 3 }), 'layout.3');
 });
