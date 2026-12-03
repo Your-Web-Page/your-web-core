@@ -37,16 +37,16 @@ test('the operations collections are hidden from navigation but still configured
   }
 });
 
-test('Site tools derives every link from the configured admin and API routes', () => {
-  assert.deepEqual(siteToolLinks({ admin: '/cms', api: '/cms/api' }), {
+test('Site tools follows the admin route while core endpoints stay at /api/core', () => {
+  assert.deepEqual(siteToolLinks({ admin: '/cms' }), {
     inbox: '/cms/collections/form-submissions',
-    inboxExport: '/cms/api/core/forms/export',
+    inboxExport: '/api/core/forms/export',
     subscribers: '/cms/collections/newsletter-subscribers',
-    subscribersExport: '/cms/api/core/newsletter/export',
+    subscribersExport: '/api/core/newsletter/export',
     webhooks: '/cms/collections/webhooks',
     deliveries: '/cms/collections/webhook-deliveries',
     settings: '/cms/globals/settings',
-    health: '/cms/api/core/health',
+    health: '/api/core/health',
   });
 });
 

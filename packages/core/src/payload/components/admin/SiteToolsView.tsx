@@ -7,33 +7,33 @@
 export type SiteToolRoutes = {
   /** Payload's admin base path. Defaults to `/admin`. */
   admin?: string;
-  /** Payload's API base path. Defaults to `/api`. */
-  api?: string;
 };
+
+/** The site mounts core's dispatcher at a fixed path, independent of Payload's API route. */
+export const CORE_API_BASE = '/api/core';
 
 const withoutTrailingSlash = (value: string): string => value.replace(/\/+$/, '');
 
-/** Build every dashboard destination from the site's configured routes. */
-export function siteToolLinks({ admin = '/admin', api = '/api' }: SiteToolRoutes = {}) {
+/** Build every dashboard destination from the site's configured admin route. */
+export function siteToolLinks({ admin = '/admin' }: SiteToolRoutes = {}) {
   const adminBase = withoutTrailingSlash(admin);
-  const apiBase = withoutTrailingSlash(api);
 
   return {
     inbox: `${adminBase}/collections/form-submissions`,
-    inboxExport: `${apiBase}/core/forms/export`,
+    inboxExport: `${CORE_API_BASE}/forms/export`,
     subscribers: `${adminBase}/collections/newsletter-subscribers`,
-    subscribersExport: `${apiBase}/core/newsletter/export`,
+    subscribersExport: `${CORE_API_BASE}/newsletter/export`,
     webhooks: `${adminBase}/collections/webhooks`,
     deliveries: `${adminBase}/collections/webhook-deliveries`,
     settings: `${adminBase}/globals/settings`,
-    health: `${apiBase}/core/health`,
+    health: `${CORE_API_BASE}/health`,
   } as const;
 }
 
 export type SiteToolLinks = ReturnType<typeof siteToolLinks>;
 type SiteToolLinkKey = keyof SiteToolLinks;
 
-type SiteToolGroup = {
+export type SiteToolGroup = {
   title: string;
   body: string;
   links: ReadonlyArray<{

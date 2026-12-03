@@ -166,12 +166,14 @@ core admin default remains UTC.
 
 Core also ships the non-content plumbing every site would otherwise repeat:
 
-Every entry point lives on one admin-only **Site tools** global under the
+Every new entry point lives on one admin-only **Site tools** global under the
 existing **Site** group. The newsletter, webhook and delivery collections are
 routable by URL but hidden from the sidebar, and core adds no custom sidebar
 links for these features. Opening **Site tools** gives editors the inbox,
 subscriber list, webhook destinations, delivery log, announcement settings,
 health check and both CSV downloads without changing their existing navigation.
+The pre-existing Form Submissions collection keeps its own sidebar entry; the
+dashboard links to the same inbox.
 
 Version 0.33.0 removed the `coreAdminComponents.exportSubmissions` sidebar
 component and its `afterNavLinks` entry. A site that appended that component

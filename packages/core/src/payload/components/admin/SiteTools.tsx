@@ -15,7 +15,6 @@ export function SiteTools() {
   const { config } = useConfig();
   const links = siteToolLinks({
     admin: config.routes.admin,
-    api: config.routes.api,
   });
 
   return <SiteToolsView links={links} />;
