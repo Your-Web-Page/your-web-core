@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.32.0
+
+### Minor Changes
+
+- [`251a4b7`](https://github.com/Your-Web-Page/your-web-core/commit/251a4b77f28a258d222489860c1576a8f98a0c1a) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Add reusable audience and operations features: newsletter double opt-in with signed tokens and CSV export, a contact-form inbox with statuses/notes/authenticated CSV, signed outbound content webhooks, a public health endpoint, and a scheduled editor-managed announcement bar in Settings.
+
 ## 0.31.1
 
 ### Patch Changes
