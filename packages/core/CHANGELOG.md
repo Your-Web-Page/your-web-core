@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.33.1
+
+### Patch Changes
+
+- [`4f3fa1c`](https://github.com/Your-Web-Page/your-web-core/commit/4f3fa1c2ca9ab409f8bc724316908e971fe8a628) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Build the Site tools destinations from Payload's configured admin and API routes instead of hardcoded `/admin` and `/api` paths, and cover the rendered links in the core test suite.
+
 ## 0.33.0
 
 ### Minor Changes
