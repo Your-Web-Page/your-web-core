@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.33.0
+
+### Minor Changes
+
+- [`33db2ad`](https://github.com/Your-Web-Page/your-web-core/commit/33db2ad3c41b725db8745dacfcc6e5339a0a9017) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Move the newsletter, contact inbox, webhook, announcement and health entry points onto one admin-only **Site tools** global. The new feature collections no longer add sidebar groups, and core no longer injects CSV export links into the sidebar, so existing admin navigation stays intact.
+
 ## 0.32.4
 
 ### Patch Changes
