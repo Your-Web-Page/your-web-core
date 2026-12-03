@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.32.2
+
+### Patch Changes
+
+- [`329fc8b`](https://github.com/Your-Web-Page/your-web-core/commit/329fc8bb82a4ad96d0a42d60a5934480af1b79cf) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Harden the new operations features: make cache-safe announcement schedule helpers public, require an explicit POST to complete newsletter opt-in, check DNS answers before webhook delivery, include webhooks in health, and share the CSV safety helper across both authenticated exports. Settings, group pages, Navigation, Footer and opted-in site globals now emit content webhooks.
+
 ## 0.32.1
 
 ### Patch Changes
