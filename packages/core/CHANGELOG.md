@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.32.4
+
+### Patch Changes
+
+- [`c3c08be`](https://github.com/Your-Web-Page/your-web-core/commit/c3c08beddc2efc3267f3e4cd3e8135bdd1968405) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Compare the newsletter confirmation POST origin against the request's actual host (including proxy headers), so consent works on previews and alternate domain names without weakening the cross-site check.
+
 ## 0.32.3
 
 ### Patch Changes
