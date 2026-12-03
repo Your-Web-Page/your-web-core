@@ -12,6 +12,7 @@ import { getSiteRuntime, type SiteGroup } from '../site-runtime.js';
 import { syncCollectionLabels } from '../../lib/site/collection-labels.js';
 import { syncSectionFlags } from '../../lib/site/section-flags.js';
 import { urlField } from '../fields/urlField.js';
+import { linkField } from '../fields/link.js';
 import { coreAdminComponents } from '../components/paths.js';
 
 /** SectionKey type. */
@@ -171,6 +172,102 @@ function settingsConfig(groups: SiteGroup[]): GlobalConfig {
                     macroTextField({ name: 'countryCode', required: true }),
                     macroTextField({ name: 'postalCode' }),
                     macroTextareaField({ name: 'summary', required: true }),
+                  ],
+                },
+              ],
+            },
+            {
+              type: 'collapsible',
+              label: 'Announcement bar',
+              admin: { initCollapsed: true },
+              fields: [
+                {
+                  name: 'announcement',
+                  type: 'group',
+                  label: 'Announcement bar',
+                  fields: [
+                    {
+                      name: 'enabled',
+                      type: 'checkbox',
+                      label: 'Show the announcement bar',
+                      defaultValue: false,
+                      admin: {
+                        description:
+                          'Turn this on to show a short message above the page. Turn it off to hide the bar without deleting its text.',
+                      },
+                    },
+                    macroTextareaField({
+                      name: 'message',
+                      label: 'Message',
+                      admin: {
+                        description:
+                          'Keep it short: one or two sentences. The bar is shown above the page content and wraps on small screens.',
+                      },
+                      validate: (value: unknown, options: any) =>
+                        options?.siblingData?.enabled && !String(value ?? '').trim()
+                          ? 'Add a message for the announcement bar or turn it off.'
+                          : true,
+                    }),
+                    {
+                      name: 'tone',
+                      type: 'select',
+                      label: 'Style',
+                      defaultValue: 'info',
+                      options: [
+                        { label: 'Information', value: 'info' },
+                        { label: 'Success', value: 'success' },
+                        { label: 'Attention', value: 'warning' },
+                      ],
+                    },
+                    {
+                      name: 'startAt',
+                      type: 'date',
+                      label: 'Show from',
+                      admin: {
+                        date: { pickerAppearance: 'dayAndTime' },
+                        description:
+                          'Optional. Leave empty to show as soon as the bar is enabled. Uses the site timezone.',
+                      },
+                    },
+                    {
+                      name: 'endAt',
+                      type: 'date',
+                      label: 'Show until',
+                      admin: {
+                        date: { pickerAppearance: 'dayAndTime' },
+                        description:
+                          'Optional. The bar hides automatically after this time. Uses the site timezone.',
+                      },
+                      validate: (value: unknown, options: any) => {
+                        if (!value) return true;
+                        const start = options?.siblingData?.startAt;
+                        if (!start) return true;
+                        const startTime = Date.parse(String(start));
+                        const endTime = Date.parse(String(value));
+                        if (Number.isNaN(startTime) || Number.isNaN(endTime)) return true;
+                        return endTime > startTime
+                          ? true
+                          : 'The end time must be after the start time.';
+                      },
+                    },
+                    {
+                      name: 'dismissible',
+                      type: 'checkbox',
+                      label: 'Let visitors dismiss the bar',
+                      defaultValue: true,
+                      admin: {
+                        description:
+                          'A dismissible bar remembers the choice in the visitor’s browser until the message or start time changes.',
+                      },
+                    },
+                    linkField({
+                      name: 'link',
+                      label: 'Link (optional)',
+                      requiredType: false,
+                      withLabel: true,
+                      description:
+                        'Optional action shown with the message. Pick a page, a section or a custom URL. Leave the link type empty when there is no link.',
+                    }),
                   ],
                 },
               ],

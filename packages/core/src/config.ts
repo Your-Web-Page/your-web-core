@@ -45,6 +45,11 @@ import {
 } from './payload/social/config.js';
 import { seedEndpoints } from './payload/endpoints/seed.js';
 import {
+  withWebhookGlobalHooks,
+  withWebhookHooks,
+  withWebhookJobs,
+} from './lib/webhooks/index.js';
+import {
   assertExtensionSlugs,
   coreAdmin,
   coreCollections,
@@ -288,6 +293,20 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     assembledCollections,
     groups,
   );
+  const webhookContentSlugs = [
+    runtime.pageSlug,
+    ...groups.map((group) => group.collectionSlug),
+    ...siteCollectionDefinitions.map((definition) => String(definition.slug)),
+    ...(site.collections ?? []).map((collection) => String(collection.slug)),
+  ];
+  const collectionsWithWebhooks = withWebhookHooks(
+    socialCollectionsWithHooks,
+    [...new Set(webhookContentSlugs)],
+  );
+  const globalsWithWebhooks = withWebhookGlobalHooks(assembledGlobals, [
+    'settings',
+    ...groups.map((group) => group.pageSlug),
+  ]);
   /**
    * Trim core's shared fields to the collections this build actually has.
    *
@@ -372,8 +391,8 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     secret: site.secret ?? requireEnv('PAYLOAD_SECRET'),
     db: site.db,
     email: site.email ?? createEmailAdapter(),
-    collections: socialCollectionsWithHooks,
-    globals: assembledGlobals,
+    collections: collectionsWithWebhooks,
+    globals: globalsWithWebhooks,
     plugins: [
       ...(site.schemaPlugins ?? []),
       ...corePlugins({
@@ -391,7 +410,7 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
       (config) => refreshSocialGlobals(config, groups, site.social),
       validateExtensions,
     ],
-    jobs: withSocialJobs(site.jobs),
+    jobs: withWebhookJobs(withSocialJobs(site.jobs)),
     editor: site.editor ?? macroEditor(),
     endpoints,
     upload: site.upload ?? coreUpload(),

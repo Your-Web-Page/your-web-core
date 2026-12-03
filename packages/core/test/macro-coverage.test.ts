@@ -86,6 +86,18 @@ const STRUCTURAL = new Set([
   'macros:key',
   'macros:value',
   'media:acquireLicensePage',
+  // System records, not site copy: audience and delivery metadata.
+  'newsletter-subscribers:name',
+  'newsletter-subscribers:source',
+  'webhooks:name',
+  'webhooks:url',
+  'webhooks:description',
+  'webhooks:lastError',
+  'webhook-deliveries:collection',
+  'webhook-deliveries:globalSlug',
+  'webhook-deliveries:documentId',
+  'webhook-deliveries:responseBody',
+  'webhook-deliveries:error',
   'settings:domain',
   'users:name',
 ]);

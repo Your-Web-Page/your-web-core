@@ -18,6 +18,14 @@ import { GET as draftDisableGet } from './routes/draft-disable.js';
 import { GET as draftEnableGet } from './routes/draft-enable.js';
 import { POST as revalidateAllPost } from './routes/revalidate-all.js';
 import { GET as searchGet } from './routes/search.js';
+import { GET as healthGet } from './routes/health.js';
+import { exportSubmissions as formsExport } from './routes/forms.js';
+import {
+  exportSubscribers as newsletterExport,
+  subscribe as newsletterSubscribe,
+  confirm as newsletterConfirm,
+  unsubscribe as newsletterUnsubscribe,
+} from './routes/newsletter.js';
 import {
   GET as socialGet,
   statePost as socialStatePost,
@@ -46,6 +54,12 @@ type MethodMap = Partial<Record<ApiMethod, ApiHandler>>;
 
 const routes: Record<string, MethodMap> = {
   search: { GET: searchGet },
+  health: { GET: healthGet },
+  'forms/export': { GET: formsExport },
+  'newsletter/subscribe': { POST: newsletterSubscribe },
+  'newsletter/confirm': { GET: newsletterConfirm },
+  'newsletter/unsubscribe': { GET: newsletterUnsubscribe, POST: newsletterUnsubscribe },
+  'newsletter/export': { GET: newsletterExport },
   'admin/session': { GET: adminSessionGet },
   'admin/resolve-document': { GET: adminResolveDocumentGet },
   'admin/live-editing': { GET: adminLiveEditingGet, POST: adminLiveEditingPost },

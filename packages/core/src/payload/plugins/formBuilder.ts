@@ -1,6 +1,11 @@
 ﻿/** Module for form builder (payload/plugins/formBuilder.ts). */
 import { formBuilderPlugin } from '@payloadcms/plugin-form-builder';
-import { APIError, type CollectionBeforeValidateHook, type Field } from 'payload';
+import {
+  APIError,
+  type CollectionBeforeChangeHook,
+  type CollectionBeforeValidateHook,
+  type Field,
+} from 'payload';
 import { formEmailService } from '../../lib/email/FormEmailService.js';
 import { coreAdminComponents } from '../components/paths.js';
 import { getSiteRuntime } from '../site-runtime.js';
@@ -29,6 +34,51 @@ type MutableField = {
 
 const emailsDescription =
   "Send custom emails when the form submits. Use comma separated lists to send the same email to multiple recipients. To reference a value from this form, wrap that field's name with double curly brackets, i.e. {{firstName}}. Handlebars expressions are supported.";
+
+/** Statuses that mean an editor has handled the enquiry. */
+const HANDLED_STATUSES = new Set(['replied', 'archived']);
+
+/**
+ * Stamp when an editor moves an enquiry into a handled state and clear the
+ * stamp when it moves back into the inbox. Kept as a small exported helper so
+ * the behaviour is testable without booting Payload.
+ */
+export function handledAtForStatus(args: {
+  status: unknown;
+  previousStatus?: unknown;
+  previousHandledAt?: unknown;
+  now?: Date;
+}): Date | null | undefined {
+  const status = typeof args.status === 'string' ? args.status : '';
+  const previous = typeof args.previousStatus === 'string' ? args.previousStatus : '';
+  if (!status) return undefined;
+  if (!HANDLED_STATUSES.has(status)) return null;
+  if (
+    HANDLED_STATUSES.has(previous) &&
+    previous === status &&
+    args.previousHandledAt
+  ) {
+    return undefined;
+  }
+  return args.now ?? new Date();
+}
+
+/** Stamp/clear the handled timestamp before writing a form submission. */
+export const stampFormSubmissionHandledAt = (({ data, originalDoc }) => {
+  const status = data?.status ?? originalDoc?.status ?? 'new';
+  // Submissions created before the inbox existed have no status. Give them a
+  // valid default when an editor first opens and saves one.
+  if (!data.status) data.status = status;
+  const handledAt = handledAtForStatus({
+    status,
+    previousStatus: originalDoc?.status,
+    previousHandledAt: originalDoc?.handledAt,
+  });
+  if (handledAt !== undefined) {
+    data.handledAt = handledAt;
+  }
+  return data;
+}) satisfies CollectionBeforeChangeHook;
 
 /**
  * The form builder ships a date block but no time block. Add the matching
@@ -251,15 +301,75 @@ export function createFormBuilderPlugin(defaultToEmail?: string) {
       upload: true,
     },
     formSubmissionOverrides: {
-      admin: { group: 'Forms & Audience' },
+      admin: {
+        group: 'Forms & Audience',
+        defaultColumns: ['status', 'form', 'createdAt'],
+        description:
+          'Read enquiries, mark them read, replied or archived, keep internal notes, and export the inbox as CSV.',
+      },
       access: {
         read: ({ req }) => Boolean(req.user),
         create: () => true,
         update: ({ req }) => Boolean(req.user),
         delete: ({ req }) => Boolean(req.user),
       },
+      fields: ({ defaultFields }) => [
+        ...defaultFields,
+        {
+          name: 'status',
+          type: 'select',
+          label: 'Inbox status',
+          required: true,
+          defaultValue: 'new',
+          index: true,
+          // Public submissions may omit this field, but must never choose
+          // their own inbox state. The default still applies on create.
+          access: {
+            create: ({ req }) => Boolean(req.user),
+            update: ({ req }) => Boolean(req.user),
+          },
+          options: [
+            { label: 'New', value: 'new' },
+            { label: 'Read', value: 'read' },
+            { label: 'Replied', value: 'replied' },
+            { label: 'Archived', value: 'archived' },
+          ],
+          admin: {
+            position: 'sidebar',
+            description: 'Track whether this enquiry has been read, answered or archived.',
+          },
+        },
+        {
+          name: 'adminNotes',
+          type: 'textarea',
+          label: 'Internal notes',
+          access: {
+            create: ({ req }) => Boolean(req.user),
+            update: ({ req }) => Boolean(req.user),
+          },
+          admin: {
+            description: 'Only visible in the admin panel. Never included in customer email.',
+          },
+        },
+        {
+          name: 'handledAt',
+          type: 'date',
+          label: 'Handled at',
+          access: {
+            create: ({ req }) => Boolean(req.user),
+            update: ({ req }) => Boolean(req.user),
+          },
+          admin: {
+            position: 'sidebar',
+            readOnly: true,
+            description: 'Set automatically when the status becomes replied or archived.',
+            date: { pickerAppearance: 'dayAndTime' },
+          },
+        },
+      ],
       hooks: {
         beforeValidate: [validateSubmissionValues],
+        beforeChange: [stampFormSubmissionHandledAt],
       },
     },
     beforeEmail: (emails, params) => formEmailService.build(emails, params),

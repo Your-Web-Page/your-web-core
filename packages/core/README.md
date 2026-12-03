@@ -161,6 +161,36 @@ the branded shell and templates it renders. `timeZone` is shared by post
 publication labels, RSS dates, structured data and form-email timestamps. The
 core admin default remains UTC.
 
+### Audience, operations and integrations
+
+Core also ships the non-content plumbing every site would otherwise repeat:
+
+- **Newsletter double opt-in.** The `newsletter-subscribers` collection is
+  admin-only. `POST /api/core/newsletter/subscribe` records consent and sends a
+  branded confirmation email; `GET /api/core/newsletter/confirm` completes the
+  opt-in; `GET|POST /api/core/newsletter/unsubscribe` is an RFC 8058 one-click
+  unsubscribe. Tokens are HMAC-signed with `PAYLOAD_SECRET`, expire after seven
+  days, and identify the address rather than a database id. Signed-in admins can
+  download confirmed addresses from `/api/core/newsletter/export`.
+- **Form-submission inbox.** The form builder gains `status` (`new`, `read`,
+  `replied`, `archived`), internal `adminNotes` and an automatic `handledAt`.
+  Signed-in admins can download a CSV from `/api/core/forms/export`; the export
+  is same-origin only and replaces uploaded-file paths with placeholders.
+- **Signed content webhooks.** Add destinations in the admin and set
+  `WEBHOOK_SECRET`. Content and Settings changes create a delivery row and queue
+  a retrying job. Requests are `POST`ed as raw JSON with
+  `X-YourWeb-Signature: sha256=<hex>`, `X-YourWeb-Event` and
+  `X-YourWeb-Delivery`; only public HTTPS destinations are accepted and
+  redirects are never followed. Draft-only edits are not sent.
+- **Public health.** `GET /api/core/health` returns `200` when the database
+  answers and `503` when it does not. The report contains only status, package
+  version, uptime, latency and whether optional storage, email and live social
+  publishing are configured. Healthy reports are cached for 30 seconds;
+  failures are not.
+- **Announcement bar.** Settings has a scheduled, tone-selectable announcement
+  with an optional link and a dismissible flag. The site reads it from
+  `settings.announcement` and decides how to render it.
+
 ### Add site-owned collections without repeating the boilerplate
 
 See [docs/site-collections.md](../../docs/site-collections.md) for the full API,

@@ -23,6 +23,9 @@ import { Macros } from './collections/Macros.js';
 import { Media } from './collections/Media.js';
 import { FormUploads } from './collections/FormUploads.js';
 import { Users } from './collections/Users.js';
+import { NewsletterSubscribers } from './collections/NewsletterSubscribers.js';
+import { Webhooks } from './collections/Webhooks.js';
+import { WebhookDeliveries } from './collections/WebhookDeliveries.js';
 import { coreAdminComponents } from './components/paths.js';
 import { shadowsSiteCollection } from './site-collection-paths.js';
 import { Navigation } from './globals/Navigation.js';
@@ -88,6 +91,7 @@ export const coreAdminComponentDefaults = {
   afterNavLinks: [
     coreAdminComponents.clearAdminBarCache,
     coreAdminComponents.sectionsNavVisibility,
+    coreAdminComponents.exportSubmissions,
   ],
 } as const;
 
@@ -164,6 +168,9 @@ export const coreCollections: CollectionConfig[] = [
   Macros,
   Media,
   FormUploads,
+  NewsletterSubscribers,
+  Webhooks,
+  WebhookDeliveries,
   Users,
 ];
 
