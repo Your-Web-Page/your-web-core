@@ -31,14 +31,14 @@ export interface SocialChannelDefinition {
   kind: SocialChannelKind;
   /** The text the channel publishes, used for counts and empty checks. */
   textFields: string[];
+  /** The platform publishes text at all (stories and photos do not). */
+  requiresText: boolean;
   /** A group may opt in to a story or photo only when it has an image. */
   requiresImage: boolean;
   maxImages: number;
   image: { width: number; height: number; fit: 'cover' | 'inside' };
   /** Platform limit for the primary text field, when it has one. */
   maxLength?: number;
-  /** The platform does not accept text overlays rendered onto the image. */
-  supportsTextOverlay: boolean;
 }
 
 /** The eight channels, in the order the admin tabs should show them. */
@@ -49,22 +49,23 @@ export const SOCIAL_CHANNELS: SocialChannelDefinition[] = [
     label: 'Facebook Post',
     kind: 'post',
     textFields: ['heading', 'body'],
+    requiresText: true,
     requiresImage: false,
-    maxImages: 10,
+    maxImages: 1,
     image: { width: 1200, height: 630, fit: 'cover' },
     maxLength: 63206,
-    supportsTextOverlay: true,
   },
   {
     key: 'facebookStory',
     provider: 'meta',
     label: 'Facebook Story',
     kind: 'story',
-    textFields: ['text'],
+    // Meta's photo story API publishes the photo only; it accepts no caption.
+    textFields: [],
+    requiresText: false,
     requiresImage: true,
     maxImages: 1,
     image: { width: 1080, height: 1920, fit: 'cover' },
-    supportsTextOverlay: false,
   },
   {
     key: 'instagramPost',
@@ -72,45 +73,47 @@ export const SOCIAL_CHANNELS: SocialChannelDefinition[] = [
     label: 'Instagram Post',
     kind: 'post',
     textFields: ['caption', 'hashtags'],
+    requiresText: true,
     requiresImage: true,
-    maxImages: 10,
+    maxImages: 1,
     image: { width: 1080, height: 1080, fit: 'cover' },
     maxLength: 2200,
-    supportsTextOverlay: true,
   },
   {
     key: 'instagramStory',
     provider: 'meta',
     label: 'Instagram Story',
     kind: 'story',
-    textFields: ['text'],
+    // Instagram's story container accepts an image_url only, no caption.
+    textFields: [],
+    requiresText: false,
     requiresImage: true,
     maxImages: 1,
     image: { width: 1080, height: 1920, fit: 'cover' },
-    supportsTextOverlay: false,
   },
   {
     key: 'googleUpdate',
     provider: 'google',
-    label: 'Google Update',
+    label: 'Google Business Update',
     kind: 'update',
     textFields: ['summary'],
+    requiresText: true,
     requiresImage: false,
     maxImages: 1,
     image: { width: 1200, height: 900, fit: 'cover' },
     maxLength: 1500,
-    supportsTextOverlay: true,
   },
   {
     key: 'googlePhoto',
     provider: 'google',
-    label: 'Google Photo',
+    label: 'Google Business Photo',
     kind: 'photo',
+    // A profile photo carries no text; the category says where it appears.
     textFields: [],
+    requiresText: false,
     requiresImage: true,
     maxImages: 1,
     image: { width: 1200, height: 900, fit: 'cover' },
-    supportsTextOverlay: true,
   },
   {
     key: 'linkedinFeed',
@@ -118,11 +121,11 @@ export const SOCIAL_CHANNELS: SocialChannelDefinition[] = [
     label: 'LinkedIn Feed',
     kind: 'feed',
     textFields: ['commentary'],
+    requiresText: true,
     requiresImage: false,
     maxImages: 1,
     image: { width: 1200, height: 627, fit: 'cover' },
     maxLength: 3000,
-    supportsTextOverlay: true,
   },
   {
     key: 'email',
@@ -130,12 +133,10 @@ export const SOCIAL_CHANNELS: SocialChannelDefinition[] = [
     label: 'Email',
     kind: 'email',
     textFields: ['subject', 'previewText', 'html', 'text'],
+    requiresText: false,
     requiresImage: false,
     maxImages: 1,
     image: { width: 1200, height: 900, fit: 'inside' },
-    // The RFC line limit applies to the subject, not the HTML body. Subject
-    // length is checked separately below with a non-blocking warning.
-    supportsTextOverlay: true,
   },
 ];
 
@@ -180,7 +181,12 @@ export interface SocialSiteConfig {
   };
 }
 
-/** One selectable image source, stored on a channel tab. */
+/**
+ * A legacy image source, saved before the simple image choice.
+ *
+ * It stays readable so a template saved by an older release keeps its image;
+ * new edits store a `SocialImageChoice` instead.
+ */
 export interface SocialImageSource {
   type: 'document' | 'documentSeo' | 'pageSeo' | 'settingsSeo' | 'media';
   field?: string;
@@ -190,9 +196,24 @@ export interface SocialImageSource {
   altOverride?: string;
 }
 
-/** The image source chain stored on a channel tab. */
+/** The one image choice a channel makes. */
+export type SocialImageChoice = 'auto' | 'media' | 'none';
+
+/** The image setting stored on a channel tab. */
 export interface SocialImageSetting {
+  /**
+   * `auto` uses the item's first image, then its SEO image, the section page
+   * image and the site SEO image. `media` uses one library image. `none`
+   * publishes without an image.
+   */
+  source?: SocialImageChoice;
+  /** The library upload when `source` is `media`. */
+  media?: string | number | { id?: string | number };
+  /** Optional alt text for the chosen image. */
+  alt?: string;
+  /** @deprecated Legacy primary source, read for templates saved before 0.30. */
   primary?: SocialImageSource;
+  /** @deprecated Legacy fallback list, read for templates saved before 0.30. */
   fallbacks?: SocialImageSource[];
 }
 

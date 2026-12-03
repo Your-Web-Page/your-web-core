@@ -44,11 +44,8 @@ function setNested(target: Record<string, unknown>, path: string[], value: unkno
   let cursor = target;
   for (let index = 0; index < path.length - 1; index += 1) {
     const key = path[index];
-    // Payload flattens array rows into numeric path segments. Recreate arrays
-    // rather than objects, or the server sees image.fallbacks as a non-array.
-    const nextIsIndex = /^\d+$/.test(path[index + 1] ?? '');
     if (!cursor[key] || typeof cursor[key] !== 'object') {
-      cursor[key] = nextIsIndex ? [] : {};
+      cursor[key] = {};
     }
     cursor = cursor[key] as Record<string, unknown>;
   }
@@ -373,7 +370,11 @@ export const SocialPreview: React.FC<Props> = ({ path = '', field, groupKey: gro
             </p>
           ) : (
             <p style={{ margin: 0, color: 'var(--theme-elevation-500)', fontSize: '12px' }}>
-              No text yet.
+              {channel === 'facebookStory' ||
+              channel === 'instagramStory' ||
+              channel === 'googlePhoto'
+                ? 'This channel publishes the image only.'
+                : 'No text yet.'}
             </p>
           )}
           {typeof rendered.link === 'string' && rendered.link ? (

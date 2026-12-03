@@ -27,8 +27,15 @@ export const SocialDocumentAction: React.FC<Props> = ({ groupKey, globalSlug }) 
     { value?: unknown } | undefined
   >;
   const status = String(fields._status?.value ?? 'published');
-  const title = ['title', 'question', 'name', 'label']
-    .map((key) => fields[key]?.value)
+  // A group collection usually keeps its title inside a named tab, so form
+  // paths can be `content.title` rather than `title`.
+  const title = Object.entries(fields)
+    .filter(([path]) =>
+      ['title', 'question', 'name', 'label'].some(
+        (key) => path === key || path.endsWith(`.${key}`),
+      ),
+    )
+    .map(([, field]) => field?.value)
     .find((value): value is string => typeof value === 'string' && Boolean(value.trim()));
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
@@ -61,13 +68,22 @@ export const SocialDocumentAction: React.FC<Props> = ({ groupKey, globalSlug }) 
         error?: string;
         posts?: Array<{ id: string | number }>;
         skipped?: string[];
+        errors?: string[];
       };
       if (!response.ok) throw new Error(body.error || 'Could not create social posts.');
       const count = body.posts?.length ?? 0;
-      const skipped = body.skipped?.length ?? 0;
+      const skipped = body.skipped ?? [];
+      const errors = body.errors ?? [];
       setMessage(
-        `${count} draft${count === 1 ? '' : 's'} ready${skipped ? `; ${skipped} channel${skipped === 1 ? '' : 's'} skipped` : ''}.`,
+        `${count} draft${count === 1 ? '' : 's'} created${skipped.length ? `; ${skipped.length} skipped: ${skipped[0]}` : ''}.`,
       );
+      // A draft with an error is not ready to publish; say so instead of
+      // calling every created row ready and hiding the reason.
+      if (errors.length) {
+        setError(
+          `${errors.length} channel problem${errors.length === 1 ? '' : 's'}: ${errors[0]}`,
+        );
+      }
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not create social posts.');
     } finally {

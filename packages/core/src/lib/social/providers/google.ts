@@ -130,7 +130,7 @@ async function googlePhoto(context: SocialProviderContext): Promise<SocialPublis
   const { accountId, locationId } = googleLocation(context);
   const image = context.images[0];
   if (!image) throw new SocialProviderError('A Google photo needs an image.');
-  const category = String(context.rendered.category ?? 'COVER');
+  const category = String(context.rendered.category ?? 'OTHER');
 
   if (isMockMode()) {
     return {

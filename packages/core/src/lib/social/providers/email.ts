@@ -94,8 +94,13 @@ export async function publishEmail(
     );
   }
 
-  const suppressed = await suppressedRecipients(context, recipients);
+  const cc = rendered.cc?.filter(Boolean) ?? [];
+  const bcc = rendered.bcc?.filter(Boolean) ?? [];
+  // Everyone who receives a copy must be checked, not only the To list.
+  const suppressed = await suppressedRecipients(context, [...recipients, ...cc, ...bcc]);
   const allowed = recipients.filter((email) => !suppressed.has(email.toLowerCase()));
+  const allowedCc = cc.filter((email) => !suppressed.has(email.toLowerCase()));
+  const allowedBcc = bcc.filter((email) => !suppressed.has(email.toLowerCase()));
   if (!allowed.length) {
     throw new SocialProviderError('Every recipient has unsubscribed.', { retryable: false });
   }
@@ -130,8 +135,6 @@ export async function publishEmail(
   const attachments = await emailAttachments(context);
   const fromName = rendered.fromName?.trim() || 'Website';
   const from = `${fromName} <${rendered.fromAddress.trim()}>`;
-  const cc = rendered.cc?.filter(Boolean) ?? [];
-  const bcc = rendered.bcc?.filter(Boolean) ?? [];
   const sent: string[] = [];
 
   for (const recipient of pending) {
@@ -140,8 +143,8 @@ export async function publishEmail(
     try {
       await context.payload.sendEmail({
         to: recipient,
-        ...(cc.length ? { cc: cc.join(', ') } : {}),
-        ...(bcc.length ? { bcc: bcc.join(', ') } : {}),
+        ...(allowedCc.length ? { cc: allowedCc.join(', ') } : {}),
+        ...(allowedBcc.length ? { bcc: allowedBcc.join(', ') } : {}),
         from,
         replyTo: rendered.replyTo || undefined,
         subject: rendered.subject,

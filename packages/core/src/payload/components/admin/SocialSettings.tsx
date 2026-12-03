@@ -9,6 +9,7 @@
  */
 import { Button, useConfig } from '@payloadcms/ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import { SOCIAL_CHANNELS } from '../../../lib/social/types.js';
 
 type Provider = 'meta' | 'google' | 'linkedin' | 'email';
 
@@ -70,6 +71,13 @@ type SocialState = {
   error?: string;
 };
 
+/** The label of every channel one provider publishes to. */
+function providerChannels(provider: Provider): string {
+  return SOCIAL_CHANNELS.filter((channel) => channel.provider === provider)
+    .map((channel) => channel.label)
+    .join(' · ');
+}
+
 const PROVIDERS: Array<{
   key: Exclude<Provider, 'email'>;
   name: string;
@@ -80,32 +88,23 @@ const PROVIDERS: Array<{
     key: 'meta',
     name: 'Meta',
     blurb: 'Facebook Page posts and stories, linked Instagram professional account posts and stories.',
-    channels: 'Facebook Post · Facebook Story · Instagram Post · Instagram Story',
+    channels: providerChannels('meta'),
   },
   {
     key: 'google',
     name: 'Google Business Profile',
     blurb: 'Local updates and photos for one verified business location.',
-    channels: 'Google Update · Google Photo',
+    channels: providerChannels('google'),
   },
   {
     key: 'linkedin',
     name: 'LinkedIn',
     blurb: 'Share as your profile or a company page you administer.',
-    channels: 'LinkedIn Feed',
+    channels: providerChannels('linkedin'),
   },
 ];
 
-const CHANNELS: Array<{ key: string; label: string }> = [
-  { key: 'facebookPost', label: 'Facebook Post' },
-  { key: 'facebookStory', label: 'Facebook Story' },
-  { key: 'instagramPost', label: 'Instagram Post' },
-  { key: 'instagramStory', label: 'Instagram Story' },
-  { key: 'googleUpdate', label: 'Google Update' },
-  { key: 'googlePhoto', label: 'Google Photo' },
-  { key: 'linkedinFeed', label: 'LinkedIn Feed' },
-  { key: 'email', label: 'Email' },
-];
+const CHANNELS = SOCIAL_CHANNELS.map(({ key, label }) => ({ key, label }));
 
 const cardStyle = {
   border: '1px solid var(--theme-elevation-150)',
@@ -207,7 +206,7 @@ export const SocialSettings: React.FC = () => {
   }, [load]);
 
   const post = useCallback(
-    async (path: string, body: Record<string, unknown>, label: string) => {
+    async (path: string, body: Record<string, unknown>, label: string): Promise<boolean> => {
       setBusy(label);
       setSaved(null);
       setError(null);
@@ -226,7 +225,7 @@ export const SocialSettings: React.FC = () => {
         if (!response.ok) throw new Error(result.error || `${label} failed.`);
         if (result.url) {
           window.location.href = result.url;
-          return;
+          return true;
         }
         await load();
         setSaved(
@@ -234,8 +233,10 @@ export const SocialSettings: React.FC = () => {
             ? `${label} complete in mock mode. No real account was contacted.`
             : `${label} saved.`,
         );
+        return true;
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : `${label} failed.`);
+        return false;
       } finally {
         setBusy(null);
       }
@@ -251,11 +252,46 @@ export const SocialSettings: React.FC = () => {
   const toggleChannel = useCallback(
     async (key: string, next: boolean) => {
       if (!state) return;
-      const channels = { ...state.channels, [key]: next };
-      setState({ ...state, channels });
-      await post('state', { channels: { [key]: next } }, `${CHANNELS.find((c) => c.key === key)?.label ?? key} switch`);
+      const label = `${CHANNELS.find((c) => c.key === key)?.label ?? key} switch`;
+      const previous = state.channels;
+      setState({ ...state, channels: { ...state.channels, [key]: next } });
+      setBusy(label);
+      setSaved(null);
+      setError(null);
+      try {
+        const response = await fetch(`${api}/core/social/state`, {
+          method: 'POST',
+          credentials: 'include',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ channels: { [key]: next } }),
+        });
+        const body = (await response.json().catch(() => ({}))) as Partial<SocialState> & {
+          error?: string;
+        };
+        if (!response.ok) throw new Error(body.error || `${label} failed.`);
+        // Take only the saved switches from the response. A full reload would
+        // also reset email fields the editor has typed but not saved yet.
+        setState((current) =>
+          current
+            ? {
+                ...current,
+                channels: body.channels ?? { ...current.channels, [key]: next },
+              }
+            : current,
+        );
+        setSaved(`${label} saved.`);
+      } catch (cause) {
+        // A failed save must not leave the switch showing a state the server
+        // did not store. Revert only this switch so other edits survive.
+        setState((current) =>
+          current ? { ...current, channels: previous } : current,
+        );
+        setError(cause instanceof Error ? cause.message : `${label} failed.`);
+      } finally {
+        setBusy(null);
+      }
     },
-    [post, state],
+    [api, state],
   );
 
   const updateEmail = useCallback(
@@ -633,32 +669,43 @@ export const SocialSettings: React.FC = () => {
       <section style={cardStyle}>
         <h3 style={{ margin: '0 0 4px', fontSize: '16px' }}>Channel switches</h3>
         <p style={{ margin: '0 0 12px', fontSize: '12px', opacity: 0.75 }}>
-          A channel publishes only when the group opts in and this switch is on. Switching a
+          A channel publishes only when a section opts in and this switch is on. Switching a
           channel off never deletes its template or history.
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(190px,1fr))', gap: '8px' }}>
-          {CHANNELS.map((channel) => (
-            <label
-              key={channel.key}
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                padding: '8px 10px',
-                border: '1px solid var(--theme-elevation-150)',
-                borderRadius: '4px',
-                fontSize: '12px',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={state?.channels?.[channel.key] === true}
-                onChange={(event) => toggleChannel(channel.key, event.target.checked)}
-                disabled={busy !== null}
-              />
-              {channel.label}
-            </label>
-          ))}
+          {CHANNELS.map((channel) => {
+            const usage = (state?.groups ?? [])
+              .filter((group) => group.channels.includes(channel.key))
+              .map((group) => group.label);
+            return (
+              <label
+                key={channel.key}
+                style={{
+                  display: 'flex',
+                  alignItems: 'flex-start',
+                  gap: '8px',
+                  padding: '8px 10px',
+                  border: '1px solid var(--theme-elevation-150)',
+                  borderRadius: '4px',
+                  fontSize: '12px',
+                }}
+              >
+                <input
+                  type="checkbox"
+                  checked={state?.channels?.[channel.key] === true}
+                  onChange={(event) => toggleChannel(channel.key, event.target.checked)}
+                  disabled={busy !== null}
+                  style={{ marginTop: '2px' }}
+                />
+                <span style={{ display: 'grid', gap: '2px' }}>
+                  <span>{channel.label}</span>
+                  <span style={{ fontSize: '10px', opacity: 0.6 }}>
+                    {usage.length ? usage.join(' · ') : 'Not used by any section'}
+                  </span>
+                </span>
+              </label>
+            );
+          })}
         </div>
       </section>
 
@@ -737,7 +784,7 @@ export const SocialSettings: React.FC = () => {
         <h3 style={{ margin: '0 0 4px', fontSize: '16px' }}>Group templates</h3>
         <p style={{ margin: '0 0 12px', fontSize: '12px', opacity: 0.75 }}>
           A group with no social block gets no templates. Open a group's social global to edit its
-          channels, image fallbacks and previews.
+          channels, image choice and previews.
         </p>
         {state?.groups.length ? (
           <ul style={{ margin: 0, paddingLeft: '18px', fontSize: '12px', lineHeight: 1.9 }}>

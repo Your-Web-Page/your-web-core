@@ -83,134 +83,51 @@ function tokenField(args: TokenFieldArgs): Field {
   } as Field;
 }
 
-/** One image source row. */
-function imageSourceFields(imageFields: SocialTokenSchema['imageFields']): Field[] {
-  return [
-    {
-      name: 'type',
-      type: 'select',
-      label: 'Source',
-      required: true,
-      defaultValue: imageFields.length ? 'document' : 'documentSeo',
-      options: [
-        ...(imageFields.length
-          ? [{ label: 'Image field on this document', value: 'document' }]
-          : []),
-        { label: 'Document SEO image (meta.image)', value: 'documentSeo' },
-        { label: 'Section landing page SEO image', value: 'pageSeo' },
-        { label: 'Settings SEO image', value: 'settingsSeo' },
-        { label: 'A specific Media image', value: 'media' },
-      ],
-    },
-    {
-      name: 'field',
-      type: 'select',
-      label: 'Image field',
-      defaultValue: imageFields[0]?.path,
-      options: imageFields.map((field) => ({
-        label: field.multiple ? `${field.label} (repeating)` : field.label,
-        value: field.path,
-      })),
-      admin: {
-        condition: (_: unknown, siblingData: Record<string, unknown>) =>
-          siblingData?.type === 'document',
-        description: 'Discovered from this group’s collection, including array and block fields.',
-      },
-    },
-    {
-      name: 'mode',
-      type: 'select',
-      label: 'When the field repeats',
-      defaultValue: 'first',
-      options: [
-        { label: 'First image', value: 'first' },
-        { label: 'A specific position', value: 'position' },
-        { label: 'All images (carousel)', value: 'all' },
-      ],
-      admin: {
-        condition: (_: unknown, siblingData: Record<string, unknown>) =>
-          siblingData?.type === 'document' &&
-          typeof siblingData?.field === 'string' &&
-          (siblingData.field as string).includes('[]'),
-      },
-    },
-    {
-      name: 'position',
-      type: 'number',
-      label: 'Position',
-      min: 1,
-      defaultValue: 1,
-      admin: {
-        condition: (_: unknown, siblingData: Record<string, unknown>) =>
-          siblingData?.type === 'document' && siblingData?.mode === 'position',
-      },
-    },
-    {
-      name: 'media',
-      type: 'upload',
-      relationTo: 'media',
-      label: 'Media image',
-      admin: {
-        condition: (_: unknown, siblingData: Record<string, unknown>) =>
-          siblingData?.type === 'media',
-      },
-    },
-    {
-      name: 'altOverride',
-      type: 'text',
-      label: 'Alt text override',
-      admin: {
-        description: 'Optional. Otherwise the image’s own alt text is used.',
-      },
-    },
-  ] as unknown as Field[];
-}
-
-/** The default source chain for a group. */
-function defaultImageSetting(imageFields: SocialTokenSchema['imageFields']) {
-  return {
-    primary: imageFields[0]
-      ? { type: 'document', field: imageFields[0].path, mode: 'first' }
-      : { type: 'documentSeo' },
-    fallbacks: [
-      { type: 'documentSeo' },
-      { type: 'pageSeo' },
-      { type: 'settingsSeo' },
-    ],
-  };
-}
-
-/** The image source chain every channel tab carries. */
-function imageSettingField(imageFields: SocialTokenSchema['imageFields']): Field {
+/** The one image choice every channel tab carries. */
+function imageSettingField(description?: string): Field {
   return {
     name: 'image',
     type: 'group',
     label: 'Image',
     admin: {
-      description: 'The first source with a usable image wins. Drag fallback rows to reorder them.',
+      description:
+        description ??
+        'Automatic uses the first image on the item, then its SEO image, the section page image and the site SEO image.',
     },
     fields: [
       {
-        name: 'primary',
-        type: 'group',
-        label: 'Primary source',
-        fields: imageSourceFields(imageFields),
+        name: 'source',
+        type: 'select',
+        label: 'Image source',
+        defaultValue: 'auto',
+        options: [
+          { label: 'Automatic (item image, then SEO images)', value: 'auto' },
+          { label: 'A specific image from the media library', value: 'media' },
+          { label: 'No image', value: 'none' },
+        ],
       },
       {
-        name: 'fallbacks',
-        type: 'array',
-        label: 'Fallback sources',
-        labels: { singular: 'Fallback source', plural: 'Fallback sources' },
-        defaultValue: [
-          { type: 'documentSeo' },
-          { type: 'pageSeo' },
-          { type: 'settingsSeo' },
-        ],
-        admin: { initCollapsed: true },
-        fields: imageSourceFields(imageFields),
+        name: 'media',
+        type: 'upload',
+        relationTo: 'media',
+        label: 'Media image',
+        admin: {
+          condition: (_: unknown, siblingData: Record<string, unknown>) =>
+            siblingData?.source === 'media',
+          description: 'Scaled to the size this channel publishes.',
+        },
+      },
+      {
+        name: 'alt',
+        type: 'text',
+        label: 'Alt text override',
+        admin: {
+          condition: (_: unknown, siblingData: Record<string, unknown>) =>
+            siblingData?.source !== 'none',
+          description: 'Optional. Otherwise the image’s own alt text is used.',
+        },
       },
     ],
-    defaultValue: defaultImageSetting(imageFields),
   } as unknown as Field;
 }
 
@@ -326,7 +243,13 @@ function channelFields(args: {
       channel: key,
       ...opts,
     });
-  const image = imageSettingField(tokens.imageFields);
+  const image = imageSettingField(
+    key === 'facebookStory' || key === 'instagramStory'
+      ? 'Stories publish this one image only (1080 × 1920). Meta’s API cannot add text to a photo story.'
+      : key === 'googlePhoto'
+        ? 'This photo is added to your Google Business Profile. No text is published with it.'
+        : undefined,
+  );
   const preview = {
     name: 'preview',
     type: 'ui',
@@ -367,17 +290,7 @@ function channelFields(args: {
         auto,
       ];
     case 'facebookStory':
-      return [
-        ...sharedPreview,
-        token('text', 'Text (not published)', {
-          description:
-            'Meta’s photo story API does not support text rendered onto the image. This is saved for reference and will not appear in the story.',
-          rows: 3,
-        }),
-        image,
-        preview,
-        auto,
-      ];
+      return [...sharedPreview, image, preview, auto];
     case 'instagramPost':
       return [
         ...sharedPreview,
@@ -395,17 +308,7 @@ function channelFields(args: {
         auto,
       ];
     case 'instagramStory':
-      return [
-        ...sharedPreview,
-        token('text', 'Text (not published)', {
-          description:
-            'Meta’s photo story API does not support text rendered onto the image. This is saved for reference and will not appear in the story.',
-          rows: 3,
-        }),
-        image,
-        preview,
-        auto,
-      ];
+      return [...sharedPreview, image, preview, auto];
     case 'googleUpdate':
       return [
         ...sharedPreview,
@@ -440,19 +343,23 @@ function channelFields(args: {
         {
           name: 'category',
           type: 'select',
-          label: 'Photo category',
-          defaultValue: 'COVER',
+          label: 'Where Google shows the photo',
+          defaultValue: 'OTHER',
           options: [
-            'COVER',
-            'PROFILE',
-            'LOGO',
-            'EXTERIOR',
-            'INTERIOR',
-            'PRODUCT',
-            'TEAM',
-            'FOOD_AND_DRINK',
-            'OTHER',
-          ].map((value) => ({ label: value.replaceAll('_', ' ').toLowerCase(), value })),
+            { label: 'Other photo (keeps the current cover and logo)', value: 'OTHER' },
+            { label: 'Cover photo', value: 'COVER' },
+            { label: 'Profile photo', value: 'PROFILE' },
+            { label: 'Logo', value: 'LOGO' },
+            { label: 'Exterior', value: 'EXTERIOR' },
+            { label: 'Interior', value: 'INTERIOR' },
+            { label: 'Product', value: 'PRODUCT' },
+            { label: 'Team', value: 'TEAM' },
+            { label: 'Food and drink', value: 'FOOD_AND_DRINK' },
+          ],
+          admin: {
+            description:
+              '“Other photo” adds the picture without replacing your cover, logo or profile photo.',
+          },
         } as unknown as Field,
         image,
         preview,
@@ -527,8 +434,12 @@ function channelFields(args: {
         {
           name: 'includeImages',
           type: 'checkbox',
-          label: 'Attach the resolved image',
+          label: 'Attach the image as a file',
           defaultValue: false,
+          admin: {
+            description:
+              'The image is already in the message. This also attaches a resized copy to the email.',
+          },
         } as unknown as Field,
         token('html', 'HTML body', {
           defaultValue: defaultEmailHtml(group, textTokens),

@@ -1,9 +1,11 @@
 /**
  * Image selection for social posts.
  *
- * A channel stores a primary source and an ordered fallback list. The first
- * source that yields a usable image wins. Image fields are discovered from the
- * collection schema, so a new upload field needs no code change.
+ * A channel makes one simple choice: automatic (the item's first image, then
+ * its SEO image, the section page image and the site SEO image), one media
+ * library image, or no image. Templates saved by older releases still carry a
+ * primary source and fallback list; those keep resolving through the legacy
+ * reader so no saved template loses its picture.
  */
 import type { Payload } from 'payload';
 import type { SiteGroup } from '../../payload/site-runtime.js';
@@ -15,9 +17,9 @@ import {
   type SocialImageSource,
 } from './types.js';
 import { signedMediaQuery } from './crypto.js';
-import { absoluteSocialUrl, valuesAtPath } from './tokens.js';
+import { absoluteSocialUrl, tokensFromFields, valuesAtPath } from './tokens.js';
 
-/** The result of walking an image source chain. */
+/** The result of choosing an image for one channel. */
 export interface ResolvedImages {
   images: SocialImage[];
   source?: string;
@@ -94,6 +96,7 @@ function imageFromUpload(
     altOverride?: string;
   },
 ): SocialImage | null {
+  if (upload.mimeType && !upload.mimeType.startsWith('image/')) return null;
   const direct = absoluteSocialUrl(upload, args.origin);
   if (!direct) return null;
 
@@ -134,15 +137,37 @@ function uploadValues(value: unknown): UploadLike[] {
   );
 }
 
-/** Read one image field from a document, honouring first/position/all. */
-function imagesFromDocumentField(
+/** Read uploads at a path, resolving bare relationship ids when needed. */
+async function uploadsAtPath(
+  payload: Payload,
+  document: Record<string, unknown>,
+  path: string,
+  limit = Number.POSITIVE_INFINITY,
+): Promise<UploadLike[]> {
+  const uploads: UploadLike[] = [];
+  for (const value of valuesAtPath(document, path)) {
+    const direct = uploadValues(value)[0];
+    if (direct) {
+      uploads.push(direct);
+    } else {
+      const fetched = await mediaById(payload, value);
+      if (fetched) uploads.push(fetched);
+    }
+    if (uploads.length >= limit) break;
+  }
+  return uploads;
+}
+
+/** Read one image field from a document, honouring a legacy first/position/all. */
+async function imagesFromDocumentField(
+  payload: Payload,
   document: Record<string, unknown>,
   source: SocialImageSource,
   channel: SocialChannelKey,
   origin: string,
-): SocialImage[] {
+): Promise<SocialImage[]> {
   if (!source.field) return [];
-  const uploads = uploadValues(valuesAtPath(document, source.field));
+  const uploads = await uploadsAtPath(payload, document, source.field);
   if (!uploads.length) return [];
 
   const mode = source.mode ?? 'first';
@@ -159,7 +184,7 @@ function imagesFromDocumentField(
       imageFromUpload(upload, {
         channel,
         origin,
-        source: source.field || 'Document image',
+        source: source.field || 'Item image',
         sourcePath: source.field,
         altOverride: source.altOverride,
       }),
@@ -169,10 +194,7 @@ function imagesFromDocumentField(
 }
 
 /** Fetch a media document by id when a source points at the library. */
-async function mediaById(
-  payload: Payload,
-  value: unknown,
-): Promise<UploadLike | null> {
+async function mediaById(payload: Payload, value: unknown): Promise<UploadLike | null> {
   if (value && typeof value === 'object') {
     const record = value as UploadLike;
     if (record.url) return record;
@@ -192,8 +214,8 @@ async function mediaById(
   }
 }
 
-/** Resolve one source; an empty array means the chain moves to the fallback. */
-async function resolveSource(args: {
+/** Resolve one legacy source; an empty array means the chain moves on. */
+async function resolveLegacySource(args: {
   payload: Payload;
   group: SiteGroup;
   document: Record<string, unknown>;
@@ -205,7 +227,7 @@ async function resolveSource(args: {
   if (!source) return [];
 
   if (source.type === 'document') {
-    return imagesFromDocumentField(document, source, channel, origin);
+    return imagesFromDocumentField(payload, document, source, channel, origin);
   }
 
   if (source.type === 'media') {
@@ -221,14 +243,14 @@ async function resolveSource(args: {
   }
 
   if (source.type === 'documentSeo') {
-    const uploads = uploadValues(valuesAtPath(document, 'meta.image'));
+    const uploads = await uploadsAtPath(payload, document, 'meta.image', 1);
     return uploads
       .slice(0, 1)
       .map((upload) =>
         imageFromUpload(upload, {
           channel,
           origin,
-          source: 'Document SEO image',
+          source: 'SEO image',
           sourcePath: 'meta.image',
           altOverride: source.altOverride,
         }),
@@ -241,7 +263,12 @@ async function resolveSource(args: {
     const page = await payload
       .findGlobal({ slug: group.pageSlug as never, depth: 1, overrideAccess: true })
       .catch(() => null);
-    const uploads = uploadValues(valuesAtPath(page as Record<string, unknown>, 'meta.image'));
+    const uploads = await uploadsAtPath(
+      payload,
+      (page ?? {}) as Record<string, unknown>,
+      'meta.image',
+      1,
+    );
     return uploads
       .slice(0, 1)
       .map((upload) =>
@@ -260,14 +287,19 @@ async function resolveSource(args: {
     const settings = await payload
       .findGlobal({ slug: 'settings', depth: 1, overrideAccess: true })
       .catch(() => null);
-    const uploads = uploadValues(valuesAtPath(settings as Record<string, unknown>, 'meta.image'));
+    const uploads = await uploadsAtPath(
+      payload,
+      (settings ?? {}) as Record<string, unknown>,
+      'meta.image',
+      1,
+    );
     return uploads
       .slice(0, 1)
       .map((upload) =>
         imageFromUpload(upload, {
           channel,
           origin,
-          source: 'Settings SEO image',
+          source: 'Site SEO image',
           sourcePath: 'meta.image',
           altOverride: source.altOverride,
         }),
@@ -278,7 +310,54 @@ async function resolveSource(args: {
   return [];
 }
 
-/** Walk the primary source and fallbacks in order. */
+/**
+ * The automatic image: the item's first image in schema order, then its SEO
+ * image, then the section landing page image, then the site SEO image.
+ */
+async function automaticImage(args: {
+  payload: Payload;
+  group: SiteGroup;
+  document: Record<string, unknown>;
+  channel: SocialChannelKey;
+  origin: string;
+  alt?: string;
+}): Promise<SocialImage | null> {
+  const { payload, group, document, channel, origin, alt } = args;
+  const collection = payload.collections[group.collectionSlug]?.config;
+  const fields = (collection?.fields ?? group.collection?.fields ?? []) as unknown[];
+  const imageFields = tokensFromFields(fields).imageFields;
+
+  for (const field of imageFields) {
+    // The SEO image is the automatic fallback below, not a regular item image.
+    if (field.path === 'meta.image') continue;
+    for (const value of valuesAtPath(document, field.path)) {
+      // A gallery can contain a PDF or video before a usable photo; skip those
+      // and stop at the first real image rather than resolving the whole list.
+      const upload = uploadValues(value)[0] ?? (await mediaById(payload, value));
+      if (!upload) continue;
+      const image = imageFromUpload(upload, {
+        channel,
+        origin,
+        source: field.label || 'Item image',
+        sourcePath: field.path,
+        altOverride: alt,
+      });
+      if (image) return image;
+    }
+  }
+
+  for (const source of [
+    { type: 'documentSeo' as const, altOverride: alt },
+    { type: 'pageSeo' as const, altOverride: alt },
+    { type: 'settingsSeo' as const, altOverride: alt },
+  ]) {
+    const images = await resolveLegacySource({ ...args, source });
+    if (images[0]) return images[0];
+  }
+  return null;
+}
+
+/** Choose the image for one channel. */
 export async function resolveImages(args: {
   payload: Payload;
   group: SiteGroup;
@@ -288,31 +367,72 @@ export async function resolveImages(args: {
   origin: string;
 }): Promise<ResolvedImages> {
   const { setting, channel } = args;
-  const warnings: string[] = [];
-  if (!setting) return { images: [], warnings };
+  if (!setting) return { images: [], warnings: [] };
 
-  // An older form state or a partially saved group can hold a non-array
-  // fallback value. Treat it as empty rather than failing the preview.
+  if (setting.source === 'none') return { images: [], warnings: [] };
+
+  if (setting.source === 'media') {
+    const upload = await mediaById(args.payload, setting.media);
+    if (!upload) {
+      return {
+        images: [],
+        warnings: ['Choose a media library image for this channel.'],
+      };
+    }
+    const image = imageFromUpload(upload, {
+      channel,
+      origin: args.origin,
+      source: 'Media library',
+      altOverride: setting.alt,
+    });
+    return image
+      ? { images: [image], source: image.source, warnings: [] }
+      : { images: [], warnings: ['That media item has no usable image URL.'] };
+  }
+
+  if (setting.source === 'auto') {
+    const image = await automaticImage({ ...args, alt: setting.alt });
+    return image
+      ? { images: [image], source: image.source, warnings: [] }
+      : {
+          images: [],
+          warnings: ['No image was found on this item or in its SEO images.'],
+        };
+  }
+
+  // Legacy: the primary source and ordered fallbacks saved before 0.30.
   const fallbacks = Array.isArray(setting.fallbacks) ? setting.fallbacks : [];
   const chain = [setting.primary, ...fallbacks].filter(
     (source): source is SocialImageSource =>
       Boolean(source) && typeof source === 'object',
   );
-  if (!chain.length) return { images: [], warnings };
+  // A partially saved or brand-new setting has no source yet. Automatic is
+  // the documented default, so an empty setting still produces an image.
+  if (!chain.length) {
+    const image = await automaticImage({ ...args, alt: setting.alt });
+    return image
+      ? { images: [image], source: image.source, warnings: [] }
+      : {
+          images: [],
+          warnings: ['No image was found on this item or in its SEO images.'],
+        };
+  }
 
   for (const source of chain) {
-    const images = await resolveSource({ ...args, source });
+    const images = await resolveLegacySource({ ...args, source });
     if (images.length) {
       return {
         images: images.slice(0, SOCIAL_CHANNEL_BY_KEY[channel].maxImages),
         source: images[0]?.source,
-        warnings,
+        warnings: [],
       };
     }
   }
 
-  warnings.push(
-    `No usable image was found in the ${chain.length} configured source${chain.length === 1 ? '' : 's'}.`,
-  );
-  return { images: [], warnings };
+  return {
+    images: [],
+    warnings: [
+      `No usable image was found in the ${chain.length} saved image source${chain.length === 1 ? '' : 's'}.`,
+    ],
+  };
 }

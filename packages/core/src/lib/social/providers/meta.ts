@@ -152,49 +152,26 @@ async function waitForInstagramContainer(
   );
 }
 
-/** Instagram feed post or carousel. */
+/** Instagram feed post, one image. */
 async function instagramPost(context: SocialProviderContext): Promise<SocialPublishResult> {
   const { instagramId } = instagramAccount(context);
-  const images = context.images;
-  if (!images.length) throw new SocialProviderError('Instagram requires an image.');
+  const image = context.images[0];
+  if (!image) throw new SocialProviderError('Instagram requires an image.');
   if (isMockMode()) {
     return {
       remoteId: `mock-ig-post-${instagramId}-${Date.now()}`,
       remoteUrl: 'https://www.instagram.com/',
-      response: { mock: true, images: images.length },
+      response: { mock: true, images: 1 },
     };
   }
 
   const caption = instagramCaption(context);
-  let creationId = '';
-  if (images.length === 1) {
-    const container = await postJson(`${GRAPH()}/${instagramId}/media`, {
-      image_url: imageUrl(images[0]),
-      caption,
-      access_token: context.connection.accessToken,
-    });
-    creationId = String(container.body?.id ?? '');
-  } else {
-    const children: string[] = [];
-    for (const image of images) {
-      const item = await postJson(`${GRAPH()}/${instagramId}/media`, {
-        image_url: imageUrl(image),
-        is_carousel_item: true,
-        access_token: context.connection.accessToken,
-      });
-      if (item.body?.id) children.push(String(item.body.id));
-    }
-    if (children.length < 2) {
-      throw new SocialProviderError('Instagram needs at least two carousel images.');
-    }
-    const carousel = await postJson(`${GRAPH()}/${instagramId}/media`, {
-      media_type: 'CAROUSEL',
-      children: children.join(','),
-      caption,
-      access_token: context.connection.accessToken,
-    });
-    creationId = String(carousel.body?.id ?? '');
-  }
+  const container = await postJson(`${GRAPH()}/${instagramId}/media`, {
+    image_url: imageUrl(image),
+    caption,
+    access_token: context.connection.accessToken,
+  });
+  const creationId = String(container.body?.id ?? '');
 
   if (!creationId) throw new SocialProviderError('Instagram did not return a media container.');
   await waitForInstagramContainer(creationId, context.connection.accessToken);
@@ -207,7 +184,7 @@ async function instagramPost(context: SocialProviderContext): Promise<SocialPubl
   return {
     remoteId,
     remoteUrl: 'https://www.instagram.com/',
-    response: { creationId, id: remoteId, images: images.length },
+    response: { creationId, id: remoteId, images: 1 },
   };
 }
 

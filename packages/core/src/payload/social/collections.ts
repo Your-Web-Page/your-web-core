@@ -8,6 +8,7 @@ import {
   SOCIAL_SETTINGS_GLOBAL,
 } from '../../lib/social/constants.js';
 import { SOCIAL_CHANNELS } from '../../lib/social/types.js';
+import { coreAdminComponents } from '../components/paths.js';
 
 /** Tokens and connections are never readable through REST, GraphQL or MCP. */
 const serverOnly = {
@@ -104,6 +105,12 @@ export const SocialPosts: CollectionConfig = {
     defaultColumns: ['title', 'channel', 'status', 'publishedAt', 'updatedAt'],
     description:
       'Every create, preview, publish, retry and failure. Posts are created from a group document or the social template globals.',
+    components: {
+      edit: {
+        // Without this the log row has no way to publish, schedule or retry.
+        beforeDocumentControls: [coreAdminComponents.socialPostActions],
+      },
+    },
   },
   access: {
     read: ({ req }) => Boolean(req.user),

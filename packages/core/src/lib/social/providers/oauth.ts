@@ -162,7 +162,9 @@ async function getJson(url: string, accessToken: string): Promise<any> {
     response = await fetch(url, {
       headers: {
         Accept: 'application/json',
-        Authorization: `Bearer ${accessToken}`,
+        // Token-exchange URLs take credentials in the query; sending an empty
+        // bearer token there can make Meta reject an otherwise valid request.
+        ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
       },
       signal: AbortSignal.timeout(20_000),
     });

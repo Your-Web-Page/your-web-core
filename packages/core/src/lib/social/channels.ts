@@ -8,7 +8,7 @@ import {
 
 /** True for a fixed channel key. */
 export function isSocialChannelKey(value: unknown): value is SocialChannelKey {
-  return typeof value === 'string' && value in SOCIAL_CHANNEL_BY_KEY;
+  return typeof value === 'string' && Object.hasOwn(SOCIAL_CHANNEL_BY_KEY, value);
 }
 
 /** The enabled channels for a group, in catalogue order. */

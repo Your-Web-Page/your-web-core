@@ -27,6 +27,7 @@ import {
 } from './tokens.js';
 import { resolveImages } from './images.js';
 import { validateRenderedPost } from './validation.js';
+import { documentTitle } from './posts.js';
 import {
   emailIdentity,
   htmlToPlainText,
@@ -146,20 +147,32 @@ export function defaultEmailBody(args: {
   image?: { url?: string; alt?: string };
   url: string;
 }): string {
-  const title = firstValue(args.document, [
-    'title',
-    'question',
-    'name',
-    'label',
-    'heading',
-  ]);
-  const body = firstValue(args.document, [
+  const title = documentTitle(args.document, '');
+  // A root `content` can be a plain string or the document's rich-text field.
+  // Only those forms are a body; a `content` tab object is handled below.
+  const rootContent = args.document.content as unknown;
+  const rootBody =
+    typeof rootContent === 'string'
+      ? rootContent
+      : rootContent && typeof rootContent === 'object' && 'root' in rootContent
+        ? sampleValue(rootContent)
+        : '';
+  // Site collections usually keep their copy inside a named tab, so check the
+  // common nested paths as well as the root fields.
+  const body = rootBody || firstValue(args.document, [
     'excerpt',
     'short',
     'summary',
     'answer',
     'intro',
-    'content',
+    'content.excerpt',
+    'content.short',
+    'content.summary',
+    'content.answer',
+    'content.intro',
+    'content.description',
+    'content.body',
+    'content.content',
   ]);
   const image = args.image?.url
     ? `<img src="${escapeHtml(args.image.url)}" alt="${escapeHtml(args.image.alt ?? '')}" style="display:block;width:100%;max-width:592px;height:auto;border:0;margin:0 0 22px;" />`
@@ -199,9 +212,22 @@ export async function renderSocialPost(args: {
     origin,
   });
 
-  const templateStrings = Object.values(template).filter(
-    (value): value is string => typeof value === 'string',
-  );
+  // Only the fields this channel actually reads are checked and passed to
+  // Handlebars for warnings. A leftover field from an older template (a story
+  // text saved before stories became image-only, for example) must not produce
+  // warnings about content that is never published.
+  const templateFields = new Set<string>([
+    ...SOCIAL_CHANNEL_BY_KEY[channel].textFields,
+    ...(channel === 'facebookPost' || channel === 'linkedinFeed' ? ['link'] : []),
+    ...(channel === 'googleUpdate' ? ['ctaType', 'ctaUrl'] : []),
+    ...(channel === 'googlePhoto' ? ['category'] : []),
+    ...(channel === 'email'
+      ? ['fromName', 'fromAddress', 'replyTo', 'to', 'cc', 'bcc']
+      : []),
+  ]);
+  const templateStrings = Object.entries(template)
+    .filter(([key, value]) => templateFields.has(key) && typeof value === 'string')
+    .map(([, value]) => value as string);
   const warnings: string[] = [];
   const errors: string[] = [];
   for (const value of templateStrings) {
@@ -220,38 +246,12 @@ export async function renderSocialPost(args: {
     warnings.push(`Empty for this item: ${empty.slice(0, 12).map((path) => `{{doc.${path}}}`).join(', ')}${empty.length > 12 ? '…' : ''}`);
   }
 
-  let imageSetting =
+  const imageSetting =
     template.image && typeof template.image === 'object'
       ? (template.image as SocialImageSetting)
-      : undefined;
-  // Payload's client form state exposes an array's row count at the parent
-  // path. The preview then cannot send the row bodies, so use the saved chain
-  // (or the documented default chain) instead of dropping image fallbacks.
-  if (imageSetting && typeof imageSetting.fallbacks === 'number') {
-    const stored = group.socialGlobalSlug
-      ? await payload
-          .findGlobal({ slug: group.socialGlobalSlug as never, depth: 0, overrideAccess: true })
-          .catch(() => null)
-      : null;
-    const savedSetting = stored
-      ? (stored as Record<string, unknown>)[channel]
-      : undefined;
-    const savedImage =
-      savedSetting && typeof savedSetting === 'object'
-        ? (savedSetting as { image?: SocialImageSetting }).image
-        : undefined;
-    imageSetting = {
-      ...imageSetting,
-      fallbacks:
-        Array.isArray(savedImage?.fallbacks) && savedImage.fallbacks.length
-          ? savedImage.fallbacks
-          : [
-              { type: 'documentSeo' },
-              { type: 'pageSeo' },
-              { type: 'settingsSeo' },
-            ],
-    };
-  }
+      : // Automatic is the documented default; a template saved before the image
+        // setting existed still gets the item's image.
+        ({ source: 'auto' } satisfies SocialImageSetting);
   const resolvedImages = await resolveImages({
     payload,
     group,
@@ -272,6 +272,10 @@ export async function renderSocialPost(args: {
         source: images[0].source,
       }
     : undefined;
+  // The image choice controls whether the message has an image. The Email
+  // checkbox only adds a resized copy as an attachment; it never removes the
+  // inline image, so a template saved before the checkbox existed keeps it.
+  const includeImages = template.includeImages === true;
 
   const context = {
     doc: resolvedDocument,
@@ -307,15 +311,9 @@ export async function renderSocialPost(args: {
       rendered.body = renderText('body');
       rendered.link = renderText('link');
       break;
-    case 'facebookStory':
-      rendered.text = renderText('text');
-      break;
     case 'instagramPost':
       rendered.caption = renderText('caption');
       rendered.hashtags = renderText('hashtags');
-      break;
-    case 'instagramStory':
-      rendered.text = renderText('text');
       break;
     case 'googleUpdate':
       rendered.summary = renderText('summary');
@@ -323,7 +321,7 @@ export async function renderSocialPost(args: {
       rendered.ctaUrl = renderText('ctaUrl');
       break;
     case 'googlePhoto':
-      rendered.category = renderText('category') || 'COVER';
+      rendered.category = renderText('category') || 'OTHER';
       break;
     case 'linkedinFeed':
       rendered.commentary = renderText('commentary');
@@ -361,12 +359,11 @@ export async function renderSocialPost(args: {
       rendered.previewText = renderText('previewText');
       // Sender identity supports document tokens too, with the saved Settings
       // values as the fallback. Recipients are deliberately not tokenised.
-      // `||` (not `??`) so a blank saved template field falls back to the
-      // Settings identity instead of publishing an empty sender.
-      rendered.fromName = renderText('fromName') || String(template.fromName || identity.fromName);
-      rendered.fromAddress =
-        renderText('fromAddress') || String(template.fromAddress || identity.fromAddress);
-      rendered.replyTo = renderText('replyTo') || String(template.replyTo || identity.replyTo);
+      // A blank rendered template falls back to Settings; the raw template is
+      // never used, so an unresolved `{{token}}` cannot become a sender.
+      rendered.fromName = renderText('fromName') || identity.fromName;
+      rendered.fromAddress = renderText('fromAddress') || identity.fromAddress;
+      rendered.replyTo = renderText('replyTo') || identity.replyTo;
       rendered.recipients =
         parseRecipients(template.to).length > 0
           ? parseRecipients(template.to)
@@ -377,7 +374,7 @@ export async function renderSocialPost(args: {
       // Stored with the row so publishing can re-check compliance even for a
       // draft created before a Settings value changed.
       rendered.postalAddress = identity.postalAddress;
-      rendered.includeImages = template.includeImages === true;
+      rendered.includeImages = includeImages;
 
       const previewRecipient = rendered.recipients[0] ?? '';
       if (previewRecipient) {

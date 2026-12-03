@@ -12,6 +12,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
+import { getSocialSite } from './runtime.js';
 
 const VERSION = 'v1';
 
@@ -62,6 +63,7 @@ export function socialKey(): Buffer {
 
 /** Mock mode is the default; live publishing must be opted into. */
 export function isMockMode(): boolean {
+  if (getSocialSite()?.mock === true) return true;
   return process.env.SOCIAL_MODE !== 'live' || process.env.SOCIAL_MOCK === 'true';
 }
 

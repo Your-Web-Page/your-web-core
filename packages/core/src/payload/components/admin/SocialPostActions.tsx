@@ -106,10 +106,11 @@ export const SocialPostActions: React.FC<Props> = () => {
     return <p style={{ fontSize: 12, color: 'var(--theme-elevation-500)' }}>Save the post first.</p>;
   }
 
+  // A needs-check row must go through Retry with its confirmation checkbox;
+  // re-queueing it through Publish now would skip that safety step.
   const canPublish = [
     'draft',
     'failed',
-    'needs-check',
     'scheduled',
     'queued',
     'publishing',

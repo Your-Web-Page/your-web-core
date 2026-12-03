@@ -41,16 +41,46 @@ export interface SocialPostRecord {
   updatedAt?: string;
 }
 
-/** Readable title for a group document, without assuming a field name. */
+/** Field names that usually hold a public title. */
+const TITLE_KEYS = ['title', 'question', 'name', 'label', 'heading'];
+
+/**
+ * Readable title for a group document, without assuming a field name.
+ *
+ * Site collections commonly keep the title inside a named tab (`content`), so
+ * checking only the root would label every post "Untitled". Look a couple of
+ * levels into plain objects, but never into SEO metadata or upload sizes.
+ */
 export function documentTitle(
   document: Record<string, unknown>,
   fallback = 'Untitled',
 ): string {
-  for (const key of ['title', 'question', 'name', 'label', 'heading']) {
-    const value = document[key];
-    if (typeof value === 'string' && value.trim()) return value.trim().slice(0, 160);
-  }
-  return fallback;
+  const visit = (value: unknown, depth: number): string => {
+    if (!value || typeof value !== 'object' || Array.isArray(value) || depth > 2) return '';
+    const record = value as Record<string, unknown>;
+    for (const key of TITLE_KEYS) {
+      const entry = record[key];
+      if (typeof entry === 'string' && entry.trim()) return entry.trim().slice(0, 160);
+    }
+    // Named content tabs are the usual home of the real title. Visit them
+    // before relationships and other nested objects whose `name`/`title` may
+    // belong to a taxonomy or author rather than the document.
+    const preferred = ['content', 'details', 'main', 'body', 'hero'];
+    const keys = [
+      ...preferred.filter((key) => key in record),
+      ...Object.keys(record).filter(
+        (key) =>
+          !preferred.includes(key) &&
+          !['id', 'meta', 'sizes', 'createdAt', 'updatedAt'].includes(key),
+      ),
+    ];
+    for (const key of keys) {
+      const found = visit(record[key], depth + 1);
+      if (found) return found;
+    }
+    return '';
+  };
+  return visit(document, 0) || fallback;
 }
 
 /** True when a group collection uses drafts and this document is still one. */

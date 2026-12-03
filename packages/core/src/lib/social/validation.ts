@@ -44,7 +44,9 @@ export function channelText(
       return [rendered.caption, rendered.hashtags].filter(Boolean).join('\n\n');
     case 'facebookStory':
     case 'instagramStory':
-      return rendered.text ?? '';
+    case 'googlePhoto':
+      // These channels publish a picture only; no text is sent to the provider.
+      return '';
     case 'googleUpdate':
       return rendered.summary ?? '';
     case 'linkedinFeed':
@@ -63,6 +65,9 @@ export function characterCounts(
 ): SocialCharacterCounts {
   const counts: SocialCharacterCounts = {};
   for (const field of SOCIAL_CHANNEL_BY_KEY[channel].textFields) {
+    // The email body is HTML and the plain-text alternative is generated; a
+    // raw character badge for either is noise, not something an editor counts.
+    if (channel === 'email' && (field === 'html' || field === 'text')) continue;
     const value = (rendered as Record<string, unknown>)[field];
     if (typeof value === 'string') counts[field] = value.length;
   }
@@ -86,7 +91,7 @@ export function validateRenderedPost(args: {
   const counts = characterCounts(channel, rendered);
   const text = channelText(channel, rendered).trim();
 
-  if (channel !== 'googlePhoto' && channel !== 'email' && !text) {
+  if (definition.requiresText && !text) {
     errors.push(`${definition.label} needs text before it can publish.`);
   }
 
@@ -111,12 +116,6 @@ export function validateRenderedPost(args: {
     }
   }
 
-  if (!definition.supportsTextOverlay && text) {
-    warnings.push(
-      `${definition.label} does not support text rendered onto the image. This text is saved but will not be published.`,
-    );
-  }
-
   if (channel === 'googleUpdate') {
     const ctaType = rendered.ctaType || 'NONE';
     if (!GOOGLE_CTA.has(ctaType)) errors.push('Choose a valid Google call-to-action type.');
@@ -126,8 +125,14 @@ export function validateRenderedPost(args: {
   }
 
   if (channel === 'googlePhoto') {
-    if (!GOOGLE_PHOTO_CATEGORY.has(rendered.category || '')) {
+    const category = rendered.category || 'OTHER';
+    if (!GOOGLE_PHOTO_CATEGORY.has(category)) {
       errors.push('Choose a Google photo category.');
+    }
+    if (category === 'COVER' || category === 'PROFILE' || category === 'LOGO') {
+      warnings.push(
+        `This photo replaces the current Google Business ${category.toLowerCase()} image. Choose “Other photo” to add it without replacing anything.`,
+      );
     }
   }
 
@@ -143,6 +148,15 @@ export function validateRenderedPost(args: {
     if (!rendered.recipients?.length) errors.push('Email needs at least one recipient.');
     const invalid = (rendered.recipients ?? []).filter((email) => !isValidEmail(email));
     if (invalid.length) errors.push(`Invalid recipient${invalid.length === 1 ? '' : 's'}: ${invalid.join(', ')}.`);
+    for (const [label, list] of [
+      ['CC', rendered.cc ?? []],
+      ['BCC', rendered.bcc ?? []],
+    ] as const) {
+      const bad = list.filter((email) => !isValidEmail(email));
+      if (bad.length) {
+        errors.push(`Invalid ${label} address${bad.length === 1 ? '' : 'es'}: ${bad.join(', ')}.`);
+      }
+    }
     if (!rendered.consentBasis?.trim()) {
       errors.push('Choose the consent basis for this marketing email (CASL).');
     }
@@ -150,7 +164,12 @@ export function validateRenderedPost(args: {
       errors.push('Email needs a mailing address for the CASL footer.');
     }
     if (!rendered.includeImages && images.length) {
-      warnings.push('Images are available but attaching them is switched off.');
+      warnings.push(
+        'The image is in the message, but “Attach the image as a file” is off, so the email has no attachment.',
+      );
+    }
+    if (rendered.includeImages && !images.length) {
+      warnings.push('“Attach the image as a file” is on, but no image was found.');
     }
     if ((rendered.subject?.length ?? 0) > 150) {
       warnings.push('Email subjects longer than 150 characters may be truncated by inboxes.');
@@ -166,6 +185,12 @@ export function validateRenderedPost(args: {
         else errors.push(message);
       }
     }
+  }
+
+  if (channel === 'linkedinFeed' && images.length && rendered.link) {
+    warnings.push(
+      'LinkedIn publishes the image instead of the link preview; the link is not included in an image post.',
+    );
   }
 
   if (rendered.link) {

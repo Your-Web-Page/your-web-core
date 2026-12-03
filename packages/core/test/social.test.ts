@@ -51,6 +51,9 @@ import {
 } from '../src/lib/social/providers/oauth';
 import { createOAuthState, consumeOAuthState } from '../src/lib/social/oauth-state';
 import { createSocialGlobal } from '../src/payload/social/schema';
+import { SocialPosts } from '../src/payload/social/collections';
+import { documentTitle } from '../src/lib/social/posts';
+import { coreAdminComponents } from '../src/payload/components/paths';
 import { publicConnections } from '../src/lib/social/connections';
 import {
   queueSocialPost,
@@ -172,6 +175,22 @@ function fakePayload(overrides: Record<string, unknown> = {}): Payload {
   return payload as Payload;
 }
 
+test('document titles are found inside tabbed fields', () => {
+  assert.equal(documentTitle({ content: { title: 'Winter coat' } }), 'Winter coat');
+  assert.equal(documentTitle({ meta: { title: 'SEO title' } }), 'Untitled');
+  assert.equal(documentTitle({ title: 'Root title', content: { title: 'Tab title' } }), 'Root title');
+  assert.equal(
+    documentTitle({ taxonomy: { name: 'Category' }, content: { title: 'Real title' } }),
+    'Real title',
+  );
+});
+
+test('the social post log exposes its publish controls', () => {
+  assert.deepEqual(SocialPosts.admin?.components?.edit?.beforeDocumentControls, [
+    coreAdminComponents.socialPostActions,
+  ]);
+});
+
 test('channels are opt-in and resolve in catalogue order', () => {
   assert.deepEqual(enabledSocialChannels(undefined), []);
   assert.deepEqual(enabledSocialChannels({ facebookPost: true, email: true }), [
@@ -185,7 +204,7 @@ test('channels are opt-in and resolve in catalogue order', () => {
   assert.deepEqual(channelTemplate(null, 'email'), {});
 });
 
-test('generated channel defaults use the summary and a full image chain', () => {
+test('generated channel defaults use the summary and one simple image choice', () => {
   const global: any = createSocialGlobal(
     {
       ...group,
@@ -202,11 +221,13 @@ test('generated channel defaults use the summary and a full image chain', () => 
   const body = facebook.find((field: any) => field.name === 'body');
   const image = facebook.find((field: any) => field.name === 'image');
   assert.equal(body.defaultValue, '{{doc.summary}}');
-  assert.equal(image.fields[0].fields.find((field: any) => field.name === 'field').defaultValue, 'image');
+  assert.equal(image.type, 'group');
   assert.deepEqual(
-    image.fields[1].defaultValue.map((source: any) => source.type),
-    ['documentSeo', 'pageSeo', 'settingsSeo'],
+    image.fields.map((field: any) => field.name),
+    ['source', 'media', 'alt'],
   );
+  assert.equal(image.fields.find((field: any) => field.name === 'source').defaultValue, 'auto');
+  assert.equal(image.fields.some((field: any) => field.name === 'fallbacks'), false);
 });
 
 test('tokens come from the collection schema, including tabs, arrays and rich text', () => {
@@ -391,6 +412,60 @@ test('validation blocks missing images, over-limit text and invalid email', () =
     images: [],
   });
   assert.deepEqual(good.errors, []);
+  assert.equal(good.counts.subject, 5);
+  assert.equal(good.counts.html, undefined);
+});
+
+test('stories and profile photos need an image, not text', () => {
+  const image = {
+    url: 'https://example.com/image.jpg',
+    providerUrl: 'https://example.com/image.jpg',
+    alt: 'Image',
+    source: 'test',
+  };
+  const story = validateRenderedPost({
+    channel: 'instagramStory',
+    rendered: {},
+    images: [image],
+  });
+  assert.deepEqual(story.errors, []);
+
+  const noImage = validateRenderedPost({
+    channel: 'facebookStory',
+    rendered: {},
+    images: [],
+  });
+  assert.ok(noImage.errors.some((error) => error.includes('requires an image')));
+
+  const photo = validateRenderedPost({
+    channel: 'googlePhoto',
+    rendered: { category: 'OTHER' },
+    images: [image],
+  });
+  assert.deepEqual(photo.errors, []);
+  assert.ok(photo.warnings.every((warning) => !warning.includes('will not be published')));
+
+  const badCategory = validateRenderedPost({
+    channel: 'googlePhoto',
+    rendered: { category: 'NOPE' },
+    images: [image],
+  });
+  assert.ok(badCategory.errors.some((error) => error.includes('photo category')));
+
+  const badCc = validateRenderedPost({
+    channel: 'email',
+    rendered: {
+      subject: 'Hello',
+      html: '<p>Hello</p>',
+      fromAddress: 'info@example.com',
+      recipients: ['person@example.com'],
+      cc: ['not-an-email'],
+      consentBasis: 'Explicit opt-in',
+      postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    },
+    images: [],
+  });
+  assert.ok(badCc.errors.some((error) => error.includes('Invalid CC')));
 });
 
 test('mock providers return success without network calls', async () => {
@@ -438,6 +513,15 @@ test('mock providers return success without network calls', async () => {
     images: [],
   });
   assert.match(google.remoteId, /^mock-google-update/);
+
+  const googlePhoto = await publishSocial({
+    ...base,
+    channel: 'googlePhoto',
+    rendered: {},
+    images: [image],
+  });
+  assert.match(googlePhoto.remoteId, /^mock-google-photo/);
+  assert.equal(googlePhoto.response?.category, 'OTHER');
 
   const linkedin = await publishSocial({
     ...base,
@@ -678,7 +762,49 @@ test('email rendering resolves tokens, escapes values and wraps the branded shel
   assert.match(result.rendered.html ?? '', /<!doctype html>/);
 });
 
-test('image fallbacks tolerate a non-array value from an older form state', async () => {
+test('the email image stays in the message and the checkbox adds an attachment', async () => {
+  const payload = fakePayload();
+  const site = {
+    email: {
+      brand: 'Your Seamstress',
+      fromName: 'Your Seamstress',
+      fromAddress: 'info@example.com',
+      recipients: ['person@example.com'],
+      postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    },
+  };
+  const template = {
+    messageType: 'html',
+    subject: 'Subject',
+    fromName: '{{doc.content.missing}}',
+    fromAddress: 'info@example.com',
+    to: 'person@example.com',
+    consentBasis: 'Explicit opt-in',
+    html: '<p>Hi</p>{{#if image.url}}<img src="{{image.url}}" alt="{{image.alt}}">{{/if}}',
+    image: { source: 'auto' },
+  };
+  const base = {
+    payload,
+    group,
+    document,
+    channel: 'email' as const,
+    origin: 'https://example.com',
+    site,
+  };
+
+  const off = await renderSocialPost({ ...base, template });
+  assert.equal(off.rendered.includeImages, false);
+  // The image is part of the email whether or not a file is attached.
+  assert.match(off.rendered.html ?? '', /media\/coat\.jpg/);
+  // An unresolved sender token falls back to Settings; it never reaches SMTP.
+  assert.equal(off.rendered.fromName, 'Your Seamstress');
+
+  const on = await renderSocialPost({ ...base, template: { ...template, includeImages: true } });
+  assert.equal(on.rendered.includeImages, true);
+  assert.match(on.rendered.html ?? '', /media\/coat\.jpg/);
+});
+
+test('legacy image chains still resolve for templates saved before the simple choice', async () => {
   const result = await resolveImages({
     payload: fakePayload(),
     group,
@@ -692,6 +818,139 @@ test('image fallbacks tolerate a non-array value from an older form state', asyn
   });
   assert.equal(result.images.length, 1);
   assert.equal(result.images[0].alt, 'A wool coat');
+});
+
+test('the automatic image uses the item image, then its SEO image', async () => {
+  const item = await resolveImages({
+    payload: fakePayload(),
+    group,
+    document,
+    channel: 'instagramPost',
+    origin: 'https://example.com',
+    setting: { source: 'auto' },
+  });
+  assert.equal(item.images.length, 1);
+  assert.equal(item.images[0].alt, 'A wool coat');
+  assert.match(item.images[0].providerUrl ?? '', /\/api\/core\/social\/media\?/);
+
+  const override = await resolveImages({
+    payload: fakePayload(),
+    group,
+    document,
+    channel: 'instagramPost',
+    origin: 'https://example.com',
+    setting: { source: 'auto', alt: 'Override alt' },
+  });
+  assert.equal(override.images[0].alt, 'Override alt');
+
+  const seo = await resolveImages({
+    payload: fakePayload(),
+    group,
+    document: {
+      ...document,
+      content: { ...document.content, image: undefined, gallery: [] },
+      meta: {
+        title: 'Winter coat project',
+        image: { id: 'media-9', url: '/media/seo.jpg', alt: 'SEO coat' },
+      },
+    },
+    channel: 'instagramPost',
+    origin: 'https://example.com',
+    setting: { source: 'auto' },
+  });
+  assert.equal(seo.images[0]?.alt, 'SEO coat');
+  assert.equal(seo.source, 'SEO image');
+
+  const missing = await resolveImages({
+    payload: fakePayload(),
+    group,
+    document: { ...document, content: { ...document.content, image: undefined, gallery: [] } },
+    channel: 'facebookPost',
+    origin: 'https://example.com',
+    setting: { source: 'auto' },
+  });
+  assert.deepEqual(missing.images, []);
+  assert.match(missing.warnings[0] ?? '', /No image was found/);
+
+  // A document loaded at depth 0 stores relationship ids, not upload objects.
+  const bareId = await resolveImages({
+    payload: fakePayload(),
+    group,
+    document: { ...document, content: { ...document.content, image: 'media-1', gallery: [] } },
+    channel: 'facebookPost',
+    origin: 'https://example.com',
+    setting: { source: 'auto' },
+  });
+  assert.equal(bareId.images.length, 1);
+  assert.equal(bareId.images[0].alt, 'Library image');
+
+  const gallery = await resolveImages({
+    payload: fakePayload(),
+    group,
+    document: {
+      ...document,
+      content: {
+        ...document.content,
+        image: undefined,
+        gallery: [
+          {
+            image: {
+              id: 'media-pdf',
+              url: '/media/pattern.pdf',
+              mimeType: 'application/pdf',
+            },
+          },
+          {
+            image: {
+              id: 'media-photo',
+              url: '/media/coat-3.jpg',
+              alt: 'Coat detail',
+              mimeType: 'image/jpeg',
+            },
+          },
+        ],
+      },
+    },
+    channel: 'facebookPost',
+    origin: 'https://example.com',
+    setting: { source: 'auto' },
+  });
+  assert.equal(gallery.images[0]?.alt, 'Coat detail');
+});
+
+test('a media-library image wins and no-image stores nothing', async () => {
+  const media = await resolveImages({
+    payload: fakePayload(),
+    group,
+    document,
+    channel: 'instagramStory',
+    origin: 'https://example.com',
+    setting: { source: 'media', media: 'media-7', alt: 'A picked image' },
+  });
+  assert.equal(media.images.length, 1);
+  assert.equal(media.images[0].alt, 'A picked image');
+  assert.equal(media.source, 'Media library');
+
+  const empty = await resolveImages({
+    payload: fakePayload(),
+    group,
+    document,
+    channel: 'facebookStory',
+    origin: 'https://example.com',
+    setting: { source: 'media' },
+  });
+  assert.deepEqual(empty.images, []);
+  assert.match(empty.warnings[0] ?? '', /Choose a media library image/);
+
+  const none = await resolveImages({
+    payload: fakePayload(),
+    group,
+    document,
+    channel: 'facebookPost',
+    origin: 'https://example.com',
+    setting: { source: 'none' },
+  });
+  assert.deepEqual(none, { images: [], warnings: [] });
 });
 
 test('email full HTML is not wrapped twice', async () => {

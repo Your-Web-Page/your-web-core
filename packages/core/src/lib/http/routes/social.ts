@@ -44,6 +44,7 @@ import {
   escapeHtml,
 } from '../../posts/html.js';
 import {
+  isMockMode,
   verifyMediaSignature,
   verifyUnsubscribeToken,
 } from '../../social/crypto.js';
@@ -101,7 +102,7 @@ function socialGroup(key: unknown): SiteGroup | null {
 
 /** True for one of the fixed channel keys. */
 function channelKey(value: unknown): SocialChannelKey | null {
-  return typeof value === 'string' && value in SOCIAL_CHANNEL_BY_KEY
+  return typeof value === 'string' && Object.hasOwn(SOCIAL_CHANNEL_BY_KEY, value)
     ? (value as SocialChannelKey)
     : null;
 }
@@ -163,7 +164,7 @@ async function adminState(payload: Payload, origin: string): Promise<SocialAdmin
   const settings = await getSocialSettings(payload, getSocialSite());
   const connections = await publicConnections(payload);
   return {
-    mock: process.env.SOCIAL_MODE !== 'live' || process.env.SOCIAL_MOCK === 'true',
+    mock: isMockMode(),
     callbacks: callbacks(origin),
     connections,
     channels: settings.channels,
@@ -242,7 +243,7 @@ export async function connect(request: NextRequest): Promise<Response> {
   const origin = socialOrigin(getRequestOrigin(request));
 
   try {
-    if (process.env.SOCIAL_MODE !== 'live' || process.env.SOCIAL_MOCK === 'true') {
+    if (isMockMode()) {
       const mock = mockConnection(typed);
       await saveConnection(context.payload, {
         provider: typed,
@@ -561,6 +562,15 @@ export async function publish(request: NextRequest): Promise<Response> {
       return json({ error: 'This post is already queued. Reload the log to see its status.' }, 409);
     }
   }
+  if (post.status === 'needs-check' && body?.confirm !== true) {
+    return json(
+      {
+        error:
+          'This post timed out with an unknown outcome. Check the provider, then retry with confirmation so it is not published twice.',
+      },
+      409,
+    );
+  }
   if (post.status === 'draft' && post.error) {
     return json({ error: `Fix the template first: ${post.error}` }, 400);
   }
@@ -652,7 +662,14 @@ export async function testEmail(request: NextRequest): Promise<Response> {
     const result = await publishEmail({
       payload: context.payload,
       channel: 'email',
-      rendered: { ...rendered.rendered, recipients: [context.user.email] },
+      // A test goes only to the signed-in administrator, never to the real
+      // To/CC/BCC lists saved on the template.
+      rendered: {
+        ...rendered.rendered,
+        recipients: [context.user.email],
+        cc: [],
+        bcc: [],
+      },
       images: rendered.images,
       origin: socialOrigin(getRequestOrigin(request)),
       connection: { id: 'test', accessToken: '', selected: {}, accounts: [] },
