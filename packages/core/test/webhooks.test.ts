@@ -175,6 +175,7 @@ test('content hooks queue one delivery and never break a save without a secret',
   });
   assert.equal(created.length, 1);
   assert.equal(created[0].event, 'entry.published');
+  assert.equal(created[0].collectionSlug, 'posts');
   assert.equal(created[0].payload.collection, 'posts');
   assert.equal(created[0].payload.documentId, 'post-1');
   assert.equal(created[0].payload.data.title, 'Coat');

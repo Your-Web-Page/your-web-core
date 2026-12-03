@@ -22,7 +22,7 @@ export const WebhookDeliveries: CollectionConfig = {
   fields: [
     { name: 'webhook', type: 'relationship', relationTo: WEBHOOKS_COLLECTION, required: true, index: true },
     { name: 'event', type: 'select', required: true, options: WEBHOOK_EVENTS.map((event) => ({ ...event })) },
-    { name: 'collection', type: 'text' },
+    { name: 'collectionSlug', type: 'text' },
     { name: 'globalSlug', type: 'text' },
     { name: 'documentId', type: 'text' },
     {

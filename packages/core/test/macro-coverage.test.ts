@@ -93,7 +93,7 @@ const STRUCTURAL = new Set([
   'webhooks:url',
   'webhooks:description',
   'webhooks:lastError',
-  'webhook-deliveries:collection',
+  'webhook-deliveries:collectionSlug',
   'webhook-deliveries:globalSlug',
   'webhook-deliveries:documentId',
   'webhook-deliveries:responseBody',

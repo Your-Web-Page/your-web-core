@@ -99,7 +99,7 @@ async function dispatch(
         data: {
           webhook: webhook.id,
           event,
-          ...(args.collection ? { collection: args.collection } : {}),
+          ...(args.collection ? { collectionSlug: args.collection } : {}),
           ...(args.globalSlug ? { globalSlug: args.globalSlug } : {}),
           documentId: args.documentId,
           status: 'queued',
