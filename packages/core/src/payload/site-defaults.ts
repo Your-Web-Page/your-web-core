@@ -309,6 +309,9 @@ export function corePlugins(
 /** Sharp variants for the media collection and form uploads. */
 export function coreUpload(): NonNullable<Config['upload']> {
   return {
+    // Media can hold video and public form files are scanned in memory, so one
+    // request must not be able to exhaust the process.
+    limits: { fileSize: 100 * 1024 * 1024 },
     transformers: [
       sharpTransformer({
         sharp,
