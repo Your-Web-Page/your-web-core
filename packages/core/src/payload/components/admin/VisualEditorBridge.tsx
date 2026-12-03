@@ -341,6 +341,11 @@ export const VisualEditorBridge: React.FC = () => {
             : 'saved-changes',
       );
       replyToParent({ source: VISUAL_EDITING_SOURCE, type: 'saved' });
+      if (standalone) {
+        // The editor is an iframe on the preview page; ask that page to reload
+        // so the saved draft, not the version it loaded with, is on screen.
+        replyToParent({ source: VISUAL_EDITING_SOURCE, type: 'refresh' });
+      }
       refreshPreview();
       // A close-time draft save asks the one question that matters before the
       // editor disappears: publish this now, or keep the draft?
@@ -368,7 +373,7 @@ export const VisualEditorBridge: React.FC = () => {
         setSaving(false);
       }
     }
-  }, [collectionSlug, config, finishClose, globalSlug, hasDrafts, id, refreshPreview, submit, willPublish]);
+  }, [collectionSlug, config, finishClose, globalSlug, hasDrafts, id, refreshPreview, standalone, submit, willPublish]);
 
   const requestClose = useCallback(() => {
     if (saving) return;
@@ -391,20 +396,21 @@ export const VisualEditorBridge: React.FC = () => {
     setConfirmDiscard(true);
   }, [dirty, finishClose, hasDrafts, hasSavePermission, publishPrompt, save, saving]);
 
-  // Escape is an exit gesture, never a decision prompt. A dirty draft is saved
-  // and closed; a document that cannot save as a draft closes immediately.
+  // Escape is a save gesture, never a decision prompt: it writes the current
+  // values as a draft and closes. Saving unconditionally also covers a form
+  // whose modified flag has not caught up with the last keystroke.
   const closeFromEscape = useCallback(() => {
     if (saving) return;
     if (confirmDiscard || publishPrompt) {
       finishClose();
       return;
     }
-    if (dirty && hasDrafts && hasSavePermission !== false) {
+    if (hasDrafts && hasSavePermission !== false) {
       void save('draft', { promptPublish: false });
       return;
     }
     finishClose();
-  }, [confirmDiscard, dirty, finishClose, hasDrafts, hasSavePermission, publishPrompt, save, saving]);
+  }, [confirmDiscard, finishClose, hasDrafts, hasSavePermission, publishPrompt, save, saving]);
 
   // In the admin's live-preview panel, key presses land in the preview iframe.
   // The preview forwards Escape here as a close request.
@@ -422,18 +428,19 @@ export const VisualEditorBridge: React.FC = () => {
     return () => window.removeEventListener('message', handleMessage);
   }, [closeFromEscape, iframeRef, isLivePreviewEnabled, open, origin, popupRef]);
 
-  // The standalone preview delegates its Close button to this editor so the
-  // save-on-close path runs even when the iframe does not have focus.
+  // The standalone preview delegates its top-right close and Escape here. Both
+  // save a draft and close without a prompt, so the page can reload straight
+  // away; only the drawer's own Close button asks whether to publish.
   useEffect(() => {
     if (!standalone || !open) return;
     const handleMessage = (event: MessageEvent) => {
       if (event.source !== window.parent || event.origin !== window.location.origin) return;
       if (!isVisualEditingMessage(event.data) || event.data.type !== 'close-request') return;
-      requestClose();
+      closeFromEscape();
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [open, requestClose, standalone]);
+  }, [closeFromEscape, open, standalone]);
 
   useEffect(() => () => {
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
@@ -897,7 +904,7 @@ export const VisualEditorBridge: React.FC = () => {
 
         <footer className="yourweb-visual-editor__footer">
           <span>
-            {'Esc closes · '}
+            {'Esc saves a draft · '}
             {hasDrafts
               ? 'Closing saves a draft. Publish explicitly when you are ready.'
               : 'Unsaved changes ask before they are discarded.'}
