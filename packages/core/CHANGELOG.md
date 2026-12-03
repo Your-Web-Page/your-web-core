@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.32.3
+
+### Patch Changes
+
+- [`582627b`](https://github.com/Your-Web-Page/your-web-core/commit/582627b98091880aae776e92872ebc634dfdd110) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Allow the newsletter confirmation POST on an allowed preview origin as well as the configured canonical origin.
+
 ## 0.32.2
 
 ### Patch Changes
