@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.31.1
+
+### Patch Changes
+
+- [`87238f6`](https://github.com/Your-Web-Page/your-web-core/commit/87238f60db8223d32943df5c9c24a86bee9537fd) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Use the current LinkedIn API version and make image-status reads best effort, so a write-only token can still publish an image. Also accept the `organizationTarget` shape returned by older organization ACL responses.
+
 ## 0.31.0
 
 ### Minor Changes
