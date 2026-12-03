@@ -2,6 +2,15 @@
 import { nodemailerAdapter } from '@payloadcms/email-nodemailer';
 import { requireEnv } from '../../lib/http/env.js';
 
+/** The env names the built-in SMTP email adapter still needs. */
+export function missingEmailSettings(): string[] {
+  const missing: string[] = [];
+  if (!process.env.SMTP_HOST?.trim()) missing.push('SMTP_HOST');
+  if (!process.env.EMAIL_FROM?.trim()) missing.push('EMAIL_FROM');
+  if (!process.env.EMAIL_FROM_NAME?.trim()) missing.push('EMAIL_FROM_NAME');
+  return missing;
+}
+
 /** createEmailAdapter. */
 export function createEmailAdapter() {
   const smtpConfigured = Boolean(process.env.SMTP_HOST);

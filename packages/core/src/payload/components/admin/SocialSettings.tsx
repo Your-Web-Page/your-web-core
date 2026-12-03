@@ -50,8 +50,14 @@ type Connection = {
 
 type SocialState = {
   mock: boolean;
+  tokenKey?: boolean;
   callbacks: Record<string, string>;
   connections: Connection[];
+  providers?: Record<
+    'meta' | 'google' | 'linkedin',
+    { configured: boolean; missing: string[] }
+  >;
+  emailReady?: { configured: boolean; missing: string[] };
   channels: Record<string, boolean>;
   email: {
     fromName: string;
@@ -377,6 +383,26 @@ export const SocialSettings: React.FC = () => {
           <strong>Mock mode.</strong> OAuth, publishing and test emails are validated without
           contacting a provider or sending mail. Set <code>SOCIAL_MODE=live</code> and the
           provider credentials from <code>.env.example</code> to connect real accounts.
+          {state.providers?.meta?.configured ||
+          state.providers?.google?.configured ||
+          state.providers?.linkedin?.configured ? (
+            <> This server already has credentials for some providers; switching to live connects those real accounts.</>
+          ) : null}
+        </div>
+      )}
+      {state && state.mock === false && (
+        <div
+          style={{
+            ...cardStyle,
+            borderLeft: '3px solid var(--theme-success-500)',
+            background: 'var(--theme-success-50)',
+            color: 'var(--theme-success-850)',
+            fontSize: '12px',
+            lineHeight: 1.6,
+          }}
+        >
+          <strong>Live publishing.</strong> A published post is sent to its provider, and
+          email uses the site's SMTP connection. Scheduled posts run on the normal job queue.
         </div>
       )}
       {error && (
@@ -410,6 +436,12 @@ export const SocialSettings: React.FC = () => {
         const status = connection?.status ?? 'disconnected';
         const selected = connection?.selected ?? {};
         const callbackUrl = state?.callbacks?.[provider.key] ?? '';
+        const readiness = state?.providers?.[provider.key];
+        const missing = readiness?.missing ?? [];
+        // Live publishing cannot start without the provider app credentials;
+        // mock mode still connects so the flow can be checked first.
+        const liveBlocked =
+          state?.mock === false && (state?.tokenKey === false || !readiness?.configured);
 
         return (
           <section key={provider.key} style={cardStyle}>
@@ -422,6 +454,28 @@ export const SocialSettings: React.FC = () => {
                 <p style={{ margin: 0, fontSize: '10px', letterSpacing: '.03em', opacity: 0.55 }}>
                   {provider.channels}
                 </p>
+                {liveBlocked && missing.length ? (
+                  <p
+                    style={{
+                      margin: '6px 0 0',
+                      fontSize: '11px',
+                      color: 'var(--theme-warning-650)',
+                    }}
+                  >
+                    Live mode needs {missing.join(' and ')} in the server environment.
+                  </p>
+                ) : null}
+                {state?.mock === false && state?.tokenKey === false ? (
+                  <p
+                    style={{
+                      margin: '6px 0 0',
+                      fontSize: '11px',
+                      color: 'var(--theme-warning-650)',
+                    }}
+                  >
+                    Live mode needs SOCIAL_TOKEN_KEY to encrypt provider tokens.
+                  </p>
+                ) : null}
               </div>
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
                 <span
@@ -439,12 +493,13 @@ export const SocialSettings: React.FC = () => {
                   }}
                 >
                   {status.replace('-', ' ')}
+                  {connection?.mode === 'mock' ? ' · mock' : ''}
                 </span>
                 {connection ? (
                   <>
                     <Button
                       buttonStyle="secondary"
-                      disabled={busy !== null}
+                      disabled={busy !== null || liveBlocked}
                       margin={false}
                       onClick={() => post('connect', { provider: provider.key }, `Reconnect ${provider.name}`)}
                      
@@ -466,7 +521,7 @@ export const SocialSettings: React.FC = () => {
                 ) : (
                   <Button
                     buttonStyle="primary"
-                    disabled={busy !== null}
+                    disabled={busy !== null || liveBlocked}
                     margin={false}
                     onClick={() => post('connect', { provider: provider.key }, `Connect ${provider.name}`)}
                    
@@ -735,6 +790,22 @@ export const SocialSettings: React.FC = () => {
           Used by the Email tab and the CASL footer. The SMTP connection is the site's existing
           email adapter.
         </p>
+        {state?.mock === false && state.emailReady && !state.emailReady.configured ? (
+          <p
+            style={{
+              margin: '0 0 12px',
+              padding: '8px 10px',
+              borderLeft: '3px solid var(--theme-warning-500)',
+              background: 'var(--theme-warning-50)',
+              color: 'var(--theme-warning-850)',
+              fontSize: '12px',
+              lineHeight: 1.6,
+            }}
+          >
+            Live email needs {state.emailReady.missing.join(' and ')} in the server environment.
+            A custom site email adapter can replace the built-in SMTP connection.
+          </p>
+        ) : null}
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0 14px' }}>
           <Field label="Brand">
             <input

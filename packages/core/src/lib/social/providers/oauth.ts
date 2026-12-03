@@ -12,6 +12,7 @@ import {
   type SocialProvider,
 } from '../types.js';
 import { SocialProviderError } from './types.js';
+import { linkedinVersion } from './linkedin-version.js';
 
 /** The OAuth-capable providers. */
 export type OAuthProvider = Exclude<SocialProvider, 'email'>;
@@ -52,9 +53,15 @@ export function missingCredentials(provider: OAuthProvider): string[] {
   return missing;
 }
 
-/** Whether a provider uses PKCE. Meta's web OAuth flow does not. */
+/**
+ * Whether a provider uses PKCE in its standard web flow.
+ *
+ * Google supports it. Meta's web OAuth flow and LinkedIn's standard
+ * confidential web flow do not; LinkedIn's PKCE flow is a separate native-app
+ * endpoint and is not used here.
+ */
 export function providerUsesPkce(provider: OAuthProvider): boolean {
-  return provider !== 'meta';
+  return provider === 'google';
 }
 
 /** Build the provider authorization URL. */
@@ -111,10 +118,6 @@ export function authorizationUrl(args: {
       'openid profile w_member_social w_organization_social r_organization_admin',
   );
   url.searchParams.set('state', state);
-  if (codeChallenge) {
-    url.searchParams.set('code_challenge', codeChallenge);
-    url.searchParams.set('code_challenge_method', 'S256');
-  }
   return url.toString();
 }
 
@@ -156,7 +159,11 @@ async function postForm(url: string, form: URLSearchParams): Promise<any> {
 }
 
 /** Fetch a JSON endpoint without exposing its token in an error. */
-async function getJson(url: string, accessToken: string): Promise<any> {
+async function getJson(
+  url: string,
+  accessToken: string,
+  extraHeaders: Record<string, string> = {},
+): Promise<any> {
   let response: Response;
   try {
     response = await fetch(url, {
@@ -165,6 +172,7 @@ async function getJson(url: string, accessToken: string): Promise<any> {
         // Token-exchange URLs take credentials in the query; sending an empty
         // bearer token there can make Meta reject an otherwise valid request.
         ...(accessToken ? { Authorization: `Bearer ${accessToken}` } : {}),
+        ...extraHeaders,
       },
       signal: AbortSignal.timeout(20_000),
     });
@@ -242,8 +250,24 @@ export async function exchangeCode(args: {
     longLived.searchParams.set('client_id', clientId);
     longLived.searchParams.set('client_secret', clientSecret);
     longLived.searchParams.set('fb_exchange_token', accessToken);
-    const exchanged = await getJson(longLived.toString(), '').catch(() => null);
-    const finalToken = String(exchanged?.access_token ?? accessToken);
+    // Page tokens are only long-lived when they come from a long-lived user
+    // token. Do not save a connection that will expire in hours while showing
+    // as healthy.
+    const exchanged = await getJson(longLived.toString(), '').catch((error) => {
+      throw new SocialProviderError(
+        `Meta connected, but could not extend the access token: ${
+          error instanceof Error ? error.message : 'unknown error'
+        }. Try connecting again.`,
+        { retryable: true },
+      );
+    });
+    const finalToken = String(exchanged?.access_token ?? '');
+    if (!finalToken) {
+      throw new SocialProviderError(
+        'Meta did not return a long-lived access token. Try connecting again.',
+        { retryable: true },
+      );
+    }
     const expiresIn = Number(exchanged?.expires_in ?? token?.expires_in ?? 0);
 
     const me = await getJson(
@@ -392,18 +416,40 @@ export async function exchangeCode(args: {
   }
 
   try {
+    const headers = {
+      'Linkedin-Version': linkedinVersion(),
+      'X-Restli-Protocol-Version': '2.0.0',
+    };
     const orgs = await getJson(
-      'https://api.linkedin.com/v2/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&projection=(elements*(organization~(id,localizedName,vanityName)))',
+      'https://api.linkedin.com/rest/organizationAcls?q=roleAssignee&role=ADMINISTRATOR&state=APPROVED',
       accessToken,
+      headers,
     );
     for (const element of orgs?.elements ?? []) {
-      const org = element?.organization;
-      const id = String(org?.id ?? '');
+      if (element?.state && String(element.state) !== 'APPROVED') continue;
+      const raw = element?.organization;
+      const urn = typeof raw === 'string' ? raw : String(raw?.urn ?? '');
+      const id = urn.replace(/^urn:li:organization:/, '') || String(raw?.id ?? '');
       if (!id) continue;
+      let name = String(raw?.localizedName ?? raw?.vanityName ?? '');
+      if (!name) {
+        try {
+          const organization = await getJson(
+            `https://api.linkedin.com/rest/organizations/${encodeURIComponent(id)}`,
+            accessToken,
+            headers,
+          );
+          name = String(
+            organization?.localizedName ?? organization?.vanityName ?? organization?.name ?? '',
+          );
+        } catch {
+          // The ACL still identifies the page; a missing name is not fatal.
+        }
+      }
       accounts.push({
         kind: 'linkedinOrganization',
         remoteId: id,
-        name: String(org.localizedName ?? org.vanityName ?? 'LinkedIn page'),
+        name: name || `LinkedIn page ${id}`,
       });
     }
   } catch {

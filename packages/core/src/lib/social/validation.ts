@@ -2,6 +2,7 @@
 import { isMockMode } from './crypto.js';
 import { isPublicImageUrl } from './images.js';
 import { isValidEmail } from './email-template.js';
+import { GOOGLE_PHOTO_CATEGORY_VALUES } from './google-categories.js';
 import {
   SOCIAL_CHANNEL_BY_KEY,
   type SocialChannelKey,
@@ -18,18 +19,6 @@ const GOOGLE_CTA = new Set([
   'LEARN_MORE',
   'SIGN_UP',
   'CALL',
-]);
-
-const GOOGLE_PHOTO_CATEGORY = new Set([
-  'COVER',
-  'PROFILE',
-  'LOGO',
-  'EXTERIOR',
-  'INTERIOR',
-  'PRODUCT',
-  'TEAM',
-  'FOOD_AND_DRINK',
-  'OTHER',
 ]);
 
 /** The text the channel actually publishes, joined for counts and emptiness. */
@@ -125,13 +114,13 @@ export function validateRenderedPost(args: {
   }
 
   if (channel === 'googlePhoto') {
-    const category = rendered.category || 'OTHER';
-    if (!GOOGLE_PHOTO_CATEGORY.has(category)) {
+    const category = rendered.category || 'ADDITIONAL';
+    if (!GOOGLE_PHOTO_CATEGORY_VALUES.has(category)) {
       errors.push('Choose a Google photo category.');
     }
-    if (category === 'COVER' || category === 'PROFILE' || category === 'LOGO') {
+    if (category === 'COVER' || category === 'PROFILE') {
       warnings.push(
-        `This photo replaces the current Google Business ${category.toLowerCase()} image. Choose “Other photo” to add it without replacing anything.`,
+        `This photo replaces the current Google Business ${category.toLowerCase()} image. Choose “Additional photo” to add it without replacing anything.`,
       );
     }
   }
@@ -179,8 +168,12 @@ export function validateRenderedPost(args: {
   if (images.length) {
     for (const image of images) {
       if (!image.alt.trim()) warnings.push(`Image "${image.source}" has no alt text.`);
+      // LinkedIn downloads the bytes and uploads them itself, and email puts
+      // the URL in the message, so only the channels whose servers fetch the
+      // image need a public HTTPS URL.
+      if (!isMockMode() && ['linkedinFeed', 'email'].includes(channel)) continue;
       if (!isPublicImageUrl(image.providerUrl || image.url)) {
-        const message = `Image "${image.source}" is not a public HTTPS URL. Instagram requires a publicly reachable JPEG.`;
+        const message = `Image "${image.source}" is not a public HTTPS URL. Instagram, Facebook and Google fetch the image themselves, so live publishing needs a publicly reachable JPEG.`;
         if (isMockMode()) warnings.push(message);
         else errors.push(message);
       }

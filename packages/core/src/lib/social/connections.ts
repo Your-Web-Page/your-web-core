@@ -54,7 +54,14 @@ export async function publicConnections(payload: Payload): Promise<PublicSocialC
   });
   return (result.docs as RawSocialConnection[]).map((doc) => ({
     provider: doc.provider,
-    status: doc.status === 'needs-reconnect' ? 'needs-reconnect' : doc.accessToken ? 'connected' : 'disconnected',
+    // A connection created in mock mode holds fake tokens. Live mode must not
+    // treat it as connected or the first real publish fails at the provider.
+    status:
+      doc.status === 'needs-reconnect' || (doc.mode === 'mock' && !isMockMode())
+        ? 'needs-reconnect'
+        : doc.accessToken
+          ? 'connected'
+          : 'disconnected',
     ...(doc.displayName ? { displayName: doc.displayName } : {}),
     ...(doc.tokenExpiresAt ? { tokenExpiresAt: doc.tokenExpiresAt } : {}),
     ...(doc.scopes ? { scopes: doc.scopes } : {}),

@@ -1,5 +1,8 @@
-/** LinkedIn UGC feed adapter. */
+/** LinkedIn versioned Posts API adapter. */
 import { isMockMode } from '../crypto.js';
+import { updateConnectionTokens } from '../connections.js';
+import { oauthCredentials } from './oauth.js';
+import { linkedinVersion } from './linkedin-version.js';
 import type { SocialPublishResult } from '../types.js';
 import { fetchBytes, fetchJson, postJson } from './http.js';
 import {
@@ -7,14 +10,79 @@ import {
   type SocialProviderContext,
 } from './types.js';
 
-const LINKEDIN_VERSION = () => process.env.LINKEDIN_VERSION?.trim() || '202601';
 const RESTLI = '2.0.0';
+
+/**
+ * Refresh an expiring LinkedIn token before publishing.
+ *
+ * LinkedIn only issues refresh tokens to some apps; when there is none the
+ * connection needs a deliberate reconnect rather than a publish that fails
+ * halfway through an image upload.
+ */
+async function linkedinAccessToken(context: SocialProviderContext): Promise<string> {
+  const expires = context.connection.expiresAt ? Date.parse(context.connection.expiresAt) : Number.NaN;
+  if (Number.isNaN(expires) || expires > Date.now() + 60_000) {
+    return context.connection.accessToken;
+  }
+  if (!context.connection.refreshToken) {
+    throw new SocialProviderError('The LinkedIn connection has expired. Reconnect it in Settings.', {
+      needsReconnect: true,
+    });
+  }
+
+  const { clientId, clientSecret } = oauthCredentials('linkedin');
+  if (!clientId || !clientSecret) {
+    throw new SocialProviderError('Set LINKEDIN_CLIENT_ID and LINKEDIN_CLIENT_SECRET first.');
+  }
+  const form = new URLSearchParams({
+    grant_type: 'refresh_token',
+    refresh_token: context.connection.refreshToken,
+    client_id: clientId,
+    client_secret: clientSecret,
+  });
+  let response: Response;
+  try {
+    response = await fetch('https://www.linkedin.com/oauth/v2/accessToken', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+      body: form,
+      signal: AbortSignal.timeout(20_000),
+    });
+  } catch {
+    throw new SocialProviderError('LinkedIn did not answer the token refresh.', {
+      retryable: true,
+    });
+  }
+  const body = (await response.json().catch(() => null)) as
+    | { access_token?: string; expires_in?: number; refresh_token?: string }
+    | null;
+  if (!response.ok || !body?.access_token) {
+    throw new SocialProviderError(
+      `LinkedIn token refresh failed (${response.status}). Reconnect it in Settings.`,
+      {
+        needsReconnect: response.status === 400 || response.status === 401,
+        retryable: response.status >= 500 || response.status === 429,
+      },
+    );
+  }
+
+  const expiresAt = body.expires_in
+    ? new Date(Date.now() + body.expires_in * 1000).toISOString()
+    : undefined;
+  await updateConnectionTokens(context.payload, context.connection.id, {
+    accessToken: body.access_token,
+    ...(body.refresh_token ? { refreshToken: body.refresh_token } : {}),
+    ...(expiresAt ? { expiresAt } : {}),
+  });
+  context.connection.accessToken = body.access_token;
+  return body.access_token;
+}
 
 /** Headers every LinkedIn request needs. */
 function linkedinHeaders(context: SocialProviderContext, json = true): Record<string, string> {
   return {
     Authorization: `Bearer ${context.connection.accessToken}`,
-    'Linkedin-Version': LINKEDIN_VERSION(),
+    'Linkedin-Version': linkedinVersion(),
     'X-Restli-Protocol-Version': RESTLI,
     ...(json ? { 'Content-Type': 'application/json' } : {}),
   };
@@ -33,38 +101,91 @@ function authorUrn(context: SocialProviderContext): string {
   );
 }
 
+/**
+ * Escape LinkedIn's Little Text formatting characters. Mentions and hashtags
+ * remain live; standalone reserved characters are shown literally instead of
+ * truncating or reformatting the post.
+ */
+export function linkedinLittleText(value: string): string {
+  return value
+    .replace(/\\/g, '\\\\')
+    .replace(/([\(\)\[\]\{\}\<\>\*\_\~\|])/g, '\\$1')
+    .replace(/@(?![A-Za-z0-9_-])/g, '\\@')
+    .replace(/#(?![A-Za-z0-9_])/g, '\\#');
+}
+
+/** LinkedIn sometimes returns its upload URL without a scheme. */
+function absoluteUploadUrl(value: unknown): string {
+  const raw = String(value ?? '').trim();
+  if (!raw) return '';
+  if (raw.startsWith('//')) return `https:${raw}`;
+  return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
+}
+
+/** Wait for LinkedIn to finish processing an uploaded image. */
+async function waitForImage(
+  context: SocialProviderContext,
+  imageUrn: string,
+): Promise<void> {
+  for (let attempt = 0; attempt < 15; attempt += 1) {
+    let status: Awaited<ReturnType<typeof fetchJson>>;
+    try {
+      status = await fetchJson(
+        `https://api.linkedin.com/rest/images/${encodeURIComponent(imageUrn)}`,
+        { headers: linkedinHeaders(context) },
+      );
+    } catch (error) {
+      if (
+        error instanceof SocialProviderError &&
+        (error.needsReconnect || error.status === 400)
+      ) {
+        throw error;
+      }
+      if (attempt === 14) {
+        throw new SocialProviderError(
+          'LinkedIn did not confirm the image upload. Try publishing again.',
+          { retryable: true },
+        );
+      }
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      continue;
+    }
+    const value = String(status.body?.status ?? '').toUpperCase();
+    if (!value || value === 'AVAILABLE') return;
+    if (value === 'FAILED' || value === 'ERROR') {
+      throw new SocialProviderError('LinkedIn could not process the image.', { retryable: false });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 2000));
+  }
+  throw new SocialProviderError(
+    'LinkedIn is still processing the image. Try publishing again in a minute.',
+    { retryable: true },
+  );
+}
+
 /** Upload one image and return its LinkedIn asset URN. */
 async function uploadImage(context: SocialProviderContext, author: string): Promise<string> {
-  const image = context.images[0];
-  if (!image) throw new SocialProviderError('LinkedIn needs an image for an image post.');
+  const sourceImage = context.images[0];
+  if (!sourceImage) throw new SocialProviderError('LinkedIn needs an image for an image post.');
 
   const registered = await postJson(
-    'https://api.linkedin.com/v2/assets?action=registerUpload',
+    'https://api.linkedin.com/rest/images?action=initializeUpload',
     {
-      registerUploadRequest: {
-        recipes: ['urn:li:digitalmediaRecipe:feedshare-image'],
+      initializeUploadRequest: {
         owner: author,
-        serviceRelationships: [
-          {
-            relationshipType: 'OWNER',
-            identifier: 'urn:li:userGeneratedContent',
-          },
-        ],
       },
     },
     { headers: linkedinHeaders(context) },
   );
 
   const value = registered.body?.value;
-  const uploadUrl =
-    value?.uploadMechanism?.['com.linkedin.digitalmedia.uploading.MediaUploadHttpRequest']
-      ?.uploadUrl;
-  const asset = value?.asset;
-  if (!uploadUrl || !asset) {
+  const uploadUrl = absoluteUploadUrl(value?.uploadUrl);
+  const imageUrn = value?.image;
+  if (!uploadUrl || !imageUrn) {
     throw new SocialProviderError('LinkedIn did not return an image upload URL.');
   }
 
-  const { bytes, contentType } = await fetchBytes(image.providerUrl || image.url);
+  const { bytes, contentType } = await fetchBytes(sourceImage.providerUrl || sourceImage.url);
   let uploaded: Response;
   try {
     uploaded = await fetch(uploadUrl, {
@@ -89,16 +210,20 @@ async function uploadImage(context: SocialProviderContext, author: string): Prom
       status: uploaded.status,
     });
   }
-  return String(asset);
+  const image = String(imageUrn);
+  await waitForImage(context, image);
+  return image;
 }
 
-/** Publish a LinkedIn feed share. */
+/** Publish a LinkedIn feed post with the current versioned Posts API. */
 export async function publishLinkedIn(
   context: SocialProviderContext,
 ): Promise<SocialPublishResult> {
   const author = authorUrn(context);
   const commentary = String(context.rendered.commentary ?? '').trim();
   if (!commentary) throw new SocialProviderError('LinkedIn needs commentary.');
+
+  if (!isMockMode()) await linkedinAccessToken(context);
 
   if (isMockMode()) {
     return {
@@ -108,40 +233,39 @@ export async function publishLinkedIn(
     };
   }
 
-  const asset = context.images.length ? await uploadImage(context, author) : undefined;
-  const shareContent: Record<string, unknown> = {
-    shareCommentary: { text: commentary },
-    shareMediaCategory: asset ? 'IMAGE' : context.rendered.link ? 'ARTICLE' : 'NONE',
-  };
-  if (asset) {
-    shareContent.media = [
-      {
-        status: 'READY',
-        description: { text: commentary.slice(0, 200) },
-        media: asset,
-        title: { text: commentary.slice(0, 80) },
-      },
-    ];
-  } else if (context.rendered.link) {
-    shareContent.media = [
-      {
-        status: 'READY',
-        originalUrl: context.rendered.link,
-      },
-    ];
-  }
+  const image = context.images.length ? await uploadImage(context, author) : undefined;
+  const link = context.rendered.link?.trim();
+  const content = image
+    ? {
+        media: {
+          id: image,
+          ...(context.images[0]?.alt ? { altText: context.images[0].alt.slice(0, 300) } : {}),
+        },
+      }
+    : link
+      ? {
+          article: {
+            source: link,
+            title: commentary.slice(0, 80),
+            description: commentary.slice(0, 200),
+          },
+        }
+      : undefined;
 
   const result = await postJson(
-    'https://api.linkedin.com/v2/ugcPosts',
+    'https://api.linkedin.com/rest/posts',
     {
       author,
+      commentary: linkedinLittleText(commentary),
+      visibility: 'PUBLIC',
+      distribution: {
+        feedDistribution: 'MAIN_FEED',
+        targetEntities: [],
+        thirdPartyDistributionChannels: [],
+      },
+      ...(content ? { content } : {}),
       lifecycleState: 'PUBLISHED',
-      specificContent: {
-        'com.linkedin.ugc.ShareContent': shareContent,
-      },
-      visibility: {
-        'com.linkedin.ugc.MemberNetworkVisibility': 'PUBLIC',
-      },
+      isReshareDisabledByAuthor: false,
     },
     { headers: linkedinHeaders(context) },
   );
@@ -158,13 +282,13 @@ export async function publishLinkedIn(
   return {
     remoteId,
     remoteUrl: `https://www.linkedin.com/feed/update/${encodeURIComponent(remoteId)}/`,
-    response: { id: remoteId, author, media: asset ? 'image' : context.rendered.link ? 'article' : 'none' },
+    response: { id: remoteId, author, media: image ? 'image' : link ? 'article' : 'none' },
   };
 }
 
 /** A small helper used by tests: the current LinkedIn API version header. */
 export function linkedinVersionHeader(): string {
-  return LINKEDIN_VERSION();
+  return linkedinVersion();
 }
 
 /** Fetch LinkedIn userinfo for a token; used during OAuth account discovery. */

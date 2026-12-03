@@ -18,6 +18,7 @@ import {
 import { findSocialPost, updateSocialPost, type SocialPostRecord } from './posts.js';
 import { publishSocial, type SocialProviderContext } from './providers/index.js';
 import { SocialProviderError } from './providers/types.js';
+import { isMockMode } from './crypto.js';
 import {
   channelOffMessage,
   socialChannelEnabled,
@@ -196,6 +197,12 @@ async function providerContext(
     throw new SocialProviderError(
       `Connect ${provider} in Settings before publishing this post.`,
       { retryable: false },
+    );
+  }
+  if (connection.mode === 'mock' && !isMockMode()) {
+    throw new SocialProviderError(
+      `Reconnect ${provider} in Settings. The saved connection was created in mock mode and cannot publish live.`,
+      { retryable: false, needsReconnect: true },
     );
   }
   if (connection.status === 'needs-reconnect') {

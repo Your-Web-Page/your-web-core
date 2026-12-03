@@ -12,6 +12,7 @@ import type { SiteGroup } from '../../payload/site-runtime.js';
 import { queryMacroMap } from '../cms/macros.js';
 import { renderEmailMacros, renderEmailMacrosText } from '../email/macros.js';
 import { formatEmailDate, formatEmailTime } from '../email/format.js';
+import { googlePhotoCategory } from './google-categories.js';
 import { escapeHtml } from '../posts/html.js';
 import {
   applySamples,
@@ -327,7 +328,7 @@ export async function renderSocialPost(args: {
       rendered.ctaUrl = renderText('ctaUrl');
       break;
     case 'googlePhoto':
-      rendered.category = renderText('category') || 'OTHER';
+      rendered.category = googlePhotoCategory(renderText('category'));
       break;
     case 'linkedinFeed':
       rendered.commentary = renderText('commentary');

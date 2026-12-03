@@ -10,6 +10,7 @@
 import type { Field, GlobalConfig } from 'payload';
 import type { SiteGroup } from '../site-runtime.js';
 import { socialGlobalSlug } from '../../lib/social/channels.js';
+import { GOOGLE_PHOTO_CATEGORIES } from '../../lib/social/google-categories.js';
 import {
   SOCIAL_CHANNELS,
   type SocialChannelDefinition,
@@ -367,21 +368,11 @@ function channelFields(args: {
           name: 'category',
           type: 'select',
           label: 'Where Google shows the photo',
-          defaultValue: 'OTHER',
-          options: [
-            { label: 'Other photo (keeps the current cover and logo)', value: 'OTHER' },
-            { label: 'Cover photo', value: 'COVER' },
-            { label: 'Profile photo', value: 'PROFILE' },
-            { label: 'Logo', value: 'LOGO' },
-            { label: 'Exterior', value: 'EXTERIOR' },
-            { label: 'Interior', value: 'INTERIOR' },
-            { label: 'Product', value: 'PRODUCT' },
-            { label: 'Team', value: 'TEAM' },
-            { label: 'Food and drink', value: 'FOOD_AND_DRINK' },
-          ],
+          defaultValue: 'ADDITIONAL',
+          options: GOOGLE_PHOTO_CATEGORIES.map((category) => ({ ...category })),
           admin: {
             description:
-              '“Other photo” adds the picture without replacing your cover, logo or profile photo.',
+              '“Additional photo” adds the picture without replacing your cover, logo or profile photo.',
           },
         } as unknown as Field,
         image,

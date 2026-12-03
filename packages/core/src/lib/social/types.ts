@@ -340,10 +340,19 @@ export interface SocialEmailSettings {
 /** State returned to the Settings social component. */
 export interface SocialAdminState {
   mock: boolean;
+  /** Whether the server can encrypt provider tokens. */
+  tokenKey?: boolean;
   callbacks: Record<SocialProvider, string>;
   connections: PublicSocialConnection[];
   channels: Record<SocialChannelKey, boolean>;
   email: SocialEmailSettings;
+  /** Live-mode readiness. Mock mode can connect without credentials. */
+  providers?: Record<
+    Exclude<SocialProvider, 'email'>,
+    { configured: boolean; missing: string[] }
+  >;
+  /** Live email readiness for the site's adapter. */
+  emailReady?: { configured: boolean; missing: string[] };
   groups: Array<{
     key: string;
     label: string;

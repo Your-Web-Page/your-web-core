@@ -260,6 +260,35 @@ test('testimonial defaults use the quote, not the author location', () => {
   );
 });
 
+test('generated Google photo categories use the provider enum', () => {
+  const global: any = createSocialGlobal({
+    ...group,
+    social: ['googlePhoto'],
+    collection: {
+      fields: [{ name: 'image', type: 'upload', relationTo: 'media' }],
+    },
+  } as any);
+  const fields = global.fields[0].tabs[0].fields;
+  const category = fields.find((field: any) => field.name === 'category');
+  assert.equal(category.defaultValue, 'ADDITIONAL');
+  assert.ok(category.options.some((option: any) => option.value === 'ADDITIONAL'));
+  assert.ok(category.options.some((option: any) => option.value === 'TEAMS'));
+  assert.equal(category.options.some((option: any) => ['OTHER', 'TEAM'].includes(option.value)), false);
+  const invalid = validateRenderedPost({
+    channel: 'googlePhoto',
+    rendered: { category: 'OTHER' },
+    images: [
+      {
+        url: 'https://example.com/photo.jpg',
+        providerUrl: 'https://example.com/photo.jpg',
+        alt: 'Shop front',
+        source: 'Item image',
+      },
+    ],
+  });
+  assert.ok(invalid.errors.some((error) => error.includes('photo category')));
+});
+
 test('tokens come from the collection schema, including tabs, arrays and rich text', () => {
   const schema = tokensFromFields(fields);
   const paths = schema.tokens.map((token) => token.path);
@@ -469,7 +498,7 @@ test('stories and profile photos need an image, not text', () => {
 
   const photo = validateRenderedPost({
     channel: 'googlePhoto',
-    rendered: { category: 'OTHER' },
+    rendered: { category: 'ADDITIONAL' },
     images: [image],
   });
   assert.deepEqual(photo.errors, []);
@@ -551,7 +580,7 @@ test('mock providers return success without network calls', async () => {
     images: [image],
   });
   assert.match(googlePhoto.remoteId, /^mock-google-photo/);
-  assert.equal(googlePhoto.response?.category, 'OTHER');
+  assert.equal(googlePhoto.response?.category, 'ADDITIONAL');
 
   const linkedin = await publishSocial({
     ...base,
@@ -622,6 +651,7 @@ test('email mock skips SMTP and honours the suppression list', async () => {
 test('OAuth URLs carry state and PKCE only where supported', () => {
   assert.equal(providerUsesPkce('meta'), false);
   assert.equal(providerUsesPkce('google'), true);
+  assert.equal(providerUsesPkce('linkedin'), false);
   assert.deepEqual(missingCredentials('meta'), []);
   const google = new URL(
     authorizationUrl({
@@ -638,6 +668,15 @@ test('OAuth URLs carry state and PKCE only where supported', () => {
     authorizationUrl({ provider: 'meta', origin: 'https://example.com', state: 'state-value' }),
   );
   assert.equal(meta.searchParams.get('code_challenge'), null);
+  const linkedin = new URL(
+    authorizationUrl({
+      provider: 'linkedin',
+      origin: 'https://example.com',
+      state: 'state-value',
+      codeChallenge: 'challenge',
+    }),
+  );
+  assert.equal(linkedin.searchParams.get('code_challenge'), null);
   assert.ok(mockConnection('meta').selected.pageId);
 });
 
@@ -722,6 +761,33 @@ test('public connection state never includes provider tokens', async () => {
   assert.equal(state[0].accounts[0].remoteId, 'page-1');
 });
 
+test('a mock connection cannot publish in live mode', async (t) => {
+  const original = process.env.SOCIAL_MODE;
+  process.env.SOCIAL_MODE = 'live';
+  t.after(() => {
+    process.env.SOCIAL_MODE = original;
+  });
+  const state = await publicConnections(
+    fakePayload({
+      find: async () => ({
+        docs: [
+          {
+            id: '1',
+            provider: 'linkedin',
+            status: 'connected',
+            accessToken: 'mock-token',
+            mode: 'mock',
+            accounts: [],
+            selected: {},
+          },
+        ],
+      }),
+    }),
+  );
+  assert.equal(state[0].status, 'needs-reconnect');
+  assert.equal(state[0].mode, 'mock');
+});
+
 test('provider HTTP failures are classified for the retry policy', async (t) => {
   const originalFetch = globalThis.fetch;
   t.after(() => {
@@ -750,6 +816,288 @@ test('provider HTTP failures are classified for the retry policy', async (t) => 
     postJson('https://provider.example/post', {}),
     (error: unknown) => error instanceof SocialProviderError && error.needsReconnect,
   );
+});
+
+test('Instagram publishing uses the Page token, not the user token', async (t) => {
+  const originalMode = process.env.SOCIAL_MODE;
+  const originalFetch = globalThis.fetch;
+  process.env.SOCIAL_MODE = 'live';
+  t.after(() => {
+    process.env.SOCIAL_MODE = originalMode;
+    globalThis.fetch = originalFetch;
+  });
+
+  const calls: Array<{ url: string; body: string }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const body = typeof init?.body === 'string' ? init.body : '';
+    calls.push({ url, body });
+    if (url.includes('/media_publish')) {
+      return new Response(JSON.stringify({ id: 'published-1' }), { status: 200 });
+    }
+    if (url.includes('fields=status_code')) {
+      return new Response(JSON.stringify({ status_code: 'FINISHED' }), { status: 200 });
+    }
+    return new Response(JSON.stringify({ id: 'container-1' }), { status: 200 });
+  }) as typeof fetch;
+
+  const result = await publishSocial({
+    payload: fakePayload(),
+    channel: 'instagramPost',
+    rendered: { caption: 'Helena' },
+    images: [
+      {
+        url: 'https://example.com/coat.jpg',
+        providerUrl: 'https://example.com/coat.jpg',
+        alt: 'A wool coat',
+        source: 'Item image',
+      },
+    ],
+    origin: 'https://example.com',
+    connection: {
+      id: 'meta-1',
+      accessToken: 'USER_TOKEN',
+      selected: { pageId: 'page-1', instagramId: 'ig-1' },
+      accounts: [
+        { kind: 'facebookPage', remoteId: 'page-1', name: 'Page', accessToken: 'PAGE_TOKEN' },
+        { kind: 'instagram', remoteId: 'ig-1', name: 'Instagram', parentId: 'page-1' },
+      ],
+    },
+  });
+
+  assert.equal(result.remoteId, 'published-1');
+  const container = calls.find((call) => call.body.includes('image_url'));
+  assert.match(container?.body ?? '', /PAGE_TOKEN/);
+  for (const call of calls) {
+    assert.equal(call.url.includes('USER_TOKEN'), false);
+    assert.equal(call.body.includes('USER_TOKEN'), false);
+  }
+});
+
+test('Facebook links use a single feed call with the image as its picture', async (t) => {
+  const originalMode = process.env.SOCIAL_MODE;
+  const originalFetch = globalThis.fetch;
+  process.env.SOCIAL_MODE = 'live';
+  t.after(() => {
+    process.env.SOCIAL_MODE = originalMode;
+    globalThis.fetch = originalFetch;
+  });
+
+  const calls: Array<{ url: string; body: string }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), body: String(init?.body ?? '') });
+    return new Response(JSON.stringify({ id: 'page-1_123' }), { status: 200 });
+  }) as typeof fetch;
+
+  const result = await publishSocial({
+    payload: fakePayload(),
+    channel: 'facebookPost',
+    rendered: { heading: 'A coat', body: 'Now in the shop', link: 'https://example.com/coat' },
+    images: [
+      {
+        url: 'https://example.com/coat.jpg',
+        providerUrl: 'https://example.com/coat.jpg',
+        alt: 'A wool coat',
+        source: 'Item image',
+      },
+    ],
+    origin: 'https://example.com',
+    connection: {
+      id: 'meta-1',
+      accessToken: 'USER_TOKEN',
+      selected: { pageId: 'page-1' },
+      accounts: [
+        { kind: 'facebookPage', remoteId: 'page-1', name: 'Page', accessToken: 'PAGE_TOKEN' },
+      ],
+    },
+  });
+
+  assert.equal(result.remoteId, 'page-1_123');
+  assert.equal(calls.length, 1);
+  assert.match(calls[0]?.url ?? '', /page-1\/feed/);
+  const body = JSON.parse(calls[0]?.body ?? '{}');
+  assert.equal(body.link, 'https://example.com/coat');
+  assert.equal(body.picture, 'https://example.com/coat.jpg');
+  assert.equal(body.attached_media, undefined);
+  assert.equal(body.access_token, 'PAGE_TOKEN');
+
+  calls.length = 0;
+  await publishSocial({
+    payload: fakePayload(),
+    channel: 'facebookPost',
+    rendered: { heading: 'A coat', body: 'Now in the shop' },
+    images: [
+      {
+        url: 'https://example.com/coat.jpg',
+        providerUrl: 'https://example.com/coat.jpg',
+        alt: 'A wool coat',
+        source: 'Item image',
+      },
+    ],
+    origin: 'https://example.com',
+    connection: {
+      id: 'meta-1',
+      accessToken: 'USER_TOKEN',
+      selected: { pageId: 'page-1' },
+      accounts: [
+        { kind: 'facebookPage', remoteId: 'page-1', name: 'Page', accessToken: 'PAGE_TOKEN' },
+      ],
+    },
+  });
+  assert.match(calls[0]?.url ?? '', /page-1\/photos/);
+  const photo = JSON.parse(calls[0]?.body ?? '{}');
+  assert.equal(photo.caption, 'A coat\n\nNow in the shop');
+  assert.equal(photo.message, undefined);
+});
+
+test('LinkedIn images use the versioned REST upload and posts endpoints', async (t) => {
+  const originalMode = process.env.SOCIAL_MODE;
+  const originalFetch = globalThis.fetch;
+  process.env.SOCIAL_MODE = 'live';
+  t.after(() => {
+    process.env.SOCIAL_MODE = originalMode;
+    globalThis.fetch = originalFetch;
+  });
+
+  const calls: Array<{ url: string; body: string; headers: Record<string, string> }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const body =
+      typeof init?.body === 'string'
+        ? init.body
+        : init?.body instanceof Uint8Array || init?.body instanceof ArrayBuffer
+          ? 'binary'
+          : '';
+    calls.push({ url, body, headers: (init?.headers ?? {}) as Record<string, string> });
+    if (url.includes('/rest/images?action=initializeUpload')) {
+      return new Response(
+        JSON.stringify({
+          value: { uploadUrl: 'linkedin.com/dms-uploads/image', image: 'urn:li:image:1' },
+        }),
+        { status: 200 },
+      );
+    }
+    if (url === 'https://linkedin.com/dms-uploads/image') {
+      return new Response(null, { status: 201 });
+    }
+    if (url.includes('/rest/images/urn%3Ali%3Aimage%3A1')) {
+      return new Response(JSON.stringify({ status: 'AVAILABLE' }), { status: 200 });
+    }
+    if (url === 'https://example.com/coat.jpg') {
+      return new Response('jpeg', { status: 200, headers: { 'content-type': 'image/jpeg' } });
+    }
+    if (url.includes('/rest/posts')) {
+      return new Response('{}', { status: 201, headers: { 'x-restli-id': 'urn:li:share:1' } });
+    }
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch;
+
+  const result = await publishSocial({
+    payload: fakePayload(),
+    channel: 'linkedinFeed',
+    rendered: { commentary: 'Q3 (up 40%) #coats' },
+    images: [
+      {
+        url: 'https://example.com/coat.jpg',
+        providerUrl: 'https://example.com/coat.jpg',
+        alt: 'A wool coat',
+        source: 'Item image',
+      },
+    ],
+    origin: 'https://example.com',
+    connection: {
+      id: 'linkedin-1',
+      accessToken: 'TOKEN',
+      selected: { linkedinUrn: 'urn:li:organization:1', linkedinKind: 'organization' },
+      accounts: [],
+    },
+  });
+
+  assert.equal(result.remoteId, 'urn:li:share:1');
+  const initialize = calls.find((call) => call.url.includes('/rest/images'));
+  assert.deepEqual(JSON.parse(initialize?.body ?? '{}'), {
+    initializeUploadRequest: { owner: 'urn:li:organization:1' },
+  });
+  assert.equal(initialize?.headers['Linkedin-Version'] !== undefined, true);
+  const upload = calls.find((call) => call.url === 'https://linkedin.com/dms-uploads/image');
+  assert.equal(upload?.headers['Content-Type'], 'image/jpeg');
+  assert.ok(calls.some((call) => call.url.includes('/rest/images/urn%3Ali%3Aimage%3A1')));
+  const publish = calls.find((call) => call.url.endsWith('/rest/posts'));
+  const payload = JSON.parse(publish?.body ?? '{}');
+  assert.equal(payload.author, 'urn:li:organization:1');
+  assert.equal(payload.commentary, 'Q3 \\(up 40%\\) #coats');
+  assert.equal(payload.distribution.feedDistribution, 'MAIN_FEED');
+  assert.equal(payload.content.media.id, 'urn:li:image:1');
+  assert.equal(payload.content.media.altText, 'A wool coat');
+});
+
+test('an expired LinkedIn token is refreshed and stored before publishing', async (t) => {
+  const originalMode = process.env.SOCIAL_MODE;
+  const originalFetch = globalThis.fetch;
+  process.env.SOCIAL_MODE = 'live';
+  t.after(() => {
+    process.env.SOCIAL_MODE = originalMode;
+    globalThis.fetch = originalFetch;
+  });
+
+  const updates: Array<Record<string, unknown>> = [];
+  const calls: Array<{ url: string; body: string; authorization?: string }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    const headers = (init?.headers ?? {}) as Record<string, string>;
+    const body =
+      typeof init?.body === 'string'
+        ? init.body
+        : init?.body instanceof URLSearchParams
+          ? init.body.toString()
+          : '';
+    calls.push({
+      url,
+      body,
+      authorization: headers.Authorization,
+    });
+    if (url.includes('oauth/v2/accessToken')) {
+      return new Response(
+        JSON.stringify({ access_token: 'REFRESHED', expires_in: 3600, refresh_token: 'ROTATED' }),
+        { status: 200 },
+      );
+    }
+    if (url.includes('/rest/posts')) {
+      return new Response('{}', { status: 201, headers: { 'x-restli-id': 'urn:li:share:1' } });
+    }
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch;
+
+  const result = await publishSocial({
+    payload: fakePayload({
+      update: async ({ data }: { data: Record<string, unknown> }) => {
+        updates.push(data);
+        return data;
+      },
+    }),
+    channel: 'linkedinFeed',
+    rendered: { commentary: 'A new coat' },
+    images: [],
+    origin: 'https://example.com',
+    connection: {
+      id: 'linkedin-1',
+      accessToken: 'OLD_TOKEN',
+      refreshToken: 'REFRESH_TOKEN',
+      expiresAt: new Date(Date.now() - 60_000).toISOString(),
+      selected: { linkedinUrn: 'urn:li:organization:1', linkedinKind: 'organization' },
+      accounts: [],
+    },
+  });
+
+  assert.equal(result.remoteId, 'urn:li:share:1');
+  const refresh = calls.find((call) => call.url.includes('oauth/v2/accessToken'));
+  assert.match(refresh?.body ?? '', /refresh_token=REFRESH_TOKEN/);
+  const publish = calls.find((call) => call.url.includes('/rest/posts'));
+  assert.equal(publish?.authorization, 'Bearer REFRESHED');
+  assert.equal(updates.length, 1);
+  assert.equal(typeof updates[0]?.accessToken, 'string');
+  assert.notEqual(updates[0]?.accessToken, 'REFRESHED');
+  assert.notEqual(updates[0]?.refreshToken, 'ROTATED');
 });
 
 test('email rendering resolves tokens, escapes values and wraps the branded shell', async () => {

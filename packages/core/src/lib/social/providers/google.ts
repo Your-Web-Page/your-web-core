@@ -1,6 +1,8 @@
 /** Google Business Profile v4 adapters. */
 import { isMockMode } from '../crypto.js';
 import { updateConnectionTokens } from '../connections.js';
+import { googlePhotoCategory } from '../google-categories.js';
+import { oauthCredentials } from './oauth.js';
 import type { SocialPublishResult } from '../types.js';
 import { postJson } from './http.js';
 import {
@@ -24,9 +26,13 @@ async function googleAccessToken(context: SocialProviderContext): Promise<string
     });
   }
 
+  const { clientId, clientSecret } = oauthCredentials('google');
+  if (!clientId || !clientSecret) {
+    throw new SocialProviderError('Set GOOGLE_CLIENT_ID and GOOGLE_CLIENT_SECRET first.');
+  }
   const form = new URLSearchParams({
-    client_id: (process.env.GOOGLE_CLIENT_ID ?? '').trim(),
-    client_secret: (process.env.GOOGLE_CLIENT_SECRET ?? '').trim(),
+    client_id: clientId,
+    client_secret: clientSecret,
     refresh_token: context.connection.refreshToken,
     grant_type: 'refresh_token',
   });
@@ -41,7 +47,6 @@ async function googleAccessToken(context: SocialProviderContext): Promise<string
   } catch {
     throw new SocialProviderError('Google did not answer the token refresh.', {
       retryable: true,
-      unknownOutcome: true,
     });
   }
   const body = (await response.json().catch(() => null)) as
@@ -50,7 +55,10 @@ async function googleAccessToken(context: SocialProviderContext): Promise<string
   if (!response.ok || !body?.access_token) {
     throw new SocialProviderError(
       `Google token refresh failed: ${body?.error ?? response.statusText}`,
-      { needsReconnect: response.status === 400 || response.status === 401 },
+      {
+        needsReconnect: response.status === 400 || response.status === 401,
+        retryable: response.status >= 500 || response.status === 429,
+      },
     );
   }
   const expiresAt = body.expires_in
@@ -130,7 +138,7 @@ async function googlePhoto(context: SocialProviderContext): Promise<SocialPublis
   const { accountId, locationId } = googleLocation(context);
   const image = context.images[0];
   if (!image) throw new SocialProviderError('A Google photo needs an image.');
-  const category = String(context.rendered.category ?? 'OTHER');
+  const category = googlePhotoCategory(context.rendered.category);
 
   if (isMockMode()) {
     return {

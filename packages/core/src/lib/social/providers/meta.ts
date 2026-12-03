@@ -24,10 +24,16 @@ function facebookPage(context: SocialProviderContext) {
       needsReconnect: true,
     });
   }
+  if (!page.accessToken && !isMockMode()) {
+    throw new SocialProviderError(
+      'The selected Facebook Page has no Page token. Reconnect Meta in Settings.',
+      { needsReconnect: true },
+    );
+  }
   return { pageId, token: page.accessToken || context.connection.accessToken };
 }
 
-/** The selected Instagram professional account. */
+/** The selected Instagram professional account and its Page token. */
 function instagramAccount(context: SocialProviderContext) {
   const instagramId = context.connection.selected.instagramId;
   const account = context.connection.accounts.find(
@@ -38,7 +44,22 @@ function instagramAccount(context: SocialProviderContext) {
       'Choose a linked Instagram professional account in Settings before publishing.',
     );
   }
-  return { instagramId, account };
+  if (isMockMode()) {
+    return { instagramId, account, token: context.connection.accessToken };
+  }
+  // Instagram publishing uses the Facebook Page's access token, not the user
+  // token that discovered the accounts. Meta rejects content publishing with
+  // a user token even when the account is linked.
+  const page = context.connection.accounts.find(
+    (entry) => entry.kind === 'facebookPage' && entry.remoteId === account.parentId,
+  );
+  if (!page?.accessToken) {
+    throw new SocialProviderError(
+      'Reconnect Meta in Settings so the Instagram account has its Page token.',
+      { needsReconnect: true },
+    );
+  }
+  return { instagramId, account, token: page.accessToken };
 }
 
 /** The JPEG rendition the provider should fetch. */
@@ -64,6 +85,42 @@ async function facebookPost(context: SocialProviderContext): Promise<SocialPubli
       remoteId: `mock-fb-post-${pageId}-${Date.now()}`,
       remoteUrl: 'https://www.facebook.com/',
       response: { mock: true, images: context.images.length },
+    };
+  }
+
+  // One image is the common case. A plain photo publishes through /photos in
+  // one call. When a link is present, /feed attaches the picture to the link
+  // post instead of mixing an uploaded photo with a link.
+  const single = context.images[0];
+  if (single && context.images.length === 1 && context.rendered.link) {
+    const result = await postJson(`${GRAPH()}/${pageId}/feed`, {
+      message: facebookMessage(context),
+      link: context.rendered.link,
+      picture: imageUrl(single),
+      access_token: token,
+    });
+    const remoteId = String(result.body?.id ?? '');
+    if (!remoteId) throw new SocialProviderError('Facebook did not return a post id.');
+    return {
+      remoteId,
+      remoteUrl: `https://www.facebook.com/${remoteId}`,
+      response: { id: remoteId, media: 'link-picture' },
+    };
+  }
+  if (single && context.images.length === 1) {
+    const photo = await postJson(`${GRAPH()}/${pageId}/photos`, {
+      url: imageUrl(single),
+      caption: facebookMessage(context),
+      published: true,
+      access_token: token,
+    });
+    const photoId = String(photo.body?.id ?? '');
+    const remoteId = String(photo.body?.post_id ?? photoId);
+    if (!remoteId) throw new SocialProviderError('Facebook did not return a post id.');
+    return {
+      remoteId,
+      remoteUrl: `https://www.facebook.com/${remoteId}`,
+      response: { id: remoteId, photo: photoId, media: 1 },
     };
   }
 
@@ -154,7 +211,7 @@ async function waitForInstagramContainer(
 
 /** Instagram feed post, one image. */
 async function instagramPost(context: SocialProviderContext): Promise<SocialPublishResult> {
-  const { instagramId } = instagramAccount(context);
+  const { instagramId, token } = instagramAccount(context);
   const image = context.images[0];
   if (!image) throw new SocialProviderError('Instagram requires an image.');
   if (isMockMode()) {
@@ -169,15 +226,15 @@ async function instagramPost(context: SocialProviderContext): Promise<SocialPubl
   const container = await postJson(`${GRAPH()}/${instagramId}/media`, {
     image_url: imageUrl(image),
     caption,
-    access_token: context.connection.accessToken,
+    access_token: token,
   });
   const creationId = String(container.body?.id ?? '');
 
   if (!creationId) throw new SocialProviderError('Instagram did not return a media container.');
-  await waitForInstagramContainer(creationId, context.connection.accessToken);
+  await waitForInstagramContainer(creationId, token);
   const published = await postJson(`${GRAPH()}/${instagramId}/media_publish`, {
     creation_id: creationId,
-    access_token: context.connection.accessToken,
+    access_token: token,
   });
   const remoteId = String(published.body?.id ?? '');
   if (!remoteId) throw new SocialProviderError('Instagram did not return a published media id.');
@@ -190,7 +247,7 @@ async function instagramPost(context: SocialProviderContext): Promise<SocialPubl
 
 /** Instagram story, one image. */
 async function instagramStory(context: SocialProviderContext): Promise<SocialPublishResult> {
-  const { instagramId } = instagramAccount(context);
+  const { instagramId, token } = instagramAccount(context);
   const image = context.images[0];
   if (!image) throw new SocialProviderError('An Instagram story requires an image.');
   if (isMockMode()) {
@@ -204,14 +261,14 @@ async function instagramStory(context: SocialProviderContext): Promise<SocialPub
   const container = await postJson(`${GRAPH()}/${instagramId}/media`, {
     media_type: 'STORIES',
     image_url: imageUrl(image),
-    access_token: context.connection.accessToken,
+    access_token: token,
   });
   const creationId = String(container.body?.id ?? '');
   if (!creationId) throw new SocialProviderError('Instagram did not return a story container.');
-  await waitForInstagramContainer(creationId, context.connection.accessToken);
+  await waitForInstagramContainer(creationId, token);
   const published = await postJson(`${GRAPH()}/${instagramId}/media_publish`, {
     creation_id: creationId,
-    access_token: context.connection.accessToken,
+    access_token: token,
   });
   return {
     remoteId: String(published.body?.id ?? creationId),

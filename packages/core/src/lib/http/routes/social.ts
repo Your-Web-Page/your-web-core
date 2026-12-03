@@ -17,7 +17,7 @@ import {
   type SocialChannelKey,
   type SocialProvider,
 } from '../../social/types.js';
-import { socialCallbackUrl, authorizationUrl, exchangeCode, missingCredentials, mockConnection, providerUsesPkce } from '../../social/providers/oauth.js';
+import { socialCallbackUrl, authorizationUrl, exchangeCode, missingCredentials, mockConnection, providerIsConfigured, providerUsesPkce } from '../../social/providers/oauth.js';
 import { createOAuthState, consumeOAuthState } from '../../social/oauth-state.js';
 import {
   disconnectProvider,
@@ -40,10 +40,12 @@ import { findSocialPost, listSocialPosts, documentTitle } from '../../social/pos
 import { queueSocialPost } from '../../social/jobs.js';
 import { publishEmail } from '../../social/providers/email.js';
 import { socialOrigin, isPublicImageUrl } from '../../social/images.js';
+import { missingEmailSettings } from '../../../payload/plugins/email.js';
 import {
   escapeHtml,
 } from '../../posts/html.js';
 import {
+  hasSocialKey,
   isMockMode,
   verifyMediaSignature,
   verifyUnsubscribeToken,
@@ -163,9 +165,20 @@ function callbacks(origin: string): Record<string, string> {
 async function adminState(payload: Payload, origin: string): Promise<SocialAdminState> {
   const settings = await getSocialSettings(payload, getSocialSite());
   const connections = await publicConnections(payload);
+  const missingEmail = missingEmailSettings();
   return {
     mock: isMockMode(),
+    tokenKey: hasSocialKey(),
+    emailReady: { configured: missingEmail.length === 0, missing: missingEmail },
     callbacks: callbacks(origin),
+    providers: {
+      meta: { configured: providerIsConfigured('meta'), missing: missingCredentials('meta') },
+      google: { configured: providerIsConfigured('google'), missing: missingCredentials('google') },
+      linkedin: {
+        configured: providerIsConfigured('linkedin'),
+        missing: missingCredentials('linkedin'),
+      },
+    },
     connections,
     channels: settings.channels,
     email: settings.email,
