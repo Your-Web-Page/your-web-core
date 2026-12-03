@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.33.2
+
+### Patch Changes
+
+- [`5ef79ef`](https://github.com/Your-Web-Page/your-web-core/commit/5ef79ef5bae2fa5b7a9cf87f8f6e6895825aa78c) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Keep the Site tools CSV and health links on core's fixed `/api/core` dispatcher when a site changes Payload's own API route, and clarify that the existing Form Submissions sidebar entry is separate from the new tools.
+
 ## 0.33.1
 
 ### Patch Changes
