@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.32.1
+
+### Patch Changes
+
+- [`8a7028e`](https://github.com/Your-Web-Page/your-web-core/commit/8a7028eafe737bd0be29c1fe34a9bbb846e891d2) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Rename the webhook delivery collection field to avoid Mongoose's reserved `collection` schema path and keep delivery records clean.
+
 ## 0.32.0
 
 ### Minor Changes
