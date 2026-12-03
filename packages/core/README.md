@@ -47,7 +47,8 @@ must be registered in `collections`, or `createPayloadConfig` throws before the
 app starts.
 
 `createPayloadConfig` supplies the shared system schema (media, macros, forms,
-users), Navigation, Footer, plugins, uploads, jobs, generated-types path and
+users, newsletter subscribers, webhooks and delivery history), Navigation,
+Footer, the Site tools page, plugins, uploads, jobs, generated-types path and
 startup migrations. It also supplies the admin title, default auth collection, timezone
 choices, live-preview wiring, the admin import map and the standard admin
 components; sites add their icons, brand components, database adapter,
@@ -171,6 +172,12 @@ routable by URL but hidden from the sidebar, and core adds no custom sidebar
 links for these features. Opening **Site tools** gives editors the inbox,
 subscriber list, webhook destinations, delivery log, announcement settings,
 health check and both CSV downloads without changing their existing navigation.
+
+Version 0.33.0 removed the `coreAdminComponents.exportSubmissions` sidebar
+component and its `afterNavLinks` entry. A site that appended that component
+itself should remove the entry; the same downloads are linked from **Site
+tools** and remain available at `/api/core/forms/export` and
+`/api/core/newsletter/export`.
 
 - **Newsletter double opt-in.** The `newsletter-subscribers` collection is
   admin-only. `POST /api/core/newsletter/subscribe` records consent and sends a
