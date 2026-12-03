@@ -27,6 +27,8 @@ export interface VisualEditingSelection {
 /** Messages the preview sends to the admin. */
 export type PreviewMessage =
   | { source: typeof VISUAL_EDITING_SOURCE; type: 'ready' }
+  /** Ask the standalone editor to close, so it can guard unsaved edits. */
+  | { source: typeof VISUAL_EDITING_SOURCE; type: 'close-request' }
   | {
       source: typeof VISUAL_EDITING_SOURCE;
       type: 'select';
@@ -36,7 +38,17 @@ export type PreviewMessage =
 /** Messages the admin sends to the preview. */
 export type AdminMessage =
   | { source: typeof VISUAL_EDITING_SOURCE; type: 'init'; enabled: boolean }
-  | { source: typeof VISUAL_EDITING_SOURCE; type: 'active'; key: string | null };
+  | { source: typeof VISUAL_EDITING_SOURCE; type: 'active'; key: string | null }
+  /** The standalone editor is mounted and can accept a close request. */
+  | { source: typeof VISUAL_EDITING_SOURCE; type: 'editor-ready' }
+  /** The standalone editor's natural content height, for a compact popup. */
+  | { source: typeof VISUAL_EDITING_SOURCE; type: 'editor-size'; height: number }
+  /** The document was saved from the inline editor. */
+  | { source: typeof VISUAL_EDITING_SOURCE; type: 'saved' }
+  /** Whether the standalone editor has unsaved form changes. */
+  | { source: typeof VISUAL_EDITING_SOURCE; type: 'dirty'; dirty: boolean }
+  /** The inline editor closed without saving. */
+  | { source: typeof VISUAL_EDITING_SOURCE; type: 'closed' };
 
 /** Type guard for a message that belongs to this protocol. */
 export function isVisualEditingMessage(data: unknown): data is PreviewMessage | AdminMessage {
@@ -45,9 +57,15 @@ export function isVisualEditingMessage(data: unknown): data is PreviewMessage | 
   return (
     message.source === VISUAL_EDITING_SOURCE &&
     (message.type === 'ready' ||
+      message.type === 'close-request' ||
       message.type === 'select' ||
       message.type === 'init' ||
-      message.type === 'active')
+      message.type === 'active' ||
+      message.type === 'editor-ready' ||
+      message.type === 'editor-size' ||
+      message.type === 'saved' ||
+      message.type === 'dirty' ||
+      message.type === 'closed')
   );
 }
 

@@ -1,5 +1,13 @@
 # @your-web-page/yourweb-core
 
+## 0.26.0
+
+### Minor Changes
+
+- Make live-preview click-to-edit work outside the admin and open fully.
+
+  The preview runtime now falls back to a standalone mode when no admin window answers, so the site's own `/preview` page can open the editor instead of ignoring clicks. The admin bridge opens a compact centered editor (not the side drawer or a full-screen takeover), accepts field-level selections, supports right-click for the whole block, and can auto-open from `visualEdit*` URL params when the site hosts the admin editor in an iframe. A host that cannot show the admin chrome can keep the iframe hidden behind its own loading card until the editor announces it is ready. Collection detail pages mark their root document fields with a `document` selection, so a service, project or post opens the right document record. Saving from the editor writes the document, uses the publish action only when the document is published and the user may publish, prompts before discarding unsaved edits, and tells the preview to refresh.
+
 ## 0.25.2
 
 ### Patch Changes

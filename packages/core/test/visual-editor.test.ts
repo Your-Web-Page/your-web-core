@@ -12,6 +12,7 @@ import {
 import {
   blockFieldPermissions,
   fieldPermissionsAtPath,
+  fieldPermissionsForScope,
   resolveBlockTarget,
   resolveDrawerPermissions,
 } from '../src/lib/visual-editor/resolve-block-target';
@@ -66,6 +67,17 @@ test('the protocol ignores unrelated window messages', () => {
     isVisualEditingMessage({ source: VISUAL_EDITING_SOURCE, type: 'init', enabled: true }),
     true,
   );
+  assert.equal(isVisualEditingMessage({ source: VISUAL_EDITING_SOURCE, type: 'saved' }), true);
+  assert.equal(
+    isVisualEditingMessage({ source: VISUAL_EDITING_SOURCE, type: 'editor-ready' }),
+    true,
+  );
+  assert.equal(
+    isVisualEditingMessage({ source: VISUAL_EDITING_SOURCE, type: 'editor-size', height: 360 }),
+    true,
+  );
+  assert.equal(isVisualEditingMessage({ source: VISUAL_EDITING_SOURCE, type: 'close-request' }), true);
+  assert.equal(isVisualEditingMessage({ source: VISUAL_EDITING_SOURCE, type: 'closed' }), true);
   assert.equal(selectionKey({ field: 'layout', index: 3 }), 'layout.3');
 });
 
@@ -90,6 +102,20 @@ const fields = [
         slug: 'content',
         fields: [{ name: 'content', type: 'richText' }],
       },
+      {
+        slug: 'cta',
+        labels: { singular: 'Call to action' },
+        fields: [
+          {
+            type: 'collapsible',
+            label: 'Supporting copy',
+            fields: [
+              { name: 'eyebrow', type: 'text' },
+              { name: 'text', type: 'textarea' },
+            ],
+          },
+        ],
+      },
     ],
   },
   {
@@ -103,6 +129,7 @@ const fields = [
       },
     ],
   },
+  { name: 'id', type: 'text' },
 ] as any;
 
 test('a picked block resolves to the row and schema path Payload renders', () => {
@@ -151,6 +178,53 @@ test('a field inside a block narrows the drawer and nested blocks keep their gro
   assert.equal(nested.fieldName, 'layout');
   assert.equal(nested.parentPath, 'sections.layout.2');
   assert.equal(nested.parentSchemaPath, 'pages.sections.layout.cta');
+});
+
+test('a field inside a collapsible resolves to that field', () => {
+  const nested = resolveBlockTarget(
+    fields,
+    { field: 'layout', index: 0, blockType: 'cta', fieldName: 'text' },
+    'pages',
+  );
+  assert.ok(nested);
+  assert.deepEqual(
+    nested.fields.map((field) => (field as { name?: string }).name),
+    ['text'],
+  );
+  assert.equal(nested.label, 'Text in Call to action');
+  // The collapsible has no name, so its values and permissions stay on the
+  // block row; no extra scope is involved.
+  assert.equal(nested.permissionsScope, undefined);
+});
+
+test('a document detail field resolves against the root document form', () => {
+  const target = resolveBlockTarget(
+    fields,
+    { field: 'document', index: 0, blockType: 'posts', fieldName: 'title' },
+    'posts',
+  );
+  assert.ok(target);
+  assert.equal(target.fieldPath, '');
+  assert.equal(target.parentPath, '');
+  assert.equal(target.parentSchemaPath, 'posts');
+  assert.equal(target.label, 'Title in Posts');
+  assert.deepEqual(
+    target.fields.map((field) => (field as { name?: string }).name),
+    ['title'],
+  );
+
+  const whole = resolveBlockTarget(fields, { field: 'document', index: 0, blockType: 'posts' }, 'posts');
+  // The document editor omits Payload's own bookkeeping fields.
+  assert.equal(whole?.fields.length, fields.length - 1);
+  assert.ok(!whole?.fields.some((field) => (field as { name?: string }).name === 'id'));
+  assert.equal(
+    resolveBlockTarget(
+      fields,
+      { field: 'document', index: 0, blockType: 'posts', fieldName: 'missing' },
+      'posts',
+    ),
+    null,
+  );
 });
 
 test('the drawer renders the clicked block under its own field permissions', () => {
@@ -232,6 +306,26 @@ test('the drawer tells loading, ready and denied apart', () => {
   assert.deepEqual(resolveDrawerPermissions({ fields: { layout: false } }, 'layout', 'hero'), {
     status: 'denied',
   });
+
+  // Detail pages render the document's root fields, not a block row.
+  assert.deepEqual(resolveDrawerPermissions({ fields: true }, '', 'posts'), {
+    status: 'ready',
+    permissions: true,
+  });
+  assert.deepEqual(resolveDrawerPermissions({ fields: { title: true } }, '', 'posts'), {
+    status: 'ready',
+    permissions: { title: true },
+  });
+  assert.deepEqual(resolveDrawerPermissions({ fields: {} }, '', 'posts'), { status: 'denied' });
+});
+
+test('scoped permissions render a named container\'s children', () => {
+  const permissions = { group: { fields: { text: { read: true, update: true } } } };
+  assert.deepEqual(fieldPermissionsForScope(permissions, 'group'), {
+    text: { read: true, update: true },
+  });
+  assert.equal(fieldPermissionsForScope(permissions, 'missing'), permissions);
+  assert.equal(fieldPermissionsForScope(true, 'group'), true);
 });
 
 function fakeElement(attributes: Record<string, string | null>): HTMLElement {

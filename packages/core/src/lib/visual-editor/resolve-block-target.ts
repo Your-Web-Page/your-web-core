@@ -38,6 +38,12 @@ export interface ResolvedBlockTarget {
   fields: ClientField[];
   /** Drawer title. */
   label: string;
+  /**
+   * Layout-only container (collapsible/row/tabs) whose children are rendered.
+   * Payload stores those children's values on the block row and nests their
+   * field permissions under this container, so the editor needs both.
+   */
+  permissionsScope?: string;
 }
 
 /** Humanize a machine name the way the admin labels do. */
@@ -65,6 +71,30 @@ function findNamedField(fields: FieldShape[], name: string): FieldShape | null {
     if ((field.type === 'collapsible' || field.type === 'row') && Array.isArray(field.fields)) {
       const nested = findNamedField(field.fields, name);
       if (nested) return nested;
+    }
+  }
+  return null;
+}
+
+/** Find a field inside layout-only containers, with its top-level container. */
+function findLayoutField(
+  fields: FieldShape[],
+  name: string,
+): { field: FieldShape; container: FieldShape } | null {
+  for (const field of fields) {
+    if (!field) continue;
+    if (field.name === name) return { field, container: field };
+    if ((field.type === 'collapsible' || field.type === 'row') && Array.isArray(field.fields)) {
+      const nested = findLayoutField(field.fields, name);
+      if (nested) return { field: nested.field, container: field };
+    }
+    if (field.type === 'tabs' && Array.isArray(field.tabs)) {
+      for (const tab of field.tabs) {
+        if (!tab.name && Array.isArray(tab.fields)) {
+          const nested = findLayoutField(tab.fields, name);
+          if (nested) return { field: nested.field, container: field };
+        }
+      }
     }
   }
   return null;
@@ -115,6 +145,42 @@ export function resolveBlockTarget(
   if (!field || !blockType) return null;
   if (!Number.isInteger(index) || index < 0) return null;
 
+  // Collection detail pages edit a document's own fields (title, excerpt,
+  // body, image) rather than a block row. The same drawer can render those
+  // root fields against the open form with an empty parent path.
+  if (field === 'document') {
+    const rootFields = fields as FieldShape[];
+    const picked = fieldName ? findNamedField(rootFields, fieldName) : null;
+    if (fieldName && !picked) return null;
+    // Payload adds its own bookkeeping fields to the client config. A whole
+    // document editor should show the editor's content, not ids, timestamps or
+    // the status field that the Save action already controls.
+    const systemFields = new Set([
+      'id',
+      'createdAt',
+      'updatedAt',
+      'createdBy',
+      'updatedBy',
+      '_status',
+    ]);
+    const contentFields = rootFields.filter(
+      (candidate) => !candidate.name || !systemFields.has(candidate.name),
+    );
+    const targetFields = (picked ? [picked] : contentFields) as ClientField[];
+    if (!targetFields.length) return null;
+    return {
+      fieldPath: '',
+      fieldName: 'document',
+      blockType,
+      parentPath: '',
+      parentSchemaPath: schemaRoot,
+      fields: targetFields,
+      label: fieldName
+        ? `${humanizeName(fieldName)} in ${humanizeName(blockType)}`
+        : humanizeName(blockType),
+    };
+  }
+
   const blocksField = findBlocksField(fields as FieldShape[], field);
   if (!blocksField) return null;
 
@@ -122,9 +188,14 @@ export function resolveBlockTarget(
   if (!block) return null;
 
   const blockFields = (block.fields ?? []) as ClientField[];
-  const narrowed = fieldName
-    ? blockFields.filter((candidate) => (candidate as FieldShape).name === fieldName)
-    : blockFields;
+  const picked = fieldName
+    ? findLayoutField(block.fields as FieldShape[] | undefined ?? [], fieldName)
+    : null;
+  if (fieldName && !picked) return null;
+  // A field in a collapsible/row is stored directly on the block row (those
+  // containers do not add a path segment), so it can be rendered by itself
+  // against the block row and its normal field permissions.
+  const narrowed = picked ? [picked.field as ClientField] : blockFields;
   if (!narrowed.length) return null;
 
   const fieldNameOnly = field.split('.').filter(Boolean).pop() ?? field;
@@ -139,10 +210,35 @@ export function resolveBlockTarget(
     parentPath: `${field}.${index}`,
     parentSchemaPath: `${schemaPrefix}.${fieldNameOnly}.${blockType}`,
     fields: narrowed,
+    ...(picked && picked.container !== picked.field && picked.container.name
+      ? { permissionsScope: picked.container.name }
+      : {}),
     label: fieldName
       ? `${humanizeName(fieldName)} in ${blockLabel(block)}`
       : blockLabel(block),
   };
+}
+
+/**
+ * Field permissions for the fields the editor renders.
+ *
+ * A container's children are nested under its own `fields` map; when Payload
+ * sanitizes everything to `true`, or a field really is top-level, the block
+ * map is already the right shape.
+ */
+export function fieldPermissionsForScope(
+  permissions: BlockFieldPermissions,
+  scope?: string,
+): BlockFieldPermissions {
+  if (!scope || permissions === true) return permissions;
+  const entry = permissions[scope];
+  if (entry === true) return true;
+  if (entry && typeof entry === 'object' && 'fields' in entry) {
+    const nested = (entry as { fields?: unknown }).fields;
+    if (nested === true) return true;
+    if (nested && typeof nested === 'object') return nested as Record<string, unknown>;
+  }
+  return permissions;
 }
 
 /**
@@ -252,6 +348,14 @@ export function resolveDrawerPermissions(
   blockType: string,
 ): DrawerPermissions {
   if (!docPermissions) return { status: 'loading' };
+  if (!fieldPath) {
+    const root = docPermissions.fields;
+    if (root === true) return { status: 'ready', permissions: true };
+    if (root && typeof root === 'object' && Object.keys(root).length) {
+      return { status: 'ready', permissions: root as BlockFieldPermissions };
+    }
+    return { status: 'denied' };
+  }
   const permissions = blockFieldPermissions(
     fieldPermissionsAtPath(docPermissions.fields, fieldPath),
     blockType,
