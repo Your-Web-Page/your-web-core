@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.31.0
+
+### Minor Changes
+
+- [`76da3fa`](https://github.com/Your-Web-Page/your-web-core/commit/76da3fa20dd2082090efb1b25e4f6bb896344a21) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Make live social publishing match the providers: Instagram publishes with the selected Page token, LinkedIn refreshes expiring tokens, escapes Little Text, polls image processing, and publishes through the versioned REST image/post API with current organization ACL discovery, Google photo categories use the real `ADDITIONAL`/`TEAMS` enum, Facebook uses one photo call or one picture link post, Meta refuses to save a connection when it cannot upgrade to a long-lived token, mock connections are blocked in live mode, and Settings reports exactly which provider and SMTP credentials are missing.
+
 ## 0.30.1
 
 ### Patch Changes
