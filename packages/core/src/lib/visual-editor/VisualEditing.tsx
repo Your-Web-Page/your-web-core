@@ -194,6 +194,47 @@ export function VisualEditing({
     }
   }, [active]);
 
+  // In preview a click picks content. Suppress text selection and native
+  // dragging inside editable blocks, so a click-drag cannot paint a highlight
+  // over the page instead of opening a block.
+  useEffect(() => {
+    if (!active || typeof document === 'undefined') return;
+    const style = document.createElement('style');
+    style.setAttribute('data-yourweb-visual-editing', '');
+    style.textContent =
+      '[data-pve-block], [data-pve-block] * { -webkit-user-select: none !important; user-select: none !important; -webkit-user-drag: none; }';
+    document.head.appendChild(style);
+
+    const inBlock = (target: EventTarget | null): boolean =>
+      target instanceof Element && Boolean(target.closest('[data-pve-block]'));
+    const preventDrag = (event: DragEvent) => {
+      if (inBlock(event.target)) event.preventDefault();
+    };
+    const preventSelectStart = (event: Event) => {
+      if (inBlock(event.target)) event.preventDefault();
+    };
+    document.addEventListener('dragstart', preventDrag, true);
+    document.addEventListener('selectstart', preventSelectStart, true);
+    return () => {
+      document.removeEventListener('dragstart', preventDrag, true);
+      document.removeEventListener('selectstart', preventSelectStart, true);
+      style.remove();
+    };
+  }, [active]);
+
+  // In the admin's live-preview iframe, key presses land in this document, so
+  // the admin window never hears Escape. Forward it to the bridge, which owns
+  // the editor modal and its save-on-close behaviour.
+  useEffect(() => {
+    if (!active || typeof window === 'undefined' || window.parent === window) return;
+    const handleKey = (event: KeyboardEvent) => {
+      if (event.key !== 'Escape' || event.defaultPrevented) return;
+      postToAdmin({ source: VISUAL_EDITING_SOURCE, type: 'close-request' });
+    };
+    document.addEventListener('keydown', handleKey);
+    return () => document.removeEventListener('keydown', handleKey);
+  }, [active, postToAdmin]);
+
   // Track the field under the pointer without re-rendering on every move.
   useEffect(() => {
     if (!active) return;

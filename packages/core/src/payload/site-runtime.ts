@@ -1,5 +1,10 @@
 /** Runtime description of the page collection and generated content groups. */
 import type { CollectionConfig, GlobalConfig } from 'payload';
+import {
+  enabledSocialChannels,
+  socialGlobalSlug,
+} from '../lib/social/channels.js';
+import type { SocialChannelKey, SocialGroupChannels } from '../lib/social/types.js';
 
 /** One landing-page global plus its child collection. */
 export interface GroupCollectionDefinition {
@@ -30,6 +35,11 @@ export interface GroupCollectionDefinition {
    * opts in by setting this on exactly one group.
    */
   feed?: boolean;
+  /**
+   * Social channels this group publishes to. Every channel defaults to off;
+   * a group with no block gets no social templates and no social action.
+   */
+  social?: SocialGroupChannels;
 }
 
 /** Resolved group used by routing, Settings, link fields and cache plans. */
@@ -45,6 +55,10 @@ export interface SiteGroup {
   detail: boolean;
   /** The group drives the news sitemap and RSS discovery entry. */
   feed: boolean;
+  /** Enabled social channels, in catalogue order. Empty means no social area. */
+  social: SocialChannelKey[];
+  /** The generated social template global for this group, when it has any. */
+  socialGlobalSlug?: string;
   /**
    * Taxonomy collection slugs declared for this group, in declared order.
    * Singular readers use the first. Undefined means the group did not declare
@@ -135,6 +149,10 @@ export function resolveGroup(definition: GroupCollectionDefinition): SiteGroup {
     defaultSlug: definition.slug ?? key,
     detail: hasDetailPages(definition.collection),
     feed: definition.feed === true,
+    social: enabledSocialChannels(definition.social),
+    ...(enabledSocialChannels(definition.social).length
+      ? { socialGlobalSlug: socialGlobalSlug(key) }
+      : {}),
     taxonomies,
     collection: definition.collection,
     page: definition.page,

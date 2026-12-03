@@ -22,6 +22,13 @@ export {
   type SiteDefinition,
 } from './site.js';
 export {
+  SOCIAL_CHANNELS,
+  type SocialChannelDefinition,
+  type SocialChannelKey,
+  type SocialGroupChannels,
+  type SocialSiteConfig,
+} from './lib/social/types.js';
+export {
   coreAdmin,
   coreAdminComponentDefaults,
   coreCollections,

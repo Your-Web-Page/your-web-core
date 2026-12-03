@@ -45,6 +45,12 @@ export type AdminMessage =
   | { source: typeof VISUAL_EDITING_SOURCE; type: 'editor-size'; height: number }
   /** The document was saved from the inline editor. */
   | { source: typeof VISUAL_EDITING_SOURCE; type: 'saved' }
+  /**
+   * Reload the preview page. The standalone editor is an iframe on that page,
+   * so only a full load reliably repaints the server-rendered blocks from the
+   * draft that was just written.
+   */
+  | { source: typeof VISUAL_EDITING_SOURCE; type: 'refresh' }
   /** Whether the standalone editor has unsaved form changes. */
   | { source: typeof VISUAL_EDITING_SOURCE; type: 'dirty'; dirty: boolean }
   /** The inline editor closed without saving. */
@@ -64,6 +70,7 @@ export function isVisualEditingMessage(data: unknown): data is PreviewMessage | 
       message.type === 'editor-ready' ||
       message.type === 'editor-size' ||
       message.type === 'saved' ||
+      message.type === 'refresh' ||
       message.type === 'dirty' ||
       message.type === 'closed')
   );

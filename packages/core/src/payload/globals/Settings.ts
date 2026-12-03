@@ -267,6 +267,20 @@ function settingsConfig(groups: SiteGroup[]): GlobalConfig {
             },
           ],
         },
+        {
+          label: 'Social publishing',
+          fields: [
+            {
+              name: 'socialPublishing',
+              type: 'ui',
+              admin: {
+                components: {
+                  Field: coreAdminComponents.socialSettings,
+                },
+              },
+            },
+          ],
+        },
       ],
     },
   ],

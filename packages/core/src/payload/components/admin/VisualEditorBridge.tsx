@@ -122,7 +122,7 @@ export const VisualEditorBridge: React.FC = () => {
   const saveInFlightRef = useRef(false);
   const autoOpened = useRef(false);
   // The preview that last selected a block, so closing the editor can clear
-  // its outline even after the click's event source is gone.
+  // its outline and hear Escape even after the click's event source is gone.
   const previewRef = useRef<{ origin: string; source: Window } | null>(null);
 
   useEffect(() => {
@@ -203,6 +203,9 @@ export const VisualEditorBridge: React.FC = () => {
       if (event.source !== frame && event.source !== popup) return;
 
       if (event.data.type === 'ready') {
+        // Remember the live-preview iframe so a forwarded Escape and the
+        // active outline can reach it before a block has been selected.
+        previewRef.current = { origin: event.origin, source: event.source as Window };
         reply(event.source, event.origin, {
           source: VISUAL_EDITING_SOURCE,
           type: 'init',
@@ -338,6 +341,11 @@ export const VisualEditorBridge: React.FC = () => {
             : 'saved-changes',
       );
       replyToParent({ source: VISUAL_EDITING_SOURCE, type: 'saved' });
+      if (standalone) {
+        // The editor is an iframe on the preview page; ask that page to reload
+        // so the saved draft, not the version it loaded with, is on screen.
+        replyToParent({ source: VISUAL_EDITING_SOURCE, type: 'refresh' });
+      }
       refreshPreview();
       // A close-time draft save asks the one question that matters before the
       // editor disappears: publish this now, or keep the draft?
@@ -365,7 +373,7 @@ export const VisualEditorBridge: React.FC = () => {
         setSaving(false);
       }
     }
-  }, [collectionSlug, config, finishClose, globalSlug, hasDrafts, id, refreshPreview, submit, willPublish]);
+  }, [collectionSlug, config, finishClose, globalSlug, hasDrafts, id, refreshPreview, standalone, submit, willPublish]);
 
   const requestClose = useCallback(() => {
     if (saving) return;
@@ -388,18 +396,51 @@ export const VisualEditorBridge: React.FC = () => {
     setConfirmDiscard(true);
   }, [dirty, finishClose, hasDrafts, hasSavePermission, publishPrompt, save, saving]);
 
-  // The standalone preview delegates its Close button to this editor so the
-  // save-on-close path runs even when the iframe does not have focus.
+  // Escape is a save gesture, never a decision prompt: it writes the current
+  // values as a draft and closes. Saving unconditionally also covers a form
+  // whose modified flag has not caught up with the last keystroke.
+  const closeFromEscape = useCallback(() => {
+    if (saving) return;
+    if (confirmDiscard || publishPrompt) {
+      finishClose();
+      return;
+    }
+    if (hasDrafts && hasSavePermission !== false) {
+      void save('draft', { promptPublish: false });
+      return;
+    }
+    finishClose();
+  }, [confirmDiscard, finishClose, hasDrafts, hasSavePermission, publishPrompt, save, saving]);
+
+  // In the admin's live-preview panel, key presses land in the preview iframe.
+  // The preview forwards Escape here as a close request.
+  useEffect(() => {
+    if (!isLivePreviewEnabled || !open) return;
+    const handleMessage = (event: MessageEvent) => {
+      if (!origin.includes(event.origin)) return;
+      if (!isVisualEditingMessage(event.data) || event.data.type !== 'close-request') return;
+      const frame = iframeRef.current?.contentWindow ?? null;
+      const popup = popupRef?.current ?? null;
+      if (event.source !== frame && event.source !== popup) return;
+      closeFromEscape();
+    };
+    window.addEventListener('message', handleMessage);
+    return () => window.removeEventListener('message', handleMessage);
+  }, [closeFromEscape, iframeRef, isLivePreviewEnabled, open, origin, popupRef]);
+
+  // The standalone preview delegates its top-right close and Escape here. Both
+  // save a draft and close without a prompt, so the page can reload straight
+  // away; only the drawer's own Close button asks whether to publish.
   useEffect(() => {
     if (!standalone || !open) return;
     const handleMessage = (event: MessageEvent) => {
       if (event.source !== window.parent || event.origin !== window.location.origin) return;
       if (!isVisualEditingMessage(event.data) || event.data.type !== 'close-request') return;
-      requestClose();
+      closeFromEscape();
     };
     window.addEventListener('message', handleMessage);
     return () => window.removeEventListener('message', handleMessage);
-  }, [open, requestClose, standalone]);
+  }, [closeFromEscape, open, standalone]);
 
   useEffect(() => () => {
     if (saveTimerRef.current) window.clearTimeout(saveTimerRef.current);
@@ -413,26 +454,26 @@ export const VisualEditorBridge: React.FC = () => {
     document.body.style.overflow = 'hidden';
     const handleKey = (event: KeyboardEvent) => {
       if (event.key !== 'Escape') return;
-      if (confirmDiscard) {
-        event.preventDefault();
-        setConfirmDiscard(false);
-        return;
-      }
       // Let an open select menu handle Escape itself.
       if (document.querySelector('.rs__menu')) return;
+      // A field's own dialog (rich text, a picker) sits above the editor.
       const nested = Object.entries(modalState).some(
         ([slug, state]) => slug !== drawerSlug && Boolean(state?.isOpen),
       );
       if (nested) return;
+      // Escape always leaves this modal; it never leaves a question behind.
       event.preventDefault();
-      requestClose();
+      event.stopPropagation();
+      closeFromEscape();
     };
-    window.addEventListener('keydown', handleKey);
+    // Capture so a handler inside the drawer cannot swallow Escape before the
+    // modal gets to close.
+    document.addEventListener('keydown', handleKey, true);
     return () => {
       document.body.style.overflow = previous;
-      window.removeEventListener('keydown', handleKey);
+      document.removeEventListener('keydown', handleKey, true);
     };
-  }, [confirmDiscard, drawerSlug, modalState, open, requestClose]);
+  }, [closeFromEscape, drawerSlug, modalState, open]);
 
   // Keep keyboard focus inside the discard confirmation while it is open.
   useEffect(() => {
@@ -627,7 +668,12 @@ export const VisualEditorBridge: React.FC = () => {
             </p>
           ) : null}
           <div className="yourweb-visual-editor__actions">
-            <Button buttonStyle="ghost" onClick={requestClose} disabled={saving || publishPrompt}>
+            <Button
+              buttonStyle="ghost"
+              onClick={requestClose}
+              disabled={saving || publishPrompt}
+              tooltip="Close the editor (Esc)"
+            >
               {dirty && hasDrafts && hasSavePermission !== false ? 'Save draft & close' : 'Close'}
             </Button>
             <Button
@@ -858,9 +904,10 @@ export const VisualEditorBridge: React.FC = () => {
 
         <footer className="yourweb-visual-editor__footer">
           <span>
+            {'Esc saves a draft · '}
             {hasDrafts
               ? 'Closing saves a draft. Publish explicitly when you are ready.'
-              : 'Escape closes; unsaved changes ask before they are discarded.'}
+              : 'Unsaved changes ask before they are discarded.'}
           </span>
           <span>{target.parentPath}</span>
         </footer>

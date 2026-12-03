@@ -379,6 +379,15 @@ test('unknown blocks, fields and documents resolve to nothing', () => {
   assert.equal(resolveBlockTarget(fields, { field: 'layout', index: 0, blockType: 'hero' }, ''), null);
 });
 
+test('the preview accepts the save and refresh messages the editor sends', () => {
+  for (const type of ['saved', 'refresh', 'closed', 'editor-ready']) {
+    assert.equal(isVisualEditingMessage({ source: VISUAL_EDITING_SOURCE, type }), true, type);
+  }
+  assert.equal(isVisualEditingMessage({ source: 'other', type: 'refresh' }), false);
+  assert.equal(isVisualEditingMessage({ source: VISUAL_EDITING_SOURCE, type: 'reload' }), false);
+  assert.equal(isVisualEditingMessage(null), false);
+});
+
 test('the plugin attaches the bridge only where live preview exists', () => {
   const bridge = coreAdminComponents.visualEditorBridge;
   const config = {
@@ -416,3 +425,4 @@ test('the plugin attaches the bridge only where live preview exists', () => {
   assert.deepEqual(allowlisted.globals[0].admin.components.edit.beforeDocumentControls, [bridge]);
   assert.equal(allowlisted.globals[1].admin.components, undefined);
 });
+

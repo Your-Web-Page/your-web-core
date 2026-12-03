@@ -7,6 +7,8 @@
 import type { Block, CollectionConfig, Config, GlobalConfig, Plugin } from 'payload';
 import type { SeedPack } from './payload/seed/index.js';
 import type { SeoUrlResolver } from './payload/plugins/seo.js';
+import type { SocialSiteConfig } from './lib/social/types.js';
+import { configureSocialSite } from './lib/social/runtime.js';
 import type { SiteCollectionDefinition } from './payload/site-collections.js';
 import {
   configureSiteRuntime,
@@ -97,6 +99,11 @@ export interface SiteDefinition extends CorePluginExtensions {
   email?: Config['email'];
   /** Default recipient for newly created form notification emails. */
   defaultToEmail?: string;
+  /**
+   * Social publishing defaults. Core supplies a plain email shell; a site can
+   * pass its branded document wrapper, sender identity and default recipients.
+   */
+  social?: SocialSiteConfig;
   /** IANA timezone for post dates, feeds, structured data and email dates. */
   timeZone?: string;
   /** Cross-origin origins allowed to call the API. */
@@ -123,6 +130,7 @@ export interface SiteDefinition extends CorePluginExtensions {
  * without any runtime wrapper.
  */
 export function defineSite<T extends SiteDefinition>(site: T): T {
+  configureSocialSite(site.social);
   configureSiteRuntime({
     pageSlug: String(site.page.slug),
     page: site.page,

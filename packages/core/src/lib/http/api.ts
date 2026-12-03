@@ -11,12 +11,33 @@
  * same-origin only, so no CORS preflight surface is advertised.
  */
 import { type NextRequest, NextResponse } from 'next/server';
+import { GET as adminLiveEditingGet, POST as adminLiveEditingPost } from './routes/admin-live-editing.js';
 import { GET as adminResolveDocumentGet } from './routes/admin-resolve-document.js';
 import { GET as adminSessionGet } from './routes/admin-session.js';
 import { GET as draftDisableGet } from './routes/draft-disable.js';
 import { GET as draftEnableGet } from './routes/draft-enable.js';
 import { POST as revalidateAllPost } from './routes/revalidate-all.js';
 import { GET as searchGet } from './routes/search.js';
+import {
+  GET as socialGet,
+  statePost as socialStatePost,
+  connect as socialConnect,
+  disconnect as socialDisconnect,
+  account as socialAccount,
+  tokens as socialTokens,
+  documents as socialDocuments,
+  preview as socialPreview,
+  postsGet as socialPostsGet,
+  postsPost as socialPostsPost,
+  publish as socialPublish,
+  retry as socialRetry,
+  testEmail as socialTestEmail,
+  media as socialMedia,
+  unsubscribe as socialUnsubscribe,
+  metaCallback as socialMetaCallback,
+  googleCallback as socialGoogleCallback,
+  linkedinCallback as socialLinkedinCallback,
+} from './routes/social.js';
 
 type ApiMethod = 'GET' | 'POST' | 'DELETE' | 'PATCH' | 'PUT';
 type ApiContext = { params: Promise<{ slug?: string[] }> };
@@ -27,9 +48,27 @@ const routes: Record<string, MethodMap> = {
   search: { GET: searchGet },
   'admin/session': { GET: adminSessionGet },
   'admin/resolve-document': { GET: adminResolveDocumentGet },
+  'admin/live-editing': { GET: adminLiveEditingGet, POST: adminLiveEditingPost },
   'draft/enable': { GET: draftEnableGet },
   'draft/disable': { GET: draftDisableGet },
   'revalidate-all': { POST: revalidateAllPost },
+  'social/state': { GET: socialGet, POST: socialStatePost },
+  'social/connect': { POST: socialConnect },
+  'social/callback/meta': { GET: socialMetaCallback },
+  'social/callback/google': { GET: socialGoogleCallback },
+  'social/callback/linkedin': { GET: socialLinkedinCallback },
+  'social/disconnect': { POST: socialDisconnect },
+  'social/account': { POST: socialAccount },
+  'social/tokens': { GET: socialTokens },
+  'social/documents': { GET: socialDocuments },
+  'social/preview': { POST: socialPreview },
+  'social/posts': { GET: socialPostsGet, POST: socialPostsPost },
+  'social/posts/publish': { POST: socialPublish },
+  'social/posts/retry': { POST: socialRetry },
+  'social/test-email': { POST: socialTestEmail },
+  'social/media': { GET: socialMedia },
+  // GET opens the page from an email footer; POST is RFC 8058 one-click.
+  'social/unsubscribe': { GET: socialUnsubscribe, POST: socialUnsubscribe },
 };
 
 /** Return a 405 with the methods the matched route accepts. */
