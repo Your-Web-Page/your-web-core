@@ -134,9 +134,13 @@ function imageSettingField(description?: string): Field {
 /** The first token matching one of the preferred paths, ignoring images and lists. */
 function firstToken(schema: SocialTokenSchema, candidates: string[]): SocialToken | undefined {
   for (const candidate of candidates) {
+    // Token paths are relative (`title`, `content.title`); candidate paths are
+    // written in template syntax (`doc.title`). Compare them in one form so a
+    // root field is found just as reliably as a field inside a named tab.
+    const path = candidate.startsWith('doc.') ? candidate.slice(4) : candidate;
     const token = schema.tokens.find(
       (entry) =>
-        entry.path === candidate &&
+        entry.path === path &&
         !['list', 'imageUrl', 'imageAlt', 'url'].includes(entry.kind),
     );
     if (token) return token;
@@ -152,7 +156,14 @@ function fallbackToken(schema: SocialTokenSchema): SocialToken | undefined {
 /** The default heading/summary/body set for the text channels. */
 function defaultTextTokens(schema: SocialTokenSchema) {
   const title =
-    firstToken(schema, ['doc.title', 'doc.question', 'doc.name', 'doc.label', 'doc.heading']) ??
+    firstToken(schema, [
+      'doc.title',
+      'doc.question',
+      'doc.name',
+      'doc.label',
+      'doc.heading',
+      'doc.authorName',
+    ]) ??
     fallbackToken(schema);
   // A summary is a short field, so it never takes the body slot: the body is a
   // rich-text or longer field and only falls back to the summary. The summary
@@ -164,8 +175,14 @@ function defaultTextTokens(schema: SocialTokenSchema) {
       'doc.short',
       'doc.summary',
       'doc.answer',
+      'doc.quote',
+      'doc.review',
+      'doc.message',
       'doc.intro',
       'doc.description',
+      'doc.content.quote',
+      'doc.content.review',
+      'doc.content.message',
     ]) ?? fallbackToken(schema);
   const titlePath = title?.path;
   const summary =
@@ -183,6 +200,12 @@ function defaultTextTokens(schema: SocialTokenSchema) {
       'doc.description',
       'doc.body',
       'doc.intro',
+      'doc.quote',
+      'doc.review',
+      'doc.message',
+      'doc.content.quote',
+      'doc.content.review',
+      'doc.content.message',
     ]) ?? summary;
   return {
     title: title ? expressionOf(title.path) : '',

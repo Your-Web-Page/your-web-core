@@ -186,7 +186,7 @@ export const SocialSettings: React.FC = () => {
   const [busy, setBusy] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
 
-  const load = useCallback(async () => {
+  const load = useCallback(async (preserveDraft = false) => {
     try {
       const response = await fetch(`${api}/core/social/state`, {
         credentials: 'include',
@@ -194,7 +194,13 @@ export const SocialSettings: React.FC = () => {
       });
       const body = (await response.json().catch(() => ({}))) as SocialState;
       if (!response.ok) throw new Error(body.error || `Could not load social settings (${response.status}).`);
-      setState(body);
+      // Account and connection changes refresh the server state, but they must
+      // not wipe email fields or switches the editor has typed but not saved.
+      setState((current) =>
+        preserveDraft && current
+          ? { ...body, channels: current.channels, email: current.email }
+          : body,
+      );
       setError(null);
     } catch (cause) {
       setError(cause instanceof Error ? cause.message : 'Could not load social settings.');
@@ -202,7 +208,21 @@ export const SocialSettings: React.FC = () => {
   }, [api]);
 
   useEffect(() => {
-    void load();
+    // A provider returns from OAuth with a result in the query string. Show it
+    // once, then remove it so a refresh does not repeat the notice.
+    const params = new URLSearchParams(window.location.search);
+    const connected = params.get('social') === 'connected';
+    const failure = params.get('socialError');
+    if (connected || failure) {
+      const url = new URL(window.location.href);
+      url.searchParams.delete('social');
+      url.searchParams.delete('socialError');
+      window.history.replaceState(null, '', `${url.pathname}${url.search}${url.hash}`);
+    }
+    void load().then(() => {
+      if (connected) setSaved('Provider connected.');
+      if (failure) setError(failure);
+    });
   }, [load]);
 
   const post = useCallback(
@@ -227,7 +247,7 @@ export const SocialSettings: React.FC = () => {
           window.location.href = result.url;
           return true;
         }
-        await load();
+        await load(true);
         setSaved(
           result.mock
             ? `${label} complete in mock mode. No real account was contacted.`
@@ -338,7 +358,7 @@ export const SocialSettings: React.FC = () => {
             identity. Templates and previews live with each content section in the sidebar.
           </p>
         </div>
-        <Button buttonStyle="secondary" margin={false} onClick={load} type="button">
+        <Button buttonStyle="secondary" margin={false} onClick={() => void load()} type="button">
           Refresh status
         </Button>
       </div>

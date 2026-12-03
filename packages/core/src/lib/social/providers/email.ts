@@ -140,11 +140,15 @@ export async function publishEmail(
   for (const recipient of pending) {
     const unsubscribe = unsubscribeUrl(context.origin, recipient);
     const personalized = personalizeUnsubscribe(html, unsubscribe);
+    // Every primary recipient gets a private To: line. CC/BCC are copies of
+    // the message as a whole, so they go on the first message only, and not at
+    // all on a retry where an earlier message already carried them.
+    const sendCopies = alreadySent.size === 0 && sent.length === 0;
     try {
       await context.payload.sendEmail({
         to: recipient,
-        ...(allowedCc.length ? { cc: allowedCc.join(', ') } : {}),
-        ...(allowedBcc.length ? { bcc: allowedBcc.join(', ') } : {}),
+        ...(sendCopies && allowedCc.length ? { cc: allowedCc.join(', ') } : {}),
+        ...(sendCopies && allowedBcc.length ? { bcc: allowedBcc.join(', ') } : {}),
         from,
         replyTo: rendered.replyTo || undefined,
         subject: rendered.subject,

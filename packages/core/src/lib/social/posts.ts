@@ -42,7 +42,7 @@ export interface SocialPostRecord {
 }
 
 /** Field names that usually hold a public title. */
-const TITLE_KEYS = ['title', 'question', 'name', 'label', 'heading'];
+const TITLE_KEYS = ['title', 'question', 'name', 'label', 'heading', 'authorName'];
 
 /**
  * Readable title for a group document, without assuming a field name.

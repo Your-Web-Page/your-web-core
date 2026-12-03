@@ -230,6 +230,36 @@ test('generated channel defaults use the summary and one simple image choice', (
   assert.equal(image.fields.some((field: any) => field.name === 'fallbacks'), false);
 });
 
+test('testimonial defaults use the quote, not the author location', () => {
+  const global: any = createSocialGlobal({
+    ...group,
+    collection: {
+      fields: [
+        { name: 'authorName', type: 'text' },
+        { name: 'location', type: 'text' },
+        { name: 'quote', type: 'textarea' },
+      ],
+    },
+  } as any);
+  const tabs = global.fields[0].tabs;
+  const tab = (name: string) => tabs.find((entry: any) => entry.name === name)?.fields ?? [];
+  const facebook = tab('facebookPost');
+  const email = tab('email');
+  assert.equal(
+    facebook.find((field: any) => field.name === 'heading').defaultValue,
+    '{{doc.authorName}}',
+  );
+  assert.equal(facebook.find((field: any) => field.name === 'body').defaultValue, '{{doc.quote}}');
+  assert.match(
+    email.find((field: any) => field.name === 'html').defaultValue,
+    /\{\{doc\.quote\}\}/,
+  );
+  assert.equal(
+    documentTitle({ authorName: 'Ada', location: 'Halifax', quote: 'Beautiful work' }),
+    'Ada',
+  );
+});
+
 test('tokens come from the collection schema, including tabs, arrays and rich text', () => {
   const schema = tokensFromFields(fields);
   const paths = schema.tokens.map((token) => token.path);
@@ -1090,12 +1120,12 @@ test('an email retry sends only to recipients the failed attempt did not reach',
   const original = process.env.SOCIAL_MODE;
   process.env.SOCIAL_MODE = 'live';
   try {
-    const attempts: string[] = [];
+    const attempts: Array<{ to: string; cc?: string; bcc?: string }> = [];
     let failSecond = true;
     const payload = {
       find: async () => ({ docs: [] }),
-      sendEmail: async ({ to }: { to: string }) => {
-        attempts.push(to);
+      sendEmail: async ({ to, cc, bcc }: { to: string; cc?: string; bcc?: string }) => {
+        attempts.push({ to, cc, bcc });
         if (failSecond && to === 'two@example.com') throw new Error('mailbox unavailable');
       },
     } as unknown as Payload;
@@ -1109,6 +1139,8 @@ test('an email retry sends only to recipients the failed attempt did not reach',
         fromName: 'Your Seamstress',
         fromAddress: 'info@example.com',
         recipients: ['one@example.com', 'two@example.com'],
+        cc: ['copy@example.com'],
+        bcc: ['secret@example.com'],
         consentBasis: 'Explicit opt-in',
         postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
       },
@@ -1120,12 +1152,15 @@ test('an email retry sends only to recipients the failed attempt did not reach',
     const failure = await publishEmail(base).catch((error: unknown) => error);
     assert.ok(failure instanceof SocialProviderError);
     assert.deepEqual(failure.delivered, ['one@example.com']);
-    assert.deepEqual(attempts, ['one@example.com', 'two@example.com']);
+    assert.deepEqual(attempts, [
+      { to: 'one@example.com', cc: 'copy@example.com', bcc: 'secret@example.com' },
+      { to: 'two@example.com', cc: undefined, bcc: undefined },
+    ]);
 
     failSecond = false;
     attempts.length = 0;
     const retried = await publishEmail({ ...base, sentRecipients: ['one@example.com'] });
-    assert.deepEqual(attempts, ['two@example.com']);
+    assert.deepEqual(attempts, [{ to: 'two@example.com', cc: undefined, bcc: undefined }]);
     assert.equal(retried.response?.recipients, 1);
     assert.equal(retried.response?.alreadySent, 1);
   } finally {

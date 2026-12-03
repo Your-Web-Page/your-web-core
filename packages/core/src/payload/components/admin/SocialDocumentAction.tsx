@@ -31,7 +31,7 @@ export const SocialDocumentAction: React.FC<Props> = ({ groupKey, globalSlug }) 
   // paths can be `content.title` rather than `title`.
   const title = Object.entries(fields)
     .filter(([path]) =>
-      ['title', 'question', 'name', 'label'].some(
+      ['title', 'question', 'name', 'label', 'authorName'].some(
         (key) => path === key || path.endsWith(`.${key}`),
       ),
     )
