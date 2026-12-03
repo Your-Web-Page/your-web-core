@@ -1,5 +1,15 @@
 # @your-web-page/yourweb-core
 
+## 0.29.0
+
+### Minor Changes
+
+- [`2c85b6c`](https://github.com/Your-Web-Page/your-web-core/commit/2c85b6c8ac241a3131a55a855571cdc9f4d56d8b) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Add social publishing: per-group template globals for Facebook, Instagram, Google Business Profile, LinkedIn and email; OAuth connections; schema-derived tokens and image fallbacks; channel previews; Payload jobs with retry, backoff and duplicate protection; CASL-compliant email; and a mock mode for local review.
+
+### Patch Changes
+
+- [`1c22abc`](https://github.com/Your-Web-Page/your-web-core/commit/1c22abce2c736ba4419e1b24e3c2e87de8c66848) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Saving from the standalone preview's editor with Escape or the close button refreshes the preview page, so the draft that was just written is what the editor sees.
+
 ## 0.27.0
 
 ### Minor Changes
