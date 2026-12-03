@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.27.0
+
+### Minor Changes
+
+- Add a live-editing switch to the preview toolbar, close the block editor with Escape even when the key lands in the preview iframe, and stop click-drag from selecting text inside editable blocks. The block editor no longer carries a per-editor highlight-outline control.
+
 ## 0.26.0
 
 ### Minor Changes

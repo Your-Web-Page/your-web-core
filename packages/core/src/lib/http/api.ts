@@ -11,6 +11,7 @@
  * same-origin only, so no CORS preflight surface is advertised.
  */
 import { type NextRequest, NextResponse } from 'next/server';
+import { GET as adminLiveEditingGet, POST as adminLiveEditingPost } from './routes/admin-live-editing.js';
 import { GET as adminResolveDocumentGet } from './routes/admin-resolve-document.js';
 import { GET as adminSessionGet } from './routes/admin-session.js';
 import { GET as draftDisableGet } from './routes/draft-disable.js';
@@ -27,6 +28,7 @@ const routes: Record<string, MethodMap> = {
   search: { GET: searchGet },
   'admin/session': { GET: adminSessionGet },
   'admin/resolve-document': { GET: adminResolveDocumentGet },
+  'admin/live-editing': { GET: adminLiveEditingGet, POST: adminLiveEditingPost },
   'draft/enable': { GET: draftEnableGet },
   'draft/disable': { GET: draftDisableGet },
   'revalidate-all': { POST: revalidateAllPost },

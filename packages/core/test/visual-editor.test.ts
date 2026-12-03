@@ -416,3 +416,4 @@ test('the plugin attaches the bridge only where live preview exists', () => {
   assert.deepEqual(allowlisted.globals[0].admin.components.edit.beforeDocumentControls, [bridge]);
   assert.equal(allowlisted.globals[1].admin.components, undefined);
 });
+

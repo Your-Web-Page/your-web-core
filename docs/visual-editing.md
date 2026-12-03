@@ -72,7 +72,23 @@ their save would publish immediately.
 
 The site can pass `enabled={false}` to `VisualEditing` (or to its own preview
 wrapper) to turn click-to-edit off without changing the public pages. The
-reference site exposes that as an admin global, Site → Live editing.
+reference site exposes that as an admin global, Site → Live editing, and the
+preview's admin toolbar has a Live edit button that writes the same switch
+through `api/core/admin/live-editing`, so an editor can turn click-to-edit off
+from the preview itself. The toolbar reloads the preview after the change,
+because the page renders the switch on the server.
+
+While click-to-edit is active, annotated blocks suppress text selection and
+native dragging. A click-drag picks the block instead of painting a selection
+across the page; the public site, and a preview with editing switched off, keep
+normal text selection.
+
+Escape always closes the block editor, including while the "publish or keep
+the draft" question is showing (that closes with the draft kept). In the
+admin's live-preview iframe the key press lands in the preview document, so the
+preview runtime forwards it to the bridge. The standalone preview reloads the
+page after a save so the rendered blocks show the new content without a manual
+refresh.
 
 ## Permissions
 
