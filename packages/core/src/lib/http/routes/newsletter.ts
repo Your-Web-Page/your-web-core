@@ -173,7 +173,9 @@ export async function confirmPost(request: NextRequest): Promise<Response> {
   const requestOrigin = request.headers.get('origin');
   const fetchSite = request.headers.get('sec-fetch-site');
   if (
-    (requestOrigin && requestOrigin !== origin) ||
+    (requestOrigin &&
+      requestOrigin !== origin &&
+      requestOrigin !== request.nextUrl.origin) ||
     (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')
   ) {
     return page({
