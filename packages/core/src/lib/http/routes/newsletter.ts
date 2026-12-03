@@ -172,10 +172,13 @@ export async function confirmPost(request: NextRequest): Promise<Response> {
   const origin = getRequestOrigin(request);
   const requestOrigin = request.headers.get('origin');
   const fetchSite = request.headers.get('sec-fetch-site');
+  const forwardedHost = request.headers.get('x-forwarded-host')?.split(',')[0]?.trim();
+  const host = forwardedHost || request.headers.get('host');
+  const forwardedProto = request.headers.get('x-forwarded-proto')?.split(',')[0]?.trim();
+  const protocol = forwardedProto || request.nextUrl.protocol.replace(':', '') || 'http';
+  const actualOrigin = host ? `${protocol}://${host}` : '';
   if (
-    (requestOrigin &&
-      requestOrigin !== origin &&
-      requestOrigin !== request.nextUrl.origin) ||
+    (requestOrigin && requestOrigin !== origin && requestOrigin !== actualOrigin) ||
     (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')
   ) {
     return page({
