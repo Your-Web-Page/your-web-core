@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.30.0
+
+### Minor Changes
+
+- [`46c3ce0`](https://github.com/Your-Web-Page/your-web-core/commit/46c3ce0d19c2eafcf8d3c5a50176d504ffbe1c3c) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Simplify social images to one clear choice per channel: automatic (the item image, then its SEO images), a media library image, or none. Stories are now image-only because Meta's API publishes no caption for them, every channel publishes one image, Google Business photos default to a harmless "Other photo" category, and the Email image stays inline while its checkbox only adds an attachment. Saved templates that used the old primary/fallback chain keep resolving.
+
 ## 0.29.0
 
 ### Minor Changes
