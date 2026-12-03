@@ -6,6 +6,7 @@
  * accepted, and delivery never follows a redirect.
  */
 import { isIP } from 'node:net';
+import { lookup as dnsLookup } from 'node:dns/promises';
 
 /** Parse a dotted IPv4 address into octets, or null. */
 function ipv4Parts(value: string): number[] | null {
@@ -97,4 +98,59 @@ export function webhookUrlError(value: unknown): string | null {
 /** Whether a webhook URL is a public HTTPS destination. */
 export function isSafeWebhookUrl(value: unknown): boolean {
   return webhookUrlError(value) === null;
+}
+
+/** One address returned by the system resolver. */
+export interface ResolvedAddress {
+  address: string;
+  family: number;
+}
+
+/** Resolve a hostname to every address the system resolver returns. */
+export type WebhookHostLookup = (hostname: string) => Promise<ResolvedAddress[]>;
+
+const systemLookup: WebhookHostLookup = (hostname) =>
+  dnsLookup(hostname, { all: true, verbatim: true });
+
+/** Whether one resolved address is private, loopback or otherwise unsafe. */
+function isBlockedAddress(address: string): boolean {
+  const host = address.toLowerCase().replace(/^\[|\]$/g, '');
+  const version = isIP(host);
+  if (version === 4) return blockedIpv4(host);
+  if (version === 6) return blockedIpv6(host);
+  return true;
+}
+
+/**
+ * Validate a destination again at delivery time, including its DNS answers.
+ *
+ * The admin field check cannot see DNS, so a public-looking hostname such as
+ * `127.0.0.1.nip.io` could otherwise reach loopback or cloud metadata. The
+ * resolver is injectable for tests. This reduces the SSRF surface but cannot
+ * eliminate DNS rebinding between this lookup and the subsequent fetch.
+ */
+export async function webhookUrlResolvedError(
+  value: unknown,
+  resolveHost: WebhookHostLookup = systemLookup,
+): Promise<string | null> {
+  const basic = webhookUrlError(value);
+  if (basic) return basic;
+
+  const hostname = new URL(String(value).trim()).hostname
+    .toLowerCase()
+    .replace(/\.$/, '')
+    .replace(/^\[|\]$/g, '');
+  if (isIP(hostname)) return null;
+
+  let addresses: ResolvedAddress[];
+  try {
+    addresses = await resolveHost(hostname);
+  } catch {
+    return 'The webhook hostname could not be resolved.';
+  }
+  if (!addresses.length) return 'The webhook hostname did not resolve to an address.';
+  if (addresses.some((entry) => isBlockedAddress(entry.address))) {
+    return 'Webhook URLs cannot resolve to a private or loopback address.';
+  }
+  return null;
 }

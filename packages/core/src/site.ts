@@ -30,6 +30,11 @@ export interface CorePluginExtensions {
   seoCollections?: string[];
   /** Additional global slugs with SEO fields. */
   seoGlobals?: string[];
+  /**
+   * Extra site-owned globals that should emit `global.updated` webhooks.
+   * Settings, group landing pages, Navigation and Footer are included already.
+   */
+  webhookGlobals?: string[];
   /** Resolve canonical URLs for site-defined SEO collections/globals. */
   resolveSeoURL?: SeoUrlResolver;
 }

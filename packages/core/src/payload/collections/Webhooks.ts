@@ -15,7 +15,7 @@ export const Webhooks: CollectionConfig = {
     useAsTitle: 'name',
     defaultColumns: ['name', 'url', 'enabled', 'lastStatus', 'lastDeliveredAt'],
     description:
-      'Send signed content events to an HTTPS endpoint such as an automation tool or another app. Set WEBHOOK_SECRET in the server environment.',
+      'Send signed content events to an HTTPS endpoint such as an automation tool or another app. Set WEBHOOK_SECRET in the server environment; without it, saves continue but no deliveries are created.',
   },
   access: adminOnly,
   lockDocuments: false,

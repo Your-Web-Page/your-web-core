@@ -11,7 +11,11 @@ import {
   signWebhookPayload,
   verifyWebhookSignature,
 } from '../src/lib/webhooks/signature';
-import { isSafeWebhookUrl, webhookUrlError } from '../src/lib/webhooks/url';
+import {
+  isSafeWebhookUrl,
+  webhookUrlError,
+  webhookUrlResolvedError,
+} from '../src/lib/webhooks/url';
 import { withWebhookHooks, withWebhookGlobalHooks, resetWebhookWarnings } from '../src/lib/webhooks/hooks';
 import { runWebhookDelivery, withWebhookJobs } from '../src/lib/webhooks/jobs';
 
@@ -113,6 +117,26 @@ test('the delivery envelope carries identity, event and document data', () => {
     data: { id: 'post-1', title: 'A coat' },
   });
   assert.equal('global' in payload, false);
+});
+
+test('delivery re-checks DNS and refuses a public-looking private address', async () => {
+  const privateLookup = async () => [{ address: '127.0.0.1', family: 4 }];
+  assert.match(
+    (await webhookUrlResolvedError('https://127.0.0.1.nip.io/hook', privateLookup)) ?? '',
+    /private or loopback/,
+  );
+  assert.equal(
+    await webhookUrlResolvedError('https://hooks.example.com/content', async () => [
+      { address: '93.184.216.34', family: 4 },
+    ]),
+    null,
+  );
+  assert.match(
+    (await webhookUrlResolvedError('https://hooks.example.com/content', async () => {
+      throw new Error('ENOTFOUND');
+    })) ?? '',
+    /could not be resolved/,
+  );
 });
 
 test('content hooks queue one delivery and never break a save without a secret', async (t) => {
@@ -237,7 +261,9 @@ test('a successful delivery signs the exact body and records the result', async 
     },
   } as unknown as Payload;
 
-  const result = await runWebhookDelivery(payload, 'delivery-1');
+  const result = await runWebhookDelivery(payload, 'delivery-1', {
+    resolveHost: async () => [{ address: '93.184.216.34', family: 4 }],
+  });
   assert.equal(result.status, 'delivered');
   const request = requests[0];
   assert.equal(request?.url, 'https://hooks.example.com/content');

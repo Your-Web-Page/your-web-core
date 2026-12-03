@@ -37,7 +37,13 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
 }
 
 /** A tiny self-contained result page; no site route is required. */
-function page(args: { title: string; message: string; origin: string; status?: number }): Response {
+function page(args: {
+  title: string;
+  message: string;
+  origin: string;
+  status?: number;
+  confirmToken?: string;
+}): Response {
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(args.title)}</title></head>
 <body style="margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f7f2ec;color:#241a16;font-family:Georgia,serif;">
@@ -45,6 +51,14 @@ function page(args: { title: string; message: string; origin: string; status?: n
     <p style="margin:0 0 10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#8a5a44;">Newsletter</p>
     <h1 style="margin:0 0 14px;font-size:30px;line-height:1.2;">${escapeHtml(args.title)}</h1>
     <p style="margin:0 0 24px;font-size:16px;line-height:1.65;color:#4d413b;">${escapeHtml(args.message)}</p>
+    ${
+      args.confirmToken
+        ? `<form method="post" action="/api/core/newsletter/confirm" style="margin:0 0 18px;">
+      <input type="hidden" name="token" value="${escapeHtml(args.confirmToken)}">
+      <button type="submit" style="padding:11px 18px;background:#7c2d3a;color:#fff;border:0;border-radius:4px;font:inherit;cursor:pointer;">Confirm subscription</button>
+    </form>`
+        : ''
+    }
     <a href="${escapeHtml(args.origin)}" style="display:inline-block;padding:11px 18px;background:#7c2d3a;color:#fff;text-decoration:none;border-radius:4px;">Return to the site</a>
   </main>
 </body></html>`;
@@ -129,10 +143,50 @@ export async function subscribe(request: NextRequest): Promise<Response> {
   return json({ ok: true, message: newsletterGenericMessage });
 }
 
-/** GET `/newsletter/confirm` — complete the double opt-in. */
+/** GET `/newsletter/confirm` — show an explicit confirmation form. */
 export async function confirm(request: NextRequest): Promise<Response> {
   const origin = getRequestOrigin(request);
-  const verified = verifyConfirmationToken(request.nextUrl.searchParams.get('token'));
+  const token = request.nextUrl.searchParams.get('token') ?? '';
+  const verified = verifyConfirmationToken(token);
+  if (!verified) {
+    return page({
+      title: 'This link has expired',
+      message: 'Request a new confirmation email from the site footer and try again.',
+      origin,
+      status: 400,
+    });
+  }
+
+  // A GET is safe to prefetch: email scanners and link previews must not be
+  // able to complete consent. The visitor confirms with the POST form below.
+  return page({
+    title: 'Confirm your subscription',
+    message: 'Click the button below to confirm your email address and join the list.',
+    origin,
+    confirmToken: token,
+  });
+}
+
+/** POST `/newsletter/confirm` — complete the opt-in after an explicit click. */
+export async function confirmPost(request: NextRequest): Promise<Response> {
+  const origin = getRequestOrigin(request);
+  const requestOrigin = request.headers.get('origin');
+  const fetchSite = request.headers.get('sec-fetch-site');
+  if (
+    (requestOrigin && requestOrigin !== origin) ||
+    (fetchSite && fetchSite !== 'same-origin' && fetchSite !== 'none')
+  ) {
+    return page({
+      title: 'That request was blocked',
+      message: 'Open the confirmation link from your email again and use its button.',
+      origin,
+      status: 403,
+    });
+  }
+
+  const form = await request.formData().catch(() => null);
+  const token = String(form?.get('token') || request.nextUrl.searchParams.get('token') || '');
+  const verified = verifyConfirmationToken(token);
   if (!verified) {
     return page({
       title: 'This link has expired',

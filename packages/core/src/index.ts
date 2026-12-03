@@ -35,6 +35,11 @@ export {
   coreGlobals,
   mergeCollectionSlugs,
 } from './payload/site-defaults.js';
+export {
+  announcementIsLive,
+  nextAnnouncementBoundary,
+  type AnnouncementSchedule,
+} from './lib/announcement/schedule.js';
 export { coreAdminComponents } from './payload/components/paths.js';
 export {
   linkField,

@@ -24,11 +24,13 @@ test('health configuration distinguishes optional integrations from outages', ()
     SMTP_HOST: 'smtp.example.com',
     SOCIAL_MODE: 'live',
     SOCIAL_TOKEN_KEY: 'a-long-secret',
+    WEBHOOK_SECRET: 'a-webhook-secret',
   });
   assert.deepEqual(configured, {
     storage: { ok: true, configured: true },
     email: { ok: true, configured: true },
     social: { ok: true, configured: true },
+    webhooks: { ok: true, configured: true },
   });
 
   const absent = healthConfiguration({});
@@ -36,6 +38,7 @@ test('health configuration distinguishes optional integrations from outages', ()
     storage: { ok: true, configured: false },
     email: { ok: true, configured: false },
     social: { ok: true, configured: false },
+    webhooks: { ok: true, configured: false },
   });
 
   assert.equal(
@@ -72,6 +75,7 @@ test('a healthy report has the public shape and no configuration values', async 
       SMTP_HOST: 'smtp.internal.example',
       SOCIAL_MODE: 'live',
       SOCIAL_TOKEN_KEY: 'never-expose-this-token',
+      WEBHOOK_SECRET: 'never-expose-this-secret',
     },
     now: NOW,
     uptimeSeconds: 42.9,
@@ -87,6 +91,7 @@ test('a healthy report has the public shape and no configuration values', async 
       storage: { ok: true, configured: true },
       email: { ok: true, configured: true },
       social: { ok: true, configured: true },
+      webhooks: { ok: true, configured: true },
     },
   });
   assert.equal(typeof report.checks.database.latencyMs, 'number');
@@ -98,6 +103,7 @@ test('a healthy report has the public shape and no configuration values', async 
     'private-bucket-name',
     'smtp.internal.example',
     'never-expose-this-token',
+    'never-expose-this-secret',
     'smtp.example.com',
   ]) {
     assert.equal(serialized.includes(value), false);

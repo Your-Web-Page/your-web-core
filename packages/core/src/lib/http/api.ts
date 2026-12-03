@@ -24,6 +24,7 @@ import {
   exportSubscribers as newsletterExport,
   subscribe as newsletterSubscribe,
   confirm as newsletterConfirm,
+  confirmPost as newsletterConfirmPost,
   unsubscribe as newsletterUnsubscribe,
 } from './routes/newsletter.js';
 import {
@@ -57,7 +58,7 @@ const routes: Record<string, MethodMap> = {
   health: { GET: healthGet },
   'forms/export': { GET: formsExport },
   'newsletter/subscribe': { POST: newsletterSubscribe },
-  'newsletter/confirm': { GET: newsletterConfirm },
+  'newsletter/confirm': { GET: newsletterConfirm, POST: newsletterConfirmPost },
   'newsletter/unsubscribe': { GET: newsletterUnsubscribe, POST: newsletterUnsubscribe },
   'newsletter/export': { GET: newsletterExport },
   'admin/session': { GET: adminSessionGet },

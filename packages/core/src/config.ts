@@ -286,6 +286,16 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
   ).map((global: GlobalConfig) =>
     siteBlocks.length ? { ...global, fields: addSiteBlocks(global.fields, siteBlocks) } : global,
   );
+  const unknownWebhookGlobals = (site.webhookGlobals ?? []).filter(
+    (slug) => !assembledGlobals.some((global) => global.slug === slug),
+  );
+  if (unknownWebhookGlobals.length) {
+    throw new Error(
+      `[yourweb] webhookGlobals references unknown globals: ${unknownWebhookGlobals.join(
+        ', ',
+      )}. Add them to \`globals\` or remove them from webhookGlobals.`,
+    );
+  }
   // A social group's collection gains its document action and the auto-publish
   // hook after site extensions, so neither core nor the site loses the other's
   // hooks when both customize a collection.
@@ -305,7 +315,10 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
   );
   const globalsWithWebhooks = withWebhookGlobalHooks(assembledGlobals, [
     'settings',
+    'navigation',
+    'footer',
     ...groups.map((group) => group.pageSlug),
+    ...(site.webhookGlobals ?? []),
   ]);
   /**
    * Trim core's shared fields to the collections this build actually has.

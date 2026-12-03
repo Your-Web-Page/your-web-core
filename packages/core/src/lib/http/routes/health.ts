@@ -32,6 +32,7 @@ export type HealthReport = {
     storage: HealthConfigurationCheck;
     email: HealthConfigurationCheck;
     social: HealthConfigurationCheck;
+    webhooks: HealthConfigurationCheck;
   };
 };
 
@@ -79,6 +80,7 @@ export function healthConfiguration(env: Env = process.env): {
   storage: HealthConfigurationCheck;
   email: HealthConfigurationCheck;
   social: HealthConfigurationCheck;
+  webhooks: HealthConfigurationCheck;
 } {
   return {
     storage: {
@@ -94,6 +96,10 @@ export function healthConfiguration(env: Env = process.env): {
       configured:
         envValue(env, 'SOCIAL_MODE') === 'live' &&
         Boolean(envValue(env, 'SOCIAL_TOKEN_KEY')),
+    },
+    webhooks: {
+      ok: true,
+      configured: Boolean(envValue(env, 'WEBHOOK_SECRET')),
     },
   };
 }

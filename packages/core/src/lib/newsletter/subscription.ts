@@ -7,11 +7,14 @@
  */
 import type { Payload } from 'payload';
 import { NEWSLETTER_SUBSCRIBERS_SLUG } from '../../payload/collections/NewsletterSubscribers.js';
+import { csvCell } from '../http/csv.js';
 import {
   createConfirmationToken,
   createUnsubscribeToken,
   normalizeEmail,
 } from './tokens.js';
+
+export { csvCell } from '../http/csv.js';
 
 /** Stored lifecycle states. */
 export type NewsletterStatus = 'pending' | 'subscribed' | 'unsubscribed';
@@ -240,13 +243,6 @@ export function allowNewsletterAttempt(key: string, now = Date.now()): boolean {
 /** Test helper: clear the in-memory limiter. */
 export function resetNewsletterRateLimit(): void {
   attempts.clear();
-}
-
-/** Escape a CSV cell and neutralise spreadsheet formulas. */
-export function csvCell(value: unknown): string {
-  let text = String(value ?? '');
-  if (/^\s*[=+\-@]/.test(text)) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
 }
 
 /** A complete subscriber export. */

@@ -167,11 +167,13 @@ Core also ships the non-content plumbing every site would otherwise repeat:
 
 - **Newsletter double opt-in.** The `newsletter-subscribers` collection is
   admin-only. `POST /api/core/newsletter/subscribe` records consent and sends a
-  branded confirmation email; `GET /api/core/newsletter/confirm` completes the
-  opt-in; `GET|POST /api/core/newsletter/unsubscribe` is an RFC 8058 one-click
-  unsubscribe. Tokens are HMAC-signed with `PAYLOAD_SECRET`, expire after seven
-  days, and identify the address rather than a database id. Signed-in admins can
-  download confirmed addresses from `/api/core/newsletter/export`.
+  branded confirmation email; `GET /api/core/newsletter/confirm` shows an
+  explicit confirmation form and its `POST` completes the opt-in, so email
+  scanners cannot consent on the visitor's behalf; `GET|POST
+  /api/core/newsletter/unsubscribe` is an RFC 8058 one-click unsubscribe. Tokens
+  are HMAC-signed with `PAYLOAD_SECRET`, expire after seven days, and identify
+  the address rather than a database id. Signed-in admins can download confirmed
+  addresses from `/api/core/newsletter/export`.
 - **Form-submission inbox.** The form builder gains `status` (`new`, `read`,
   `replied`, `archived`), internal `adminNotes` and an automatic `handledAt`.
   Signed-in admins can download a CSV from `/api/core/forms/export`; the export
@@ -181,15 +183,21 @@ Core also ships the non-content plumbing every site would otherwise repeat:
   a retrying job. Requests are `POST`ed as raw JSON with
   `X-YourWeb-Signature: sha256=<hex>`, `X-YourWeb-Event` and
   `X-YourWeb-Delivery`; only public HTTPS destinations are accepted and
-  redirects are never followed. Draft-only edits are not sent.
+  redirects are never followed. The destination hostname is resolved again at
+  delivery time and private or loopback answers are refused. Draft-only edits
+  are not sent. Settings, group landing pages, Navigation and Footer emit by
+  default; add a site global to `webhookGlobals` in `defineSite` to include it.
 - **Public health.** `GET /api/core/health` returns `200` when the database
   answers and `503` when it does not. The report contains only status, package
-  version, uptime, latency and whether optional storage, email and live social
-  publishing are configured. Healthy reports are cached for 30 seconds;
-  failures are not.
+  version, uptime, latency and whether optional storage, email, live social
+  publishing and webhook signing are configured. Healthy reports are cached for
+  30 seconds; failures are not.
 - **Announcement bar.** Settings has a scheduled, tone-selectable announcement
   with an optional link and a dismissible flag. The site reads it from
-  `settings.announcement` and decides how to render it.
+  `settings.announcement` and decides how to render it. `announcementIsLive` and
+  `nextAnnouncementBoundary` are exported for sites whose pages are cached; the
+  browser must re-evaluate the schedule because a cached page cannot know when
+  it will be viewed.
 
 ### Add site-owned collections without repeating the boilerplate
 

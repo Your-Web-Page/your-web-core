@@ -10,7 +10,11 @@ import {
   WEBHOOKS_COLLECTION,
 } from './constants.js';
 import { signWebhookPayload, webhookSecret } from './signature.js';
-import { isSafeWebhookUrl } from './url.js';
+import {
+  isSafeWebhookUrl,
+  webhookUrlResolvedError,
+  type WebhookHostLookup,
+} from './url.js';
 
 /** The subset of a delivery row the job needs. */
 interface DeliveryRow {
@@ -60,6 +64,7 @@ async function updateWebhook(
 export async function runWebhookDelivery(
   payload: Payload,
   deliveryId: string | number,
+  options: { resolveHost?: WebhookHostLookup } = {},
 ): Promise<{ status: string }> {
   let delivery: DeliveryRow;
   try {
@@ -133,6 +138,20 @@ export async function runWebhookDelivery(
       attempts,
       error: null,
     }).catch(() => undefined);
+
+    // The admin field check cannot see DNS. Re-check the resolved addresses at
+    // delivery time so a public-looking hostname cannot reach loopback or cloud
+    // metadata; a transient DNS failure is retried with the delivery.
+    const destinationError = await webhookUrlResolvedError(webhook.url, options.resolveHost).catch(
+      () => 'The webhook hostname could not be checked.',
+    );
+    if (destinationError) {
+      lastStatus = undefined;
+      lastBody = '';
+      lastError = destinationError;
+      if (attempt < WEBHOOK_MAX_ATTEMPTS) await sleep(attempt * 500);
+      continue;
+    }
 
     try {
       const response = await fetch(webhook.url, {

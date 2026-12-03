@@ -10,6 +10,9 @@ import type { NextRequest } from 'next/server';
 import { NextResponse } from 'next/server';
 import { getPayloadClient } from '../../cms/client.js';
 import { getRequestOrigin } from '../request-origin.js';
+import { csvCell, csvRow } from '../csv.js';
+
+export { csvCell, csvRow } from '../csv.js';
 
 interface SubmissionEntry {
   field?: string;
@@ -45,18 +48,6 @@ const noStoreHeaders = {
 /** Normalize a field name for contact matching. */
 function fieldKey(value: unknown): string {
   return String(value ?? '').toLowerCase().replace(/[^a-z0-9]/g, '');
-}
-
-/** Render one CSV cell, with Excel formula injection disabled. */
-export function csvCell(value: unknown): string {
-  let text = value === null || value === undefined ? '' : String(value);
-  if (/^\s*[=+\-@]/.test(text)) text = `'${text}`;
-  return `"${text.replace(/"/g, '""')}"`;
-}
-
-/** Render one CSV row. */
-export function csvRow(values: unknown[]): string {
-  return values.map(csvCell).join(',');
 }
 
 /** Convert a submission value to a spreadsheet-safe scalar/array. */
