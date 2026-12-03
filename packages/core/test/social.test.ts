@@ -1,0 +1,941 @@
+/**
+ * Social publishing unit tests.
+ *
+ * These exercise the pure schema/token/rendering/security pieces and the
+ * provider adapters through their mock mode. No network or database is used.
+ */
+import assert from 'node:assert/strict';
+import test from 'node:test';
+import type { Payload } from 'payload';
+import {
+  channelTemplate,
+  enabledSocialChannels,
+  socialGlobalSlug,
+} from '../src/lib/social/channels';
+import {
+  absoluteSocialUrl,
+  applySamples,
+  docTokenPaths,
+  emptyDocTokens,
+  resolveDocumentForTokens,
+  tokensFromFields,
+  unknownDocTokens,
+  valuesAtPath,
+} from '../src/lib/social/tokens';
+import {
+  createSignedState,
+  decryptSecret,
+  encryptSecret,
+  signedMediaQuery,
+  unsubscribeToken,
+  verifyMediaSignature,
+  verifySignedState,
+  verifyUnsubscribeToken,
+} from '../src/lib/social/crypto';
+import {
+  autoIdempotencyKey,
+  manualIdempotencyKey,
+  stableStringify,
+  templateHash,
+} from '../src/lib/social/idempotency';
+import { renderSocialPost, renderSocialString } from '../src/lib/social/render';
+import { resolveImages } from '../src/lib/social/images';
+import { validateRenderedPost } from '../src/lib/social/validation';
+import { publishSocial } from '../src/lib/social/providers';
+import { SocialProviderError } from '../src/lib/social/providers/types';
+import {
+  authorizationUrl,
+  missingCredentials,
+  mockConnection,
+  providerUsesPkce,
+} from '../src/lib/social/providers/oauth';
+import { createOAuthState, consumeOAuthState } from '../src/lib/social/oauth-state';
+import { createSocialGlobal } from '../src/payload/social/schema';
+import { publicConnections } from '../src/lib/social/connections';
+import {
+  queueSocialPost,
+  reconcileSocialPosts,
+  runSocialPublish,
+} from '../src/lib/social/jobs';
+import { SocialChannelOffError } from '../src/lib/social/settings';
+import { publishEmail } from '../src/lib/social/providers/email';
+import { configureSiteRuntime } from '../src/payload/site-runtime';
+import { defaultChannelSwitches, getSocialSettings } from '../src/lib/social/settings';
+import { postJson } from '../src/lib/social/providers/http';
+import type { SiteGroup } from '../src/payload/site-runtime';
+
+process.env.SOCIAL_MODE = 'mock';
+process.env.SOCIAL_TOKEN_KEY = 'test-social-key-that-is-long-enough-for-aes';
+process.env.NEXT_PUBLIC_SERVER_URL = 'https://example.com';
+process.env.META_APP_ID = 'meta-app';
+process.env.META_APP_SECRET = 'meta-secret';
+process.env.GOOGLE_CLIENT_ID = 'google-client';
+process.env.GOOGLE_CLIENT_SECRET = 'google-secret';
+process.env.LINKEDIN_CLIENT_ID = 'linkedin-client';
+process.env.LINKEDIN_CLIENT_SECRET = 'linkedin-secret';
+
+const group: SiteGroup = {
+  key: 'projects',
+  collectionSlug: 'projects',
+  pageSlug: 'projects-page',
+  label: 'Projects',
+  singularLabel: 'Project',
+  pluralLabel: 'Projects',
+  defaultSlug: 'projects',
+  detail: true,
+  feed: false,
+  social: ['facebookPost', 'instagramPost', 'email'],
+  socialGlobalSlug: 'projects-social',
+};
+
+const richText = {
+  root: {
+    type: 'root',
+    format: '',
+    indent: 0,
+    version: 1,
+    children: [
+      {
+        type: 'paragraph',
+        version: 1,
+        children: [{ type: 'text', text: 'A hand-finished hem.', version: 1 }],
+      },
+    ],
+  },
+};
+
+const fields = [
+  {
+    type: 'tabs',
+    tabs: [
+      {
+        name: 'content',
+        fields: [
+          { name: 'title', type: 'text', label: 'Title' },
+          { name: 'content', type: 'richText', label: 'Content' },
+          { name: 'image', type: 'upload', relationTo: 'media', label: 'Image' },
+          {
+            name: 'gallery',
+            type: 'array',
+            label: 'Gallery',
+            fields: [{ name: 'image', type: 'upload', relationTo: 'media', label: 'Slide' }],
+          },
+        ],
+      },
+    ],
+  },
+  {
+    name: 'meta',
+    type: 'group',
+    label: 'SEO',
+    fields: [{ name: 'title', type: 'text', label: 'Meta title' }],
+  },
+  { name: 'internalNote', type: 'text', admin: { hidden: true } },
+];
+
+const document = {
+  id: 'doc-1',
+  slug: 'a-project',
+  updatedAt: '2026-12-01T10:00:00.000Z',
+  content: {
+    title: 'Winter coat',
+    content: richText,
+    image: { id: 'media-1', url: '/media/coat.jpg', alt: 'A wool coat', width: 1200, height: 800, mimeType: 'image/jpeg' },
+    gallery: [
+      { image: { id: 'media-2', url: '/media/coat-2.jpg', alt: 'Coat back' } },
+      { image: { id: 'media-3', url: '/media/coat-3.jpg', alt: 'Coat detail' } },
+    ],
+  },
+  meta: { title: 'Winter coat project' },
+  internalNote: 'never publish this',
+};
+
+function fakePayload(overrides: Record<string, unknown> = {}): Payload {
+  const payload: any = {
+    collections: {
+      projects: { config: { fields } },
+    },
+    find: async ({ collection }: { collection: string }) =>
+      collection === 'macros' ? { docs: [] } : { docs: [] },
+    findGlobal: async () => null,
+    findByID: async ({ id }: { id: string }) => ({
+      id,
+      url: '/media/library.jpg',
+      alt: 'Library image',
+      mimeType: 'image/jpeg',
+      width: 1200,
+      height: 800,
+    }),
+    logger: { error: () => undefined },
+    ...overrides,
+  };
+  return payload as Payload;
+}
+
+test('channels are opt-in and resolve in catalogue order', () => {
+  assert.deepEqual(enabledSocialChannels(undefined), []);
+  assert.deepEqual(enabledSocialChannels({ facebookPost: true, email: true }), [
+    'facebookPost',
+    'email',
+  ]);
+  assert.equal(socialGlobalSlug('From the Shop'), 'from-the-shop-social');
+  assert.deepEqual(channelTemplate({ facebookPost: { body: 'Hi' } }, 'facebookPost'), {
+    body: 'Hi',
+  });
+  assert.deepEqual(channelTemplate(null, 'email'), {});
+});
+
+test('generated channel defaults use the summary and a full image chain', () => {
+  const global: any = createSocialGlobal(
+    {
+      ...group,
+      collection: {
+        fields: [
+          { name: 'title', type: 'text' },
+          { name: 'image', type: 'upload', relationTo: 'media' },
+          { name: 'summary', type: 'textarea' },
+        ],
+      },
+    } as any,
+  );
+  const facebook = global.fields[0].tabs[0].fields;
+  const body = facebook.find((field: any) => field.name === 'body');
+  const image = facebook.find((field: any) => field.name === 'image');
+  assert.equal(body.defaultValue, '{{doc.summary}}');
+  assert.equal(image.fields[0].fields.find((field: any) => field.name === 'field').defaultValue, 'image');
+  assert.deepEqual(
+    image.fields[1].defaultValue.map((source: any) => source.type),
+    ['documentSeo', 'pageSeo', 'settingsSeo'],
+  );
+});
+
+test('tokens come from the collection schema, including tabs, arrays and rich text', () => {
+  const schema = tokensFromFields(fields);
+  const paths = schema.tokens.map((token) => token.path);
+  assert.ok(paths.includes('content.title'));
+  assert.ok(paths.includes('content.content'));
+  assert.ok(paths.includes('content.image'));
+  assert.ok(paths.includes('content.gallery[].image'));
+  assert.ok(paths.includes('meta.title'));
+  assert.ok(paths.includes('url'));
+  assert.equal(paths.includes('internalNote'), false);
+  assert.deepEqual(
+    schema.imageFields.map((field) => field.path),
+    ['content.image', 'content.gallery[].image'],
+  );
+  assert.equal(schema.imageFields[1].multiple, true);
+
+  const resolved = resolveDocumentForTokens({
+    document,
+    fields,
+    url: 'https://example.com/projects/a-project',
+    origin: 'https://example.com',
+  });
+  assert.equal((resolved.content as any).title, 'Winter coat');
+  assert.equal((resolved.meta as any).title, 'Winter coat project');
+  assert.equal((resolved.content as any).content, 'A hand-finished hem.');
+  assert.equal((resolved.content as any).image.url, 'https://example.com/media/coat.jpg');
+  assert.equal((resolved.content as any).image.alt, 'A wool coat');
+  assert.equal(resolved.url, 'https://example.com/projects/a-project');
+  assert.equal(resolved.internalNote, undefined);
+
+  assert.deepEqual(valuesAtPath(resolved, 'content.gallery[].image.url'), [
+    'https://example.com/media/coat-2.jpg',
+    'https://example.com/media/coat-3.jpg',
+  ]);
+  assert.equal(absoluteSocialUrl({ url: '/media/x.jpg' }, 'https://example.com/'), 'https://example.com/media/x.jpg');
+});
+
+test('token samples, unknown tokens and empty tokens are reported', () => {
+  const schema = tokensFromFields(fields);
+  const sampled = applySamples(schema, document);
+  assert.ok(sampled.tokens.find((token) => token.path === 'content.title')?.sample?.includes('Winter coat'));
+  assert.deepEqual(unknownDocTokens('{{doc.content.title}} {{doc.missing}}', schema), ['missing']);
+  assert.deepEqual(
+    unknownDocTokens('{{#each doc.content.gallery}}{{this.image.url}}{{/each}}', schema),
+    [],
+  );
+  const resolved = resolveDocumentForTokens({
+    document: { content: { title: '', image: undefined } },
+    fields,
+    url: 'https://example.com/x',
+    origin: 'https://example.com',
+  });
+  const empty = emptyDocTokens(resolved, schema);
+  assert.ok(empty.includes('content.title'));
+  assert.ok(empty.includes('content.image'));
+  assert.deepEqual(docTokenPaths('{{doc.title}} {{#if doc.content.title}}x{{/if}}'), [
+    'title',
+    'content.title',
+  ]);
+  const usedEmpty = emptyDocTokens(resolved, schema, docTokenPaths('{{doc.content.title}}'));
+  assert.deepEqual(usedEmpty, ['content.title']);
+});
+
+test('HTML token values are escaped and text token values are not compiled', () => {
+  const macros = { 'site-name': { value: 'Your Seamstress', key: 'site-name' } } as any;
+  const html = renderSocialString('<p>{{doc.title}}</p>', { doc: { title: '<script>x</script>' } }, 'html', macros);
+  assert.equal(html.value, '<p>&lt;script&gt;x&lt;/script&gt;</p>');
+  const text = renderSocialString('{{doc.title}}', { doc: { title: '{{macros-site-name}}' } }, 'text', macros);
+  assert.equal(text.value, '{{macros-site-name}}');
+  const macro = renderSocialString('<p>{{macros-site-name}}</p>', {}, 'html', macros);
+  assert.equal(macro.value, '<p>Your Seamstress</p>');
+});
+
+test('idempotency keys are stable and template changes create a new manual key', () => {
+  assert.equal(stableStringify({ b: 1, a: [2, 3] }), '{"a":[2,3],"b":1}');
+  assert.equal(templateHash({ a: 1, b: 2 }), templateHash({ b: 2, a: 1 }));
+  const base = {
+    groupKey: 'projects',
+    documentId: 'doc-1',
+    channel: 'facebookPost',
+    template: { body: 'Hi' },
+  };
+  assert.equal(manualIdempotencyKey(base), manualIdempotencyKey({ ...base }));
+  assert.notEqual(manualIdempotencyKey(base), manualIdempotencyKey({ ...base, template: { body: 'Hello' } }));
+  assert.equal(autoIdempotencyKey(base), autoIdempotencyKey(base));
+  assert.notEqual(autoIdempotencyKey(base), manualIdempotencyKey(base));
+});
+
+test('secrets are encrypted and signed values reject tampering', () => {
+  const encrypted = encryptSecret('provider-token');
+  assert.notEqual(encrypted, 'provider-token');
+  assert.equal(decryptSecret(encrypted), 'provider-token');
+  // Mutate a middle character: the last base64url character can carry unused
+  // bits, so changing it may decode to the same bytes and pass by accident.
+  const middle = Math.floor(encrypted.length / 2);
+  const tampered =
+    encrypted.slice(0, middle) +
+    (encrypted[middle] === 'A' ? 'B' : 'A') +
+    encrypted.slice(middle + 1);
+  assert.throws(() => decryptSecret(tampered));
+
+  const state = createSignedState();
+  assert.ok(verifySignedState(state));
+  assert.equal(verifySignedState(`${state}x`), null);
+
+  const query = signedMediaQuery({ id: 'media-1', width: 1080, height: 1080, fit: 'cover' });
+  const params = new URLSearchParams(query);
+  assert.equal(
+    verifyMediaSignature({
+      id: 'media-1',
+      width: 1080,
+      height: 1080,
+      fit: 'cover',
+      signature: params.get('sig') ?? '',
+    }),
+    true,
+  );
+  assert.equal(
+    verifyMediaSignature({
+      id: 'media-1',
+      width: 1080,
+      height: 1080,
+      fit: 'cover',
+      signature: 'bad',
+    }),
+    false,
+  );
+
+  const token = unsubscribeToken('Person@Example.com');
+  assert.ok(verifyUnsubscribeToken('person@example.com', token));
+  assert.equal(verifyUnsubscribeToken('other@example.com', token), false);
+});
+
+test('validation blocks missing images, over-limit text and invalid email', () => {
+  const instagram = validateRenderedPost({
+    channel: 'instagramPost',
+    rendered: { caption: 'A post', hashtags: '#sewing' },
+    images: [],
+  });
+  assert.ok(instagram.errors.some((error) => error.includes('requires an image')));
+
+  const linkedin = validateRenderedPost({
+    channel: 'linkedinFeed',
+    rendered: { commentary: 'x'.repeat(3001) },
+    images: [],
+  });
+  assert.ok(linkedin.errors.some((error) => error.includes('3000')));
+
+  const google = validateRenderedPost({
+    channel: 'googleUpdate',
+    rendered: { summary: 'Update', ctaType: 'BUY', ctaUrl: 'https://example.com' },
+    images: [],
+  });
+  assert.ok(google.errors.some((error) => error.includes('call-to-action')));
+
+  const email = validateRenderedPost({
+    channel: 'email',
+    rendered: {
+      subject: 'Hello',
+      html: '<p>Hello</p>',
+      fromAddress: 'not-an-email',
+      recipients: ['nope'],
+      consentBasis: '',
+    },
+    images: [],
+  });
+  assert.ok(email.errors.length >= 3);
+
+  const good = validateRenderedPost({
+    channel: 'email',
+    rendered: {
+      subject: 'Hello',
+      html: '<p>Hello</p>',
+      plainText: 'Hello',
+      fromAddress: 'info@example.com',
+      recipients: ['person@example.com'],
+      consentBasis: 'Explicit opt-in',
+      postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    },
+    images: [],
+  });
+  assert.deepEqual(good.errors, []);
+});
+
+test('mock providers return success without network calls', async () => {
+  const payload = fakePayload();
+  const base = {
+    payload,
+    origin: 'https://example.com',
+    connection: {
+      id: 'conn-1',
+      accessToken: 'mock-token',
+      selected: { pageId: 'page-1', instagramId: 'ig-1', googleAccountId: 'acct-1', googleLocationId: 'loc-1', linkedinUrn: 'urn:li:organization:1', linkedinKind: 'organization' as const },
+      accounts: [
+        { kind: 'facebookPage' as const, remoteId: 'page-1', name: 'Page', accessToken: 'page-token' },
+        { kind: 'instagram' as const, remoteId: 'ig-1', name: 'Instagram' },
+      ],
+    },
+  };
+  const image = {
+    url: 'https://example.com/image.jpg',
+    providerUrl: 'https://example.com/image.jpg',
+    alt: 'Image',
+    source: 'test',
+  };
+
+  const facebook = await publishSocial({
+    ...base,
+    channel: 'facebookPost',
+    rendered: { heading: 'Heading', body: 'Body' },
+    images: [],
+  });
+  assert.match(facebook.remoteId, /^mock-fb-post/);
+
+  const instagram = await publishSocial({
+    ...base,
+    channel: 'instagramPost',
+    rendered: { caption: 'Caption' },
+    images: [image],
+  });
+  assert.match(instagram.remoteId, /^mock-ig-post/);
+
+  const google = await publishSocial({
+    ...base,
+    channel: 'googleUpdate',
+    rendered: { summary: 'Summary', ctaType: 'NONE' },
+    images: [],
+  });
+  assert.match(google.remoteId, /^mock-google-update/);
+
+  const linkedin = await publishSocial({
+    ...base,
+    channel: 'linkedinFeed',
+    rendered: { commentary: 'Commentary' },
+    images: [],
+  });
+  assert.match(linkedin.remoteId, /^mock-linkedin/);
+});
+
+test('email mock skips SMTP and honours the suppression list', async () => {
+  const payload = fakePayload({
+    find: async ({ collection }: { collection: string }) =>
+      collection === 'macros' ? { docs: [] } : { docs: [] },
+  });
+  const connection = {
+    id: 'conn-email',
+    accessToken: '',
+    selected: {},
+    accounts: [],
+  };
+  const result = await publishSocial({
+    payload,
+    channel: 'email',
+    rendered: {
+      subject: 'Hello',
+      html: '<p>Hello</p>',
+      plainText: 'Hello',
+      fromName: 'Your Seamstress',
+      fromAddress: 'info@example.com',
+      recipients: ['person@example.com'],
+      consentBasis: 'Explicit opt-in',
+      postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    },
+    images: [],
+    origin: 'https://example.com',
+    connection,
+  });
+  assert.match(result.remoteId, /^mock-email/);
+  assert.equal(result.response?.recipients, 1);
+
+  const suppressedPayload = fakePayload({
+    find: async ({ collection }: { collection: string }) =>
+      collection === 'macros'
+        ? { docs: [] }
+        : { docs: [{ email: 'person@example.com' }] },
+  });
+  await assert.rejects(
+    publishSocial({
+      payload: suppressedPayload,
+      channel: 'email',
+      rendered: {
+        subject: 'Hello',
+        html: '<p>Hello</p>',
+        fromAddress: 'info@example.com',
+        recipients: ['person@example.com'],
+        consentBasis: 'Explicit opt-in',
+        postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+      },
+      images: [],
+      origin: 'https://example.com',
+      connection,
+    }),
+    /unsubscribed/,
+  );
+});
+
+test('OAuth URLs carry state and PKCE only where supported', () => {
+  assert.equal(providerUsesPkce('meta'), false);
+  assert.equal(providerUsesPkce('google'), true);
+  assert.deepEqual(missingCredentials('meta'), []);
+  const google = new URL(
+    authorizationUrl({
+      provider: 'google',
+      origin: 'https://example.com',
+      state: 'state-value',
+      codeChallenge: 'challenge',
+    }),
+  );
+  assert.equal(google.searchParams.get('redirect_uri'), 'https://example.com/api/core/social/callback/google');
+  assert.equal(google.searchParams.get('code_challenge_method'), 'S256');
+  assert.equal(google.searchParams.get('state'), 'state-value');
+  const meta = new URL(
+    authorizationUrl({ provider: 'meta', origin: 'https://example.com', state: 'state-value' }),
+  );
+  assert.equal(meta.searchParams.get('code_challenge'), null);
+  assert.ok(mockConnection('meta').selected.pageId);
+});
+
+test('OAuth state is single-use and bound to the user', async () => {
+  const rows: any[] = [];
+  const payload = {
+    create: async ({ data }: any) => {
+      const row = { ...data, id: String(rows.length + 1) };
+      rows.push(row);
+      return row;
+    },
+    find: async ({ where }: any) => {
+      const and = where?.and ?? [];
+      const docs = rows.filter((row) =>
+        and.every((clause: any) => {
+          const [field, condition] = Object.entries(clause)[0] as [string, any];
+          if (condition.equals !== undefined) return row[field] === condition.equals;
+          if (condition.exists === false) return row[field] === undefined || row[field] === null;
+          if (condition.greater_than !== undefined) return row[field] > condition.greater_than;
+          return true;
+        }),
+      );
+      return { docs };
+    },
+    update: async ({ id, data }: any) => {
+      Object.assign(
+        rows.find((row) => String(row.id) === String(id)),
+        data,
+      );
+      return {};
+    },
+  } as unknown as Payload;
+
+  const state = await createOAuthState(payload, {
+    provider: 'meta',
+    userId: 'user-1',
+    codeVerifier: 'pkce-verifier',
+  });
+  const first = await consumeOAuthState(payload, {
+    state,
+    provider: 'meta',
+    userId: 'user-1',
+  });
+  assert.equal(first?.codeVerifier, 'pkce-verifier');
+  const second = await consumeOAuthState(payload, {
+    state,
+    provider: 'meta',
+    userId: 'user-1',
+  });
+  assert.equal(second, null);
+});
+
+test('public connection state never includes provider tokens', async () => {
+  const payload = fakePayload({
+    find: async () => ({
+      docs: [
+        {
+          id: '1',
+          provider: 'meta',
+          status: 'connected',
+          accessToken: 'encrypted-root-token',
+          mode: 'mock',
+          accounts: [
+            {
+              kind: 'facebookPage',
+              remoteId: 'page-1',
+              name: 'Page',
+              accessToken: 'encrypted-page-token',
+              refreshToken: 'encrypted-refresh',
+            },
+          ],
+          selected: { pageId: 'page-1' },
+        },
+      ],
+    }),
+  });
+  const state = await publicConnections(payload);
+  assert.equal(JSON.stringify(state).includes('encrypted-root-token'), false);
+  assert.equal(JSON.stringify(state).includes('encrypted-page-token'), false);
+  assert.equal(JSON.stringify(state).includes('encrypted-refresh'), false);
+  assert.equal(state[0].mode, 'mock');
+  assert.equal(state[0].accounts[0].remoteId, 'page-1');
+});
+
+test('provider HTTP failures are classified for the retry policy', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  globalThis.fetch = (async () =>
+    new Response('upstream failed', { status: 500 })) as typeof fetch;
+  await assert.rejects(
+    postJson('https://provider.example/post', {}),
+    (error: unknown) =>
+      error instanceof SocialProviderError && error.retryable && error.unknownOutcome,
+  );
+
+  globalThis.fetch = (async () =>
+    new Response('rate limited', { status: 429 })) as typeof fetch;
+  await assert.rejects(
+    postJson('https://provider.example/post', {}),
+    (error: unknown) =>
+      error instanceof SocialProviderError && error.retryable && !error.unknownOutcome,
+  );
+
+  globalThis.fetch = (async () =>
+    new Response('expired', { status: 401 })) as typeof fetch;
+  await assert.rejects(
+    postJson('https://provider.example/post', {}),
+    (error: unknown) => error instanceof SocialProviderError && error.needsReconnect,
+  );
+});
+
+test('email rendering resolves tokens, escapes values and wraps the branded shell', async () => {
+  const payload = fakePayload();
+  const site = {
+    email: {
+      brand: 'Your Seamstress',
+      fromName: 'Your Seamstress',
+      fromAddress: 'info@example.com',
+      replyTo: 'info@example.com',
+      recipients: ['person@example.com'],
+      postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    },
+  };
+  const result = await renderSocialPost({
+    payload,
+    group,
+    document: {
+      ...document,
+      content: { ...document.content, title: '<b>Winter coat</b>' },
+    },
+    channel: 'email',
+    template: {
+      messageType: 'html',
+      subject: '{{doc.content.title}}',
+      fromName: 'Your Seamstress',
+      fromAddress: 'info@example.com',
+      to: 'person@example.com',
+      consentBasis: 'Explicit opt-in',
+      html: '<p>{{doc.content.title}}</p><p>{{doc.content.content}}</p>',
+    },
+    origin: 'https://example.com',
+    site,
+  });
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.rendered.subject, '<b>Winter coat</b>');
+  assert.match(result.rendered.html ?? '', /&lt;b&gt;Winter coat&lt;\/b&gt;/);
+  assert.match(result.rendered.html ?? '', /A hand-finished hem\./);
+  assert.match(result.rendered.html ?? '', /data-social-compliance-footer/);
+  assert.match(result.rendered.html ?? '', /<!doctype html>/);
+});
+
+test('image fallbacks tolerate a non-array value from an older form state', async () => {
+  const result = await resolveImages({
+    payload: fakePayload(),
+    group,
+    document,
+    channel: 'facebookPost',
+    origin: 'https://example.com',
+    setting: {
+      primary: { type: 'document', field: 'content.image' },
+      fallbacks: {} as never,
+    },
+  });
+  assert.equal(result.images.length, 1);
+  assert.equal(result.images[0].alt, 'A wool coat');
+});
+
+test('email full HTML is not wrapped twice', async () => {
+  const payload = fakePayload();
+  const site = {
+    email: {
+      brand: 'Brand',
+      fromName: 'Brand',
+      fromAddress: 'info@example.com',
+      recipients: ['person@example.com'],
+      postalAddress: 'Address',
+    },
+  };
+  const full = '<!doctype html><html><body><p>{{doc.content.title}}</p></body></html>';
+  const result = await renderSocialPost({
+    payload,
+    group,
+    document,
+    channel: 'email',
+    template: {
+      messageType: 'html',
+      subject: 'Subject',
+      fromAddress: 'info@example.com',
+      to: 'person@example.com',
+      consentBasis: 'Explicit opt-in',
+      html: full,
+    },
+    origin: 'https://example.com',
+    site,
+  });
+  assert.equal((result.rendered.html?.match(/<!doctype html>/gi) ?? []).length, 1);
+  assert.match(result.rendered.html ?? '', /<p>Winter coat<\/p>/);
+});
+
+test('boot reconciliation re-queues lost jobs and flags an interrupted publish', async () => {
+  const updates: Array<Record<string, unknown>> = [];
+  const queued: any[] = [];
+  const rows = [
+    { id: 'q1', status: 'queued', channel: 'facebookPost', groupKey: 'projects' },
+    {
+      id: 's1',
+      status: 'scheduled',
+      channel: 'facebookPost',
+      groupKey: 'projects',
+      scheduledAt: '2026-12-01T00:00:00.000Z',
+    },
+    {
+      id: 'p1',
+      status: 'publishing',
+      channel: 'facebookPost',
+      lockedAt: '2026-12-01T00:00:00.000Z',
+    },
+  ];
+  configureSiteRuntime({
+    pageSlug: 'pages',
+    groups: [
+      {
+        key: 'projects',
+        collection: { slug: 'projects', fields: [] } as never,
+        page: { slug: 'projects-page', fields: [] } as never,
+        social: { facebookPost: true },
+      },
+    ],
+  });
+  const payload = {
+    find: async () => ({ docs: rows }),
+    findGlobal: async () => ({ channels: { facebookPost: true } }),
+    findByID: async ({ id }: { id: string }) => rows.find((entry) => entry.id === id),
+    update: async (args: { id: string; data: Record<string, unknown> }) => {
+      updates.push(args.data);
+      const row = rows.find((entry) => entry.id === args.id) ?? { id: args.id };
+      return { ...row, ...args.data };
+    },
+    jobs: {
+      queue: async (args: Record<string, unknown>) => {
+        queued.push(args);
+        return { id: `job-${queued.length}` };
+      },
+    },
+  } as unknown as Payload;
+
+  const result = await reconcileSocialPosts(payload, Date.parse('2026-12-02T00:00:00.000Z'));
+
+  assert.deepEqual(result, { requeued: 2, needsCheck: 1 });
+  assert.equal(queued.length, 2);
+  assert.equal(queued[0].task, 'social-publish');
+  assert.equal(queued[0].input.postId, 'q1');
+  assert.equal(queued[1].waitUntil.toISOString(), '2026-12-01T00:00:00.000Z');
+  assert.equal(updates.at(-1)?.status, 'needs-check');
+  assert.match(String(updates.at(-1)?.error), /Check the provider/);
+});
+
+test('the channel switch stops a publish job even after the post was queued', async () => {
+  configureSiteRuntime({
+    pageSlug: 'pages',
+    groups: [
+      {
+        key: 'projects',
+        collection: { slug: 'projects', fields: [] } as never,
+        page: { slug: 'projects-page', fields: [] } as never,
+        social: { facebookPost: true },
+      },
+    ],
+  });
+  const updates: Array<Record<string, unknown>> = [];
+  const payload = {
+    findByID: async () => ({
+      id: 'post-1',
+      status: 'queued',
+      groupKey: 'projects',
+      channel: 'facebookPost',
+      rendered: { heading: 'Heading' },
+      images: [],
+    }),
+    findGlobal: async () => ({ channels: { facebookPost: false } }),
+    update: async (args: { data: Record<string, unknown> }) => {
+      updates.push(args.data);
+      return args.data;
+    },
+    find: async () => {
+      throw new Error('the provider must not be reached while the switch is off');
+    },
+  } as unknown as Payload;
+
+  const result = await runSocialPublish(payload, 'post-1', 'https://example.com');
+
+  assert.equal(result.status, 'skipped');
+  assert.equal(updates.at(-1)?.status, 'skipped');
+  assert.equal(updates.at(-1)?.scheduledAt, null);
+  assert.match(String(updates.at(-1)?.error), /Facebook Post switch is off/);
+
+  const queueError = await queueSocialPost(payload, 'post-1').catch((error: unknown) => error);
+  assert.ok(queueError instanceof SocialChannelOffError);
+});
+
+test('an email retry sends only to recipients the failed attempt did not reach', async () => {
+  const original = process.env.SOCIAL_MODE;
+  process.env.SOCIAL_MODE = 'live';
+  try {
+    const attempts: string[] = [];
+    let failSecond = true;
+    const payload = {
+      find: async () => ({ docs: [] }),
+      sendEmail: async ({ to }: { to: string }) => {
+        attempts.push(to);
+        if (failSecond && to === 'two@example.com') throw new Error('mailbox unavailable');
+      },
+    } as unknown as Payload;
+    const base = {
+      payload,
+      channel: 'email' as const,
+      rendered: {
+        subject: 'Hello',
+        html: '<p>Hello</p>',
+        plainText: 'Hello',
+        fromName: 'Your Seamstress',
+        fromAddress: 'info@example.com',
+        recipients: ['one@example.com', 'two@example.com'],
+        consentBasis: 'Explicit opt-in',
+        postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+      },
+      images: [],
+      origin: 'https://example.com',
+      connection: { id: 'email', accessToken: '', selected: {}, accounts: [] },
+    };
+
+    const failure = await publishEmail(base).catch((error: unknown) => error);
+    assert.ok(failure instanceof SocialProviderError);
+    assert.deepEqual(failure.delivered, ['one@example.com']);
+    assert.deepEqual(attempts, ['one@example.com', 'two@example.com']);
+
+    failSecond = false;
+    attempts.length = 0;
+    const retried = await publishEmail({ ...base, sentRecipients: ['one@example.com'] });
+    assert.deepEqual(attempts, ['two@example.com']);
+    assert.equal(retried.response?.recipients, 1);
+    assert.equal(retried.response?.alreadySent, 1);
+  } finally {
+    process.env.SOCIAL_MODE = original;
+  }
+});
+
+test('email identity falls back to the site defaults when the stored settings are blank', async () => {
+  const payload = fakePayload({
+    findGlobal: async () => ({
+      channels: {},
+      email: {
+        fromName: '',
+        fromAddress: '',
+        replyTo: '',
+        recipients: [],
+        postalAddress: '',
+        brand: '',
+      },
+    }),
+  });
+  const site = {
+    email: {
+      brand: 'Your Seamstress',
+      fromName: 'Your Seamstress',
+      fromAddress: 'info@example.com',
+      replyTo: 'reply@example.com',
+      recipients: ['default@example.com'],
+      postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    },
+  };
+
+  const settings = await getSocialSettings(payload, site);
+  assert.equal(settings.email.fromAddress, 'info@example.com');
+  assert.deepEqual(settings.email.recipients, ['default@example.com']);
+
+  const result = await renderSocialPost({
+    payload,
+    group,
+    document,
+    channel: 'email',
+    template: {
+      messageType: 'html',
+      subject: 'Hello',
+      html: '<p>Hello</p>',
+      fromName: '',
+      fromAddress: '',
+      to: '',
+      consentBasis: 'Explicit opt-in',
+    },
+    origin: 'https://example.com',
+    site,
+  });
+
+  assert.deepEqual(result.errors, []);
+  assert.equal(result.rendered.fromName, 'Your Seamstress');
+  assert.equal(result.rendered.fromAddress, 'info@example.com');
+  assert.equal(result.rendered.replyTo, 'reply@example.com');
+  assert.deepEqual(result.rendered.recipients, ['default@example.com']);
+  assert.match(result.rendered.html ?? '', /44 Beach Grove Rd/);
+});
+
+test('channel switches are off by default and only a stored true enables one', async () => {
+  assert.deepEqual(Object.values(defaultChannelSwitches()), Array(8).fill(false));
+  const payload = {
+    findGlobal: async () => ({ channels: { facebookPost: true, email: 'yes' } }),
+  } as unknown as Payload;
+  const settings = await getSocialSettings(payload);
+  assert.equal(settings.channels.facebookPost, true);
+  assert.equal(settings.channels.email, false);
+  assert.equal(settings.channels.instagramPost, false);
+});

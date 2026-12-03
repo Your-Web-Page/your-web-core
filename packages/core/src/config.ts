@@ -34,6 +34,15 @@ import { createSettings } from './payload/globals/Settings.js';
 import { createEmailAdapter } from './payload/plugins/email.js';
 import { registerSiteCollectionDefinitions } from './payload/site-collection-registry.js';
 import { configureSiteTimeZone } from './lib/site/site-timezone.js';
+import { configureSocialSite } from './lib/social/runtime.js';
+import { reconcileSocialPosts } from './lib/social/jobs.js';
+import {
+  refreshSocialGlobals,
+  socialCollections,
+  socialGlobals,
+  withSocialCollectionHooks,
+  withSocialJobs,
+} from './payload/social/config.js';
 import { seedEndpoints } from './payload/endpoints/seed.js';
 import {
   assertExtensionSlugs,
@@ -181,8 +190,9 @@ function addSiteBlocks(
 
 /** Build one site's Payload configuration. */
 export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof buildConfig> {
-  // The site owns the clock used for published dates.
+  // The site owns the clock used for published dates and the branded email shell.
   configureSiteTimeZone(site.timeZone);
+  configureSocialSite(site.social);
   const serverURL = site.serverURL ?? configuredServerURL();
   const origins = site.cors ?? getAllowedOrigins();
   const endpoints = [
@@ -247,6 +257,7 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     page,
     ...groups.flatMap((group) => (group.collection ? [group.collection] : [])),
     ...systemCollections,
+    ...socialCollections,
     ...siteCollectionConfigs,
     ...(site.collections ?? []),
   ];
@@ -254,6 +265,7 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     createSettings(groups),
     ...groups.flatMap((group) => (group.page ? [group.page] : [])),
     ...systemGlobals,
+    ...socialGlobals(groups, site.social),
     ...(site.globals ?? []),
   ];
   const siteBlocks = site.blocks ?? [];
@@ -268,6 +280,13 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     site.extendGlobals ? site.extendGlobals(baseGlobals) : baseGlobals
   ).map((global: GlobalConfig) =>
     siteBlocks.length ? { ...global, fields: addSiteBlocks(global.fields, siteBlocks) } : global,
+  );
+  // A social group's collection gains its document action and the auto-publish
+  // hook after site extensions, so neither core nor the site loses the other's
+  // hooks when both customize a collection.
+  const socialCollectionsWithHooks = withSocialCollectionHooks(
+    assembledCollections,
+    groups,
   );
   /**
    * Trim core's shared fields to the collections this build actually has.
@@ -353,7 +372,7 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
     secret: site.secret ?? requireEnv('PAYLOAD_SECRET'),
     db: site.db,
     email: site.email ?? createEmailAdapter(),
-    collections: assembledCollections,
+    collections: socialCollectionsWithHooks,
     globals: assembledGlobals,
     plugins: [
       ...(site.schemaPlugins ?? []),
@@ -367,9 +386,12 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
         resolveSeoURL,
       }),
       ...(site.plugins ?? []),
+      // Regenerate template globals after every plugin has shaped the group
+      // collections, so plugin-added image fields appear in the source picker.
+      (config) => refreshSocialGlobals(config, groups, site.social),
       validateExtensions,
     ],
-    jobs: site.jobs ?? coreJobs,
+    jobs: withSocialJobs(site.jobs),
     editor: site.editor ?? macroEditor(),
     endpoints,
     upload: site.upload ?? coreUpload(),
@@ -379,6 +401,20 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
       // must keep that prerendered cache instead of clearing it on every start.
       await withCmsCacheInvalidationSuppressed(async () => {
         await coreOnInit(payload);
+        // A build must not queue jobs while it prerenders. A boot must recover
+        // rows whose publish job died with the previous process.
+        if (
+          process.env.NEXT_PHASE !== 'phase-production-build' &&
+          groups.some((group) => group.social.length)
+        ) {
+          await reconcileSocialPosts(payload).catch((error) => {
+            payload.logger.error(
+              `[social] could not reconcile pending posts: ${
+                error instanceof Error ? error.message : 'unknown error'
+              }`,
+            );
+          });
+        }
         if (siteOnInit) await siteOnInit(payload);
       });
     },

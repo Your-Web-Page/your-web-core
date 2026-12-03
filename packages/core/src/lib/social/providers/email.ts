@@ -1,0 +1,182 @@
+/** Email channel using the site's existing SMTP adapter. */
+import { isMockMode } from '../crypto.js';
+import { SOCIAL_EMAIL_SUPPRESSIONS_COLLECTION } from '../constants.js';
+import type { SocialPublishResult } from '../types.js';
+import { unsubscribeUrl } from '../email-template.js';
+import { fetchBytes } from './http.js';
+import {
+  SocialProviderError,
+  type SocialProviderContext,
+} from './types.js';
+
+/** Swap the preview recipient's unsubscribe link for one recipient's link. */
+export function personalizeUnsubscribe(html: string, url: string): string {
+  return html.replace(
+    /(<a\b[^>]*data-social-unsubscribe="true"[^>]*href=")[^"]*(")/i,
+    (_match, prefix: string, suffix: string) => `${prefix}${url}${suffix}`,
+  );
+}
+
+/** Read the suppressed addresses among a recipient list. */
+async function suppressedRecipients(
+  context: SocialProviderContext,
+  recipients: string[],
+): Promise<Set<string>> {
+  if (!recipients.length) return new Set();
+  try {
+    const result = await context.payload.find({
+      collection: SOCIAL_EMAIL_SUPPRESSIONS_COLLECTION as any,
+      where: { email: { in: recipients.map((email) => email.toLowerCase()) } },
+      limit: 1000,
+      pagination: false,
+      depth: 0,
+      overrideAccess: true,
+    });
+    return new Set(
+      (result.docs as Array<{ email?: string }>).map((doc) =>
+        String(doc.email ?? '').toLowerCase(),
+      ),
+    );
+  } catch {
+    // A missing collection during startup must not silently send to someone
+    // who asked to be removed; fail closed.
+    throw new SocialProviderError('Could not check the email suppression list.', {
+      retryable: true,
+    });
+  }
+}
+
+/** Build the attachments for a post. */
+async function emailAttachments(context: SocialProviderContext) {
+  if (!context.rendered.includeImages || !context.images.length) return [];
+  const image = context.images[0];
+  try {
+    const { bytes, contentType } = await fetchBytes(image.providerUrl || image.url);
+    return [
+      {
+        filename: image.alt?.trim()
+          ? `${image.alt.replace(/[^\w.-]+/g, '-').slice(0, 60)}.jpg`
+          : 'social-image.jpg',
+        content: Buffer.from(bytes),
+        contentType: contentType || 'image/jpeg',
+      },
+    ];
+  } catch {
+    return [];
+  }
+}
+
+/** Publish a marketing email through the site's SMTP adapter. */
+export async function publishEmail(
+  context: SocialProviderContext,
+): Promise<SocialPublishResult> {
+  const rendered = context.rendered;
+  const html = String(rendered.html ?? '');
+  const recipients = (rendered.recipients ?? []).filter(Boolean);
+  if (!html) throw new SocialProviderError('Email needs HTML content.');
+  if (!recipients.length) throw new SocialProviderError('Email needs at least one recipient.');
+  if (!rendered.subject?.trim()) throw new SocialProviderError('Email needs a subject.');
+  if (!rendered.fromAddress?.trim()) {
+    throw new SocialProviderError('Email needs a from address. Set it in the Email tab or Settings.');
+  }
+  // Re-check at send time: a row drafted before the setting was removed must
+  // not send without CASL sender identification or a recorded consent basis.
+  if (!rendered.postalAddress?.trim()) {
+    throw new SocialProviderError(
+      'Set the mailing address for marketing email in Settings (CASL).',
+      { retryable: false },
+    );
+  }
+  if (!rendered.consentBasis?.trim()) {
+    throw new SocialProviderError(
+      'Choose the consent basis for this marketing email (CASL).',
+      { retryable: false },
+    );
+  }
+
+  const suppressed = await suppressedRecipients(context, recipients);
+  const allowed = recipients.filter((email) => !suppressed.has(email.toLowerCase()));
+  if (!allowed.length) {
+    throw new SocialProviderError('Every recipient has unsubscribed.', { retryable: false });
+  }
+  // A retry after a partial SMTP failure must not resend to addresses this
+  // post already delivered to.
+  const alreadySent = new Set((context.sentRecipients ?? []).map((email) => email.toLowerCase()));
+  const pending = allowed.filter((email) => !alreadySent.has(email.toLowerCase()));
+  if (!pending.length) {
+    return {
+      remoteId: `email-${Date.now()}`,
+      response: {
+        recipients: 0,
+        alreadySent: alreadySent.size,
+        suppressed: suppressed.size,
+        attachments: 0,
+      },
+    };
+  }
+
+  if (isMockMode()) {
+    return {
+      remoteId: `mock-email-${Date.now()}`,
+      response: {
+        mock: true,
+        recipients: allowed.length,
+        suppressed: suppressed.size,
+        attachments: rendered.includeImages ? context.images.length : 0,
+      },
+    };
+  }
+
+  const attachments = await emailAttachments(context);
+  const fromName = rendered.fromName?.trim() || 'Website';
+  const from = `${fromName} <${rendered.fromAddress.trim()}>`;
+  const cc = rendered.cc?.filter(Boolean) ?? [];
+  const bcc = rendered.bcc?.filter(Boolean) ?? [];
+  const sent: string[] = [];
+
+  for (const recipient of pending) {
+    const unsubscribe = unsubscribeUrl(context.origin, recipient);
+    const personalized = personalizeUnsubscribe(html, unsubscribe);
+    try {
+      await context.payload.sendEmail({
+        to: recipient,
+        ...(cc.length ? { cc: cc.join(', ') } : {}),
+        ...(bcc.length ? { bcc: bcc.join(', ') } : {}),
+        from,
+        replyTo: rendered.replyTo || undefined,
+        subject: rendered.subject,
+        html: personalized,
+        text: rendered.plainText || undefined,
+        headers: {
+          'List-Unsubscribe': `<${unsubscribe}>`,
+          'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',
+        },
+        ...(attachments.length ? { attachments } : {}),
+      });
+      sent.push(recipient);
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : 'unknown error';
+      // A dropped connection or timeout may have been accepted after the
+      // server read the message, so it is an unknown outcome, not a clean
+      // failure: the row goes to needs-check instead of retrying blindly.
+      const unknownOutcome = /timeout|timed out|ETIMEDOUT|ECONNRESET|socket hang up|ESOCKET/i.test(
+        detail,
+      );
+      throw new SocialProviderError(`SMTP rejected the email: ${detail}`, {
+        retryable: true,
+        unknownOutcome,
+        delivered: sent,
+      });
+    }
+  }
+
+  return {
+    remoteId: `email-${Date.now()}`,
+    response: {
+      recipients: sent.length,
+      alreadySent: alreadySent.size,
+      suppressed: suppressed.size,
+      attachments: attachments.length,
+    },
+  };
+}

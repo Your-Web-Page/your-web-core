@@ -57,4 +57,19 @@ export const coreAdminComponents = {
 
   /** Settings tools for seeding content and clearing the public cache. */
   seedBanner: component('admin/SeedBanner', 'SeedBanner'),
+
+  /** Social publishing settings, connections, account pickers and switches. */
+  socialSettings: component('admin/SocialSettings', 'SocialSettings'),
+
+  /** Textarea/HTML field with schema-derived social tokens and samples. */
+  socialTokenField: component('admin/SocialTokenField', 'SocialTokenField'),
+
+  /** Live channel preview and email test-send control. */
+  socialPreview: component('admin/SocialPreview', 'SocialPreview'),
+
+  /** Small document action that creates and opens a document's social posts. */
+  socialDocumentAction: component('admin/SocialDocumentAction', 'SocialDocumentAction'),
+
+  /** Publish, schedule and retry controls on one social post log row. */
+  socialPostActions: component('admin/SocialPostActions', 'SocialPostActions'),
 } as const;

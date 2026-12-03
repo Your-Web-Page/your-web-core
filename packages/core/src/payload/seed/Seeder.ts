@@ -4,6 +4,7 @@ import { normalizeCmsLinks } from './lib/internal-links.js';
 import type { SeedPack } from './pack.js';
 import type { SeedReport } from './lib/types.js';
 import { wipeSearchIndex, wipeSeedCollections } from './lib/wipe.js';
+import { withSocialAutomationSuppressed } from '../../lib/social/auto.js';
 
 /** PayloadSeeder. */
 export class PayloadSeeder {
@@ -30,6 +31,13 @@ export class PayloadSeeder {
   ) {}
 
   async run(): Promise<SeedReport> {
+    // Seeded documents are published by definition. Never let the seed tool
+    // create or queue social posts, and never let a wipe touch connections or
+    // the posting history.
+    return withSocialAutomationSuppressed(() => this.runWithoutSocial());
+  }
+
+  private async runWithoutSocial(): Promise<SeedReport> {
     await wipeSeedCollections(this.payload, this.pack.totals);
     await wipeSearchIndex(this.payload);
 
