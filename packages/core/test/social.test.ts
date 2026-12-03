@@ -980,7 +980,7 @@ test('LinkedIn images use the versioned REST upload and posts endpoints', async 
     if (url === 'https://linkedin.com/dms-uploads/image') {
       return new Response(null, { status: 201 });
     }
-    if (url.includes('/rest/images/urn%3Ali%3Aimage%3A1')) {
+    if (url.includes('/rest/images/urn:li:image:1')) {
       return new Response(JSON.stringify({ status: 'AVAILABLE' }), { status: 200 });
     }
     if (url === 'https://example.com/coat.jpg') {
@@ -1021,7 +1021,7 @@ test('LinkedIn images use the versioned REST upload and posts endpoints', async 
   assert.equal(initialize?.headers['Linkedin-Version'] !== undefined, true);
   const upload = calls.find((call) => call.url === 'https://linkedin.com/dms-uploads/image');
   assert.equal(upload?.headers['Content-Type'], 'image/jpeg');
-  assert.ok(calls.some((call) => call.url.includes('/rest/images/urn%3Ali%3Aimage%3A1')));
+  assert.ok(calls.some((call) => call.url.includes('/rest/images/urn:li:image:1')));
   const publish = calls.find((call) => call.url.endsWith('/rest/posts'));
   const payload = JSON.parse(publish?.body ?? '{}');
   assert.equal(payload.author, 'urn:li:organization:1');

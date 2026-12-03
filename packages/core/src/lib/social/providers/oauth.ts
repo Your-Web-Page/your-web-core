@@ -427,7 +427,7 @@ export async function exchangeCode(args: {
     );
     for (const element of orgs?.elements ?? []) {
       if (element?.state && String(element.state) !== 'APPROVED') continue;
-      const raw = element?.organization;
+      const raw = element?.organization ?? element?.organizationTarget;
       const urn = typeof raw === 'string' ? raw : String(raw?.urn ?? '');
       const id = urn.replace(/^urn:li:organization:/, '') || String(raw?.id ?? '');
       if (!id) continue;

@@ -122,7 +122,14 @@ function absoluteUploadUrl(value: unknown): string {
   return /^https?:\/\//i.test(raw) ? raw : `https://${raw}`;
 }
 
-/** Wait for LinkedIn to finish processing an uploaded image. */
+/**
+ * Wait for LinkedIn to finish processing an uploaded image.
+ *
+ * Reading an image status needs a read scope that a write-only member token
+ * does not have. That read is best effort: skip it when the token cannot read,
+ * then let the post itself report a still-processing image. Reading is never
+ * allowed to hold up a post that could otherwise succeed.
+ */
 async function waitForImage(
   context: SocialProviderContext,
   imageUrn: string,
@@ -131,21 +138,20 @@ async function waitForImage(
     let status: Awaited<ReturnType<typeof fetchJson>>;
     try {
       status = await fetchJson(
-        `https://api.linkedin.com/rest/images/${encodeURIComponent(imageUrn)}`,
+        `https://api.linkedin.com/rest/images/${imageUrn}`,
         { headers: linkedinHeaders(context) },
       );
     } catch (error) {
       if (
         error instanceof SocialProviderError &&
-        (error.needsReconnect || error.status === 400)
+        (error.needsReconnect ||
+          error.status === 400 ||
+          error.status === 404)
       ) {
-        throw error;
+        return;
       }
       if (attempt === 14) {
-        throw new SocialProviderError(
-          'LinkedIn did not confirm the image upload. Try publishing again.',
-          { retryable: true },
-        );
+        return;
       }
       await new Promise((resolve) => setTimeout(resolve, 2000));
       continue;
@@ -157,10 +163,8 @@ async function waitForImage(
     }
     await new Promise((resolve) => setTimeout(resolve, 2000));
   }
-  throw new SocialProviderError(
-    'LinkedIn is still processing the image. Try publishing again in a minute.',
-    { retryable: true },
-  );
+  // The image may still be processing. Let the post report that, rather than
+  // failing here where the user cannot see whether a post was created.
 }
 
 /** Upload one image and return its LinkedIn asset URN. */
