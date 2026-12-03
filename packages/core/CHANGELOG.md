@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.30.1
+
+### Patch Changes
+
+- [`895c42e`](https://github.com/Your-Web-Page/your-web-core/commit/895c42e0383f05827cefca97731485c4556a2379) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Fix the remaining social publishing defaults: testimonials quote the customer instead of their location, testimonial logs use the author name rather than “Untitled,” email CC/BCC recipients get one copy instead of one per primary recipient, provider account changes keep unsaved email edits, OAuth results are shown after returning to Settings, and root-field token defaults are matched correctly.
+
 ## 0.30.0
 
 ### Minor Changes
