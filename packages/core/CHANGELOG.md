@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.25.2
+
+### Patch Changes
+
+- [`9d14ea1`](https://github.com/Your-Web-Page/your-web-core/commit/9d14ea179680272f268356ec0bba6fc3d0bf5196) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Cap uploads at 100 MB so a single media or public form file cannot exhaust the process or the in-memory virus scanner.
+
 ## 0.25.1
 
 ### Patch Changes
