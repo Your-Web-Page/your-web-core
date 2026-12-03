@@ -30,6 +30,7 @@ import { coreAdminComponents } from './components/paths.js';
 import { shadowsSiteCollection } from './site-collection-paths.js';
 import { Navigation } from './globals/Navigation.js';
 import { Footer } from './globals/Footer.js';
+import { SiteTools } from './globals/SiteTools.js';
 import { migrateContentSections } from '../lib/site/section-migrations.js';
 import { migrateMacroTextFields } from './migrations/macro-text.js';
 import { syncCollectionLabels } from '../lib/site/collection-labels.js';
@@ -91,7 +92,6 @@ export const coreAdminComponentDefaults = {
   afterNavLinks: [
     coreAdminComponents.clearAdminBarCache,
     coreAdminComponents.sectionsNavVisibility,
-    coreAdminComponents.exportSubmissions,
   ],
 } as const;
 
@@ -183,6 +183,7 @@ export const coreCollections: CollectionConfig[] = [
 export const coreGlobals: GlobalConfig[] = [
   Navigation,
   Footer,
+  SiteTools,
 ];
 
 /** Site-specific MCP instructions and server label. */

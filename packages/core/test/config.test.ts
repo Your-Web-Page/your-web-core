@@ -95,7 +95,6 @@ test('coreAdmin derives the title suffix from the site brand and keeps overrides
   assert.deepEqual(afterNavPaths(derived), [
     coreAdminComponents.clearAdminBarCache,
     coreAdminComponents.sectionsNavVisibility,
-    coreAdminComponents.exportSubmissions,
   ]);
   // The section entry passes the site's own groups to the client component.
   const visibility = derived.components?.afterNavLinks?.find(
@@ -154,7 +153,6 @@ test('coreAdmin derives the title suffix from the site brand and keeps overrides
   assert.deepEqual(afterNavPaths(withComponents), [
     coreAdminComponents.clearAdminBarCache,
     coreAdminComponents.sectionsNavVisibility,
-    coreAdminComponents.exportSubmissions,
     '@/admin/ExtraLink#ExtraLink',
   ]);
 });
@@ -208,11 +206,10 @@ test('coreAdmin keeps shared sidebar components unique and supports opting out',
   ]);
   // A site that already lists the shared components as bare paths must not
   // get a second copy of the section-visibility link.
-  assert.equal(oldSiteDefaults.components?.afterNavLinks?.length, 3);
+  assert.equal(oldSiteDefaults.components?.afterNavLinks?.length, 2);
   assert.deepEqual(afterNavPaths(oldSiteDefaults), [
     coreAdminComponents.clearAdminBarCache,
     coreAdminComponents.sectionsNavVisibility,
-    coreAdminComponents.exportSubmissions,
   ]);
 
   const customChrome = coreAdmin({

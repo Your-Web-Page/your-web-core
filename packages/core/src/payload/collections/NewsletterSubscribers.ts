@@ -18,6 +18,7 @@ export const NewsletterSubscribers: CollectionConfig = {
   labels: { singular: 'Newsletter subscriber', plural: 'Newsletter subscribers' },
   admin: {
     group: 'Forms & Audience',
+    hidden: true,
     useAsTitle: 'email',
     defaultColumns: ['email', 'name', 'status', 'source', 'confirmedAt', 'createdAt'],
     description:

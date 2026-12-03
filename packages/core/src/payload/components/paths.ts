@@ -73,6 +73,6 @@ export const coreAdminComponents = {
   /** Publish, schedule and retry controls on one social post log row. */
   socialPostActions: component('admin/SocialPostActions', 'SocialPostActions'),
 
-  /** Sidebar shortcut for the authenticated form-submission CSV export. */
-  exportSubmissions: component('admin/ExportSubmissions', 'ExportSubmissions'),
+  /** Central operations dashboard; replaces extra sidebar entries. */
+  siteTools: component('admin/SiteTools', 'SiteTools'),
 } as const;

@@ -8,6 +8,7 @@ export const WebhookDeliveries: CollectionConfig = {
   labels: { singular: 'Webhook delivery', plural: 'Webhook deliveries' },
   admin: {
     group: 'Integrations',
+    hidden: true,
     useAsTitle: 'event',
     defaultColumns: ['event', 'webhook', 'status', 'attempts', 'createdAt'],
     description: 'Read-only delivery history. Retries are attempted automatically.',

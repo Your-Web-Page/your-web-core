@@ -12,6 +12,7 @@ export const Webhooks: CollectionConfig = {
   labels: { singular: 'Webhook', plural: 'Webhooks' },
   admin: {
     group: 'Integrations',
+    hidden: true,
     useAsTitle: 'name',
     defaultColumns: ['name', 'url', 'enabled', 'lastStatus', 'lastDeliveredAt'],
     description:

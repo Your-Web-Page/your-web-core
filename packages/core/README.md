@@ -165,6 +165,13 @@ core admin default remains UTC.
 
 Core also ships the non-content plumbing every site would otherwise repeat:
 
+Every entry point lives on one admin-only **Site tools** global under the
+existing **Site** group. The newsletter, webhook and delivery collections are
+routable by URL but hidden from the sidebar, and core adds no custom sidebar
+links for these features. Opening **Site tools** gives editors the inbox,
+subscriber list, webhook destinations, delivery log, announcement settings,
+health check and both CSV downloads without changing their existing navigation.
+
 - **Newsletter double opt-in.** The `newsletter-subscribers` collection is
   admin-only. `POST /api/core/newsletter/subscribe` records consent and sends a
   branded confirmation email; `GET /api/core/newsletter/confirm` shows an
