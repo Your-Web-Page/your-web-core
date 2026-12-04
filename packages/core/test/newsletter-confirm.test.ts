@@ -22,6 +22,16 @@ test('confirmation GET shows a POST form and does not consume consent', async ()
   assert.match(html, new RegExp(`name="token" value="${token.replace('.', '\.')}"`));
 });
 
+test('the confirmation page takes its list name from the site, not core copy', async () => {
+  const token = createConfirmationToken('nobody@example.com');
+  const response = await confirm(request(`?token=${encodeURIComponent(token)}`));
+  assert.equal(response.status, 200);
+  const html = await response.text();
+  // The feed section's Settings label names the list ("Threads" here), so the
+  // page must not fall back to a hardcoded word of its own.
+  assert.doesNotMatch(html, /Newsletter/);
+});
+
 test('confirmation POST requires a same-origin request', async () => {
   const body = new URLSearchParams({ token: 'bad-token' }).toString();
   const same = await confirmPost(

@@ -10,6 +10,7 @@ import { getPayloadClient } from '../../cms/client.js';
 import { queryMacroMap } from '../../cms/macros.js';
 import { resolveMacrosInValue } from '../../macros/macros.js';
 import { getRequestOrigin } from '../request-origin.js';
+import { feedGroup } from '../../../routing/content-routes.js';
 import {
   allowNewsletterAttempt,
   confirmSubscriber,
@@ -38,19 +39,44 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
   return NextResponse.json(body, { status, headers: { ...noStoreHeaders, ...headers } });
 }
 
+/**
+ * What this site calls its updates.
+ *
+ * The feed section is the site's dated content and Settings owns its label, so
+ * a site that calls the section "Threads" — or renames it there — sees that
+ * name on the confirmation pages instead of one core chose for it.
+ */
+async function updatesName(): Promise<string> {
+  try {
+    const group = feedGroup();
+    if (!group) return '';
+    const payload = await getPayloadClient();
+    const settings = (await payload.findGlobal({
+      slug: 'settings',
+      depth: 0,
+      overrideAccess: true,
+    })) as { contentRoutes?: Record<string, { label?: unknown }> };
+    const label = settings?.contentRoutes?.[group.key]?.label;
+    return typeof label === 'string' && label.trim() ? label.trim() : group.label;
+  } catch {
+    return '';
+  }
+}
+
 /** A tiny self-contained result page; no site route is required. */
-function page(args: {
+async function page(args: {
   title: string;
   message: string;
   origin: string;
   status?: number;
   confirmToken?: string;
-}): Response {
+}): Promise<Response> {
+  const eyebrow = await updatesName();
   const html = `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${escapeHtml(args.title)}</title></head>
 <body style="margin:0;min-height:100vh;display:grid;place-items:center;padding:24px;background:#f7f2ec;color:#241a16;font-family:Georgia,serif;">
   <main style="width:100%;max-width:520px;padding:36px 32px;background:#fffdf9;border:1px solid #e6d9cd;box-sizing:border-box;">
-    <p style="margin:0 0 10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#8a5a44;">Newsletter</p>
+    ${eyebrow ? `<p style="margin:0 0 10px;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:#8a5a44;">${escapeHtml(eyebrow)}</p>` : ''}
     <h1 style="margin:0 0 14px;font-size:30px;line-height:1.2;">${escapeHtml(args.title)}</h1>
     <p style="margin:0 0 24px;font-size:16px;line-height:1.65;color:#4d413b;">${escapeHtml(args.message)}</p>
     ${
