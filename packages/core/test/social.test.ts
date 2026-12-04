@@ -2261,6 +2261,45 @@ test('channel switches are off by default and only a stored true enables one', a
   assert.equal(settings.channels.email, false);
   assert.equal(settings.channels.instagramPost, false);
 });
+test('a site wrapper keeps the compliance row inside the message card', async () => {
+  const result = await renderSocialPost({
+    payload: fakePayload(),
+    group,
+    document,
+    channel: 'email',
+    template: {
+      messageType: 'html',
+      subject: 'Subject',
+      fromAddress: 'info@example.com',
+      to: 'person@example.com',
+      consentBasis: 'Explicit opt-in',
+      html: '<p>Hi</p>',
+    },
+    origin: 'https://example.com',
+    site: {
+      email: {
+        brand: 'Brand',
+        fromName: 'Brand',
+        fromAddress: 'info@example.com',
+        recipients: ['person@example.com'],
+        postalAddress: 'Address',
+        // The shape both real wrappers use: an outer layout table with a card
+        // table inside it that holds the body.
+        document: ({ body }: { body: string }) =>
+          `<!doctype html><html><body><table><tr><td><table>${body}</table></td></tr></table></body></html>`,
+      },
+    },
+  });
+
+  const html = result.rendered.html ?? '';
+  const row = html.indexOf('data-social-compliance-footer');
+  assert.ok(row !== -1);
+  // The card's closing tag comes before the outer table's; the row must be
+  // inside the card, not between the two tables.
+  assert.ok(row < html.indexOf('</table>'));
+  assert.equal((html.match(/data-social-compliance-footer/g) ?? []).length, 1);
+});
+
 test('a site wrapper with no table still gets the compliance row inside one', async () => {
   const result = await renderSocialPost({
     payload: fakePayload(),

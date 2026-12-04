@@ -40,6 +40,30 @@ function json(body: unknown, status = 200, headers: Record<string, string> = {})
 }
 
 /**
+ * True when the mounted Payload config includes the core newsletter collection.
+ *
+ * A site may run its own newsletter and filter this collection out. Its visitors
+ * must then see these paths as absent, not as a server error.
+ */
+export function hasNewsletterCollection(collections: Record<string, unknown> | undefined): boolean {
+  return Boolean(collections?.[NEWSLETTER_SUBSCRIBERS_SLUG]);
+}
+
+/** A 404 for a site that does not mount the core newsletter, or null. */
+async function newsletterMissing(): Promise<Response | null> {
+  try {
+    const payload = await getPayloadClient();
+    return hasNewsletterCollection(payload.collections)
+      ? null
+      : json({ error: 'Not found.' }, 404);
+  } catch {
+    // An unreachable database is not evidence that the site lacks the
+    // newsletter; the handler reports its own failure.
+    return null;
+  }
+}
+
+/**
  * What this site calls its updates.
  *
  * The feed section is the site's dated content and Settings owns its label, so
@@ -126,6 +150,9 @@ async function brandFor(payload: Awaited<ReturnType<typeof getPayloadClient>>): 
 
 /** POST `/newsletter/subscribe` — record consent and send the double opt-in email. */
 export async function subscribe(request: NextRequest): Promise<Response> {
+  const missing = await newsletterMissing();
+  if (missing) return missing;
+
   const body = (await request.json().catch(() => null)) as Record<string, unknown> | null;
   if (!body || typeof body !== 'object' || Array.isArray(body)) {
     return json({ error: 'Enter a valid email address.' }, 400);
@@ -181,6 +208,9 @@ export async function subscribe(request: NextRequest): Promise<Response> {
 
 /** GET `/newsletter/confirm` — show an explicit confirmation form. */
 export async function confirm(request: NextRequest): Promise<Response> {
+  const missing = await newsletterMissing();
+  if (missing) return missing;
+
   const origin = getRequestOrigin(request);
   const token = request.nextUrl.searchParams.get('token') ?? '';
   const verified = verifyConfirmationToken(token);
@@ -205,6 +235,9 @@ export async function confirm(request: NextRequest): Promise<Response> {
 
 /** POST `/newsletter/confirm` — complete the opt-in after an explicit click. */
 export async function confirmPost(request: NextRequest): Promise<Response> {
+  const missing = await newsletterMissing();
+  if (missing) return missing;
+
   const origin = getRequestOrigin(request);
   const requestOrigin = request.headers.get('origin');
   const fetchSite = request.headers.get('sec-fetch-site');
@@ -266,6 +299,9 @@ export async function confirmPost(request: NextRequest): Promise<Response> {
 
 /** GET/POST `/newsletter/unsubscribe` — RFC 8058 one-click unsubscribe. */
 export async function unsubscribe(request: NextRequest): Promise<Response> {
+  const missing = await newsletterMissing();
+  if (missing) return missing;
+
   const origin = getRequestOrigin(request);
   let token = request.nextUrl.searchParams.get('token') || '';
   if (!token && request.method === 'POST') {
@@ -303,6 +339,9 @@ export async function unsubscribe(request: NextRequest): Promise<Response> {
 
 /** GET `/newsletter/export` — authenticated CSV of confirmed subscribers. */
 export async function exportSubscribers(request: NextRequest): Promise<Response> {
+  const missing = await newsletterMissing();
+  if (missing) return missing;
+
   try {
     const payload = await getPayloadClient();
     const { user } = await payload.auth({ headers: request.headers });

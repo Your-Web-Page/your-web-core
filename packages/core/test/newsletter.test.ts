@@ -20,8 +20,17 @@ import {
   subscribersCsv,
 } from '../src/lib/newsletter/subscription';
 import type { Payload } from 'payload';
+import { hasNewsletterCollection } from '../src/lib/http/routes/newsletter';
 
 process.env.PAYLOAD_SECRET = 'newsletter-test-secret-that-is-long-enough';
+
+test('a site that filters the newsletter collection out does not mount it', () => {
+  // your-web-page runs its own newsletter and filters this collection out, so
+  // core's routes must answer 404 there instead of a 503.
+  assert.equal(hasNewsletterCollection({ 'newsletter-subscribers': {} }), true);
+  assert.equal(hasNewsletterCollection({ users: {}, posts: {} }), false);
+  assert.equal(hasNewsletterCollection(undefined), false);
+});
 
 test('addresses are normalized and checked before storage', () => {
   assert.equal(normalizeEmail('  Person@Example.COM '), 'person@example.com');

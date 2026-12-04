@@ -388,28 +388,32 @@ export async function renderSocialPost(args: {
       // before wrapping would leave it outside that document's table.
       // A template that is already a complete document owns its <html>/<body>;
       // wrapping it again would create invalid nested email.
-      if (!isFullHtml(html)) {
-        html = wrapEmailDocument({
-          title: rendered.subject || group.label,
-          preheader: rendered.previewText ?? '',
-          body: html,
-          groupLabel: group.label,
-          url,
-          imageUrl: image?.url,
-          site,
-        });
-      }
+      const body = html;
+      const wrapped = isFullHtml(body)
+        ? body
+        : wrapEmailDocument({
+            title: rendered.subject || group.label,
+            preheader: rendered.previewText ?? '',
+            body,
+            groupLabel: group.label,
+            url,
+            imageUrl: image?.url,
+            site,
+          });
       const previewRecipient = rendered.recipients[0] ?? '';
       rendered.complianceBrand = identity.brand || rendered.fromName;
       if (previewRecipient) {
         html = withComplianceFooter({
-          html,
+          html: wrapped,
           brand: rendered.complianceBrand,
           postalAddress: identity.postalAddress,
           consentBasis: rendered.consentBasis,
           origin,
           recipient: previewRecipient,
+          ...(isFullHtml(body) ? {} : { anchor: body }),
         });
+      } else {
+        html = wrapped;
       }
       rendered.html = html;
       const textTemplate = template.text;

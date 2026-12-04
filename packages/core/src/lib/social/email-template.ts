@@ -109,10 +109,23 @@ export function withComplianceFooter(args: {
   consentBasis: string;
   origin: string;
   recipient: string;
+  /**
+   * The body the document was wrapped around. The row goes in the table that
+   * holds it, which keeps it inside the message card instead of in the outer
+   * layout table.
+   */
+  anchor?: string;
 }): string {
   if (args.html.includes('data-social-compliance-footer="true"')) return args.html;
   const footer = complianceFooter(args);
   if (isFullHtml(args.html)) {
+    const anchorAt = args.anchor ? args.html.lastIndexOf(args.anchor) : -1;
+    if (anchorAt !== -1 && args.anchor) {
+      const anchorTableEnd = args.html.indexOf('</table>', anchorAt + args.anchor.length);
+      if (anchorTableEnd !== -1) {
+        return `${args.html.slice(0, anchorTableEnd)}${footer}${args.html.slice(anchorTableEnd)}`;
+      }
+    }
     // A `<tr>` belongs inside the message table, before `</table>`. Placing it
     // directly before `</body>` puts the row after the table closes, where
     // clients may drop the legally required consent and unsubscribe text.

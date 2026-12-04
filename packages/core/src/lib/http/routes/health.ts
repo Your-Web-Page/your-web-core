@@ -94,9 +94,9 @@ export function healthConfiguration(env: Env = process.env): {
       configured: Boolean(envValue(env, 'SMTP_HOST')),
     },
     social: {
-      // A failed mock-mode cleanup keeps social reads closed on purpose, so
-      // monitoring must see the degraded state instead of a configured site.
-      ok: !legacyMockCleanupFailed(),
+      // Configuration only: whether the one-time cleanup succeeded is runtime
+      // state, applied in `buildHealthReport`.
+      ok: true,
       // The token key is what lets the site store a provider token, whether it
       // comes from the deployment environment or from Social publishing. Each
       // provider still needs its own app credentials before it can connect.
@@ -157,6 +157,9 @@ export async function buildHealthReport(args: {
 } = {}): Promise<HealthReport> {
   const database = await checkDatabase(args.load);
   const checks = healthConfiguration(args.env);
+  // A failed mock-mode cleanup keeps social reads closed on purpose, so
+  // monitoring must see the degraded state instead of a configured site.
+  checks.social = { ...checks.social, ok: !legacyMockCleanupFailed() };
   const healthy = database.ok && Object.values(checks).every((check) => check.ok);
   return {
     status: healthy ? 'ok' : 'degraded',
