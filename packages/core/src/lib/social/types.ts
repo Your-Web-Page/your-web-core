@@ -343,6 +343,9 @@ export interface SocialAdminState {
     name: string;
     status: 'environment' | 'stored' | 'missing';
   }>;
+  /** False when a stored blob cannot be decrypted with the current PAYLOAD_SECRET. */
+  secretsReadable?: boolean;
+  secretsError?: string;
   callbacks: Record<SocialProvider, string>;
   connections: PublicSocialConnection[];
   channels: Record<SocialChannelKey, boolean>;

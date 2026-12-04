@@ -33,7 +33,11 @@ import {
   updateSocialSettings,
 } from '../../social/settings.js';
 import { getSocialSite } from '../../social/runtime.js';
-import { saveSocialSecrets, socialSecretStatus } from '../../social/secrets.js';
+import {
+  saveSocialSecrets,
+  socialSecretStatus,
+  socialSecretsReadability,
+} from '../../social/secrets.js';
 import { applySamples, absoluteSocialUrl, tokensFromFields } from '../../social/tokens.js';
 import { renderSocialPost } from '../../social/render.js';
 import { composeSocialPostsForDocument } from '../../social/compose.js';
@@ -170,6 +174,8 @@ async function adminState(payload: Payload, origin: string): Promise<SocialAdmin
     tokenKey: hasSocialKey(),
     // Only where each credential came from; the values never leave the server.
     secrets: socialSecretStatus(),
+    secretsReadable: socialSecretsReadability().readable,
+    ...(socialSecretsReadability().error ? { secretsError: socialSecretsReadability().error } : {}),
     emailReady: { configured: missingEmail.length === 0, missing: missingEmail },
     callbacks: callbacks(origin),
     providers: {
@@ -253,8 +259,14 @@ export async function secretsPost(request: NextRequest): Promise<Response> {
   if (!input || typeof input !== 'object' || Array.isArray(input)) {
     return json({ error: 'Send the credentials as a `secrets` object.' }, 400);
   }
+  const remove = Array.isArray(body?.remove)
+    ? body.remove.filter((name): name is string => typeof name === 'string')
+    : [];
   try {
-    await saveSocialSecrets(context.payload, input as Record<string, unknown>);
+    await saveSocialSecrets(context.payload, input as Record<string, unknown>, {
+      remove,
+      replaceUnreadable: body?.replaceUnreadable === true,
+    });
     return json(await adminState(context.payload, socialOrigin(getRequestOrigin(request))));
   } catch (error) {
     return json({ error: errorMessage(error) }, 400);

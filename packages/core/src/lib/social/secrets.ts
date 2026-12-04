@@ -35,13 +35,23 @@ export type SocialSecretStatus = 'environment' | 'stored' | 'missing';
  * process: Next can load this module once per bundle, so a module-local cache
  * populated at boot would not be the one a route or task reads.
  */
-type SecretStore = { values: Partial<Record<SocialSecretName, string>> };
+type SecretStore = {
+  values: Partial<Record<SocialSecretName, string>>;
+  readable: boolean;
+  error?: string;
+};
+type StoredRead = {
+  values: Partial<Record<SocialSecretName, string>>;
+  /** False when a blob exists but cannot be decrypted with this PAYLOAD_SECRET. */
+  readable: boolean;
+  error?: string;
+};
 const STORE_KEY = '__yourwebSocialSecrets__';
 
 /** The one store every bundle in this process shares. */
 function secretStore(): SecretStore {
   const scope = globalThis as unknown as Record<string, SecretStore | undefined>;
-  scope[STORE_KEY] ??= { values: {} };
+  scope[STORE_KEY] ??= { values: {}, readable: true };
   return scope[STORE_KEY] as SecretStore;
 }
 
@@ -75,7 +85,7 @@ export function socialSecretStatus(): Array<{ name: SocialSecretName; status: So
 }
 
 /** Decrypt the stored blob, or return nothing when it has never been saved. */
-async function readStoredSecrets(payload: Payload): Promise<Partial<Record<SocialSecretName, string>>> {
+async function readStoredSecrets(payload: Payload): Promise<StoredRead> {
   let sealed: unknown;
   try {
     const global = (await payload.findGlobal({
@@ -90,23 +100,32 @@ async function readStoredSecrets(payload: Payload): Promise<Partial<Record<Socia
         error instanceof Error ? error.message : 'unknown error'
       }`,
     );
-    return {};
+    return {
+      values: {},
+      readable: false,
+      error: 'The stored credentials could not be read from the CMS.',
+    };
   }
-  if (typeof sealed !== 'string' || !sealed) return {};
+  if (typeof sealed !== 'string' || !sealed) return { values: {}, readable: true };
   try {
     const parsed = JSON.parse(openSealed(sealed)) as Record<string, unknown>;
     const values: Partial<Record<SocialSecretName, string>> = {};
     for (const name of SOCIAL_SECRET_NAMES) {
       if (typeof parsed[name] === 'string' && parsed[name]) values[name] = parsed[name];
     }
-    return values;
+    return { values, readable: true };
   } catch (error) {
     payload.logger.error(
       `[social] stored secrets could not be read: ${
         error instanceof Error ? error.message : 'unknown error'
       }`,
     );
-    return {};
+    return {
+      values: {},
+      readable: false,
+      error:
+        'The stored credentials could not be decrypted. If PAYLOAD_SECRET changed, paste them again; saving will replace the old values.',
+    };
   }
 }
 
@@ -115,24 +134,26 @@ async function readStoredSecrets(payload: Payload): Promise<Partial<Record<Socia
  * tokens and OAuth URLs work without redeploying with new environment values.
  */
 export async function loadSocialSecrets(payload: Payload): Promise<void> {
-  secretStore().values = await readStoredSecrets(payload);
+  const read = await readStoredSecrets(payload);
+  secretStore().values = read.values;
+  secretStore().readable = read.readable;
+  secretStore().error = read.error;
 }
 
 /** Whether any provider connection is stored, so its tokens depend on the key. */
 async function hasStoredConnections(payload: Payload): Promise<boolean> {
-  try {
-    const result = await payload.find({
-      collection: SOCIAL_CONNECTIONS_COLLECTION as never,
-      limit: 1,
-      pagination: false,
-      depth: 0,
-      overrideAccess: true,
-    });
-    return result.docs.length > 0;
-  } catch {
-    // A missing collection means no connection has ever been saved.
-    return false;
-  }
+  // A row left by the removed mock mode holds a made-up token, not one encrypted
+  // with the current key, so it must not lock the key. A failure to check must
+  // refuse the change rather than risk orphaning every real token.
+  const result = await payload.find({
+    collection: SOCIAL_CONNECTIONS_COLLECTION as never,
+    where: { mode: { not_equals: 'mock' } },
+    limit: 1,
+    pagination: false,
+    depth: 0,
+    overrideAccess: true,
+  });
+  return result.docs.length > 0;
 }
 
 /**
@@ -144,9 +165,25 @@ async function hasStoredConnections(payload: Payload): Promise<boolean> {
 export async function saveSocialSecrets(
   payload: Payload,
   input: Record<string, unknown>,
+  options: { remove?: string[]; replaceUnreadable?: boolean } = {},
 ): Promise<void> {
-  const next = { ...(await readStoredSecrets(payload)) };
+  const stored = await readStoredSecrets(payload);
+  if (!stored.readable && !options.replaceUnreadable) {
+    throw new Error(
+      stored.error ??
+        'The stored credentials could not be read, so saving would replace them. Confirm to replace them.',
+    );
+  }
+  const next = { ...stored.values };
   let tokenKeyChanged = false;
+
+  for (const name of options.remove ?? []) {
+    if (!SOCIAL_SECRET_NAMES.includes(name as SocialSecretName)) continue;
+    if (secretFromEnvironment(name as SocialSecretName)) continue;
+    // Removing a key is as dangerous as changing it.
+    if (name === 'SOCIAL_TOKEN_KEY' && next[name]) tokenKeyChanged = true;
+    delete next[name as SocialSecretName];
+  }
 
   for (const name of SOCIAL_SECRET_NAMES) {
     if (secretFromEnvironment(name)) continue;
@@ -157,14 +194,24 @@ export async function saveSocialSecrets(
     if (value.length > 512) {
       throw new Error(`${name} is too long. A credential is at most 512 characters.`);
     }
+    if (name === 'SOCIAL_TOKEN_KEY' && Buffer.byteLength(value, 'utf8') < 16) {
+      throw new Error('SOCIAL_TOKEN_KEY must be at least 16 characters long.');
+    }
     if (name === 'SOCIAL_TOKEN_KEY' && value !== (next[name] ?? '')) tokenKeyChanged = true;
     next[name] = value;
   }
 
-  if (tokenKeyChanged && (await hasStoredConnections(payload))) {
-    throw new Error(
-      'Disconnect the connected accounts before changing SOCIAL_TOKEN_KEY. Their provider tokens are encrypted with the current key.',
-    );
+  if (tokenKeyChanged) {
+    const connected = await hasStoredConnections(payload).catch(() => {
+      throw new Error(
+        'The connected accounts could not be checked, so SOCIAL_TOKEN_KEY was not changed. Try again.',
+      );
+    });
+    if (connected) {
+      throw new Error(
+        'Disconnect the connected accounts before changing SOCIAL_TOKEN_KEY. Their provider tokens are encrypted with the current key.',
+      );
+    }
   }
 
   await payload.updateGlobal({
@@ -173,9 +220,19 @@ export async function saveSocialSecrets(
     overrideAccess: true,
   });
   secretStore().values = next;
+  secretStore().readable = true;
+  secretStore().error = undefined;
 }
 
 /** Forget what is in memory. Used by tests so one case cannot leak into another. */
 export function resetSocialSecrets(): void {
   secretStore().values = {};
+  secretStore().readable = true;
+  secretStore().error = undefined;
+}
+
+/** Whether the stored blob could be decrypted, and why not when it could not. */
+export function socialSecretsReadability(): { readable: boolean; error?: string } {
+  const store = secretStore();
+  return { readable: store.readable, ...(store.error ? { error: store.error } : {}) };
 }

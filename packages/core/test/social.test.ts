@@ -1089,7 +1089,7 @@ test('a blank secret keeps its value and the token key is locked once connected'
   try {
     const first = secretsPayload();
     await saveSocialSecrets(first.payload, {
-      SOCIAL_TOKEN_KEY: 'first-token-key',
+      SOCIAL_TOKEN_KEY: 'first-token-key-that-is-long-enough',
       LINKEDIN_CLIENT_ID: 'linkedin-id',
     });
     await saveSocialSecrets(first.payload, { LINKEDIN_CLIENT_ID: '' });
@@ -1106,13 +1106,126 @@ test('a blank secret keeps its value and the token key is locked once connected'
     }).catch((error: unknown) => error);
     assert.match(String(failure), /Disconnect the connected accounts/);
     // The refused save must not have replaced the key.
-    assert.equal(socialSecret('SOCIAL_TOKEN_KEY'), 'first-token-key');
+    assert.equal(socialSecret('SOCIAL_TOKEN_KEY'), 'first-token-key-that-is-long-enough');
   } finally {
     resetSocialSecrets();
     if (savedToken === undefined) delete env.SOCIAL_TOKEN_KEY;
     else env.SOCIAL_TOKEN_KEY = savedToken;
     if (savedLinkedinId === undefined) delete env.LINKEDIN_CLIENT_ID;
     else env.LINKEDIN_CLIENT_ID = savedLinkedinId;
+  }
+});
+
+test('a legacy mock row does not lock the token key', async () => {
+  const env = process.env as Record<string, string | undefined>;
+  const savedToken = env.SOCIAL_TOKEN_KEY;
+  delete env.SOCIAL_TOKEN_KEY;
+  resetSocialSecrets();
+  try {
+    const { payload } = secretsPayload();
+    // The mock mode left rows behind; their tokens are fake and unusable.
+    (payload as unknown as { find: unknown }).find = async ({
+      where,
+    }: {
+      where?: { mode?: { not_equals?: string } };
+    }) => ({
+      docs:
+        where?.mode?.not_equals === 'mock' ? [] : [{ id: 'mock-row', mode: 'mock' }],
+    });
+    await saveSocialSecrets(payload, { SOCIAL_TOKEN_KEY: 'fresh-token-key-for-the-site' });
+    assert.equal(socialSecret('SOCIAL_TOKEN_KEY'), 'fresh-token-key-for-the-site');
+  } finally {
+    resetSocialSecrets();
+    if (savedToken === undefined) delete env.SOCIAL_TOKEN_KEY;
+    else env.SOCIAL_TOKEN_KEY = savedToken;
+  }
+});
+
+test('the token key is not changed when the connection check fails', async () => {
+  const env = process.env as Record<string, string | undefined>;
+  const savedToken = env.SOCIAL_TOKEN_KEY;
+  delete env.SOCIAL_TOKEN_KEY;
+  resetSocialSecrets();
+  try {
+    const { payload } = secretsPayload();
+    (payload as unknown as { find: unknown }).find = async () => {
+      throw new Error('mongo is away');
+    };
+    const failure = await saveSocialSecrets(payload, {
+      SOCIAL_TOKEN_KEY: 'a-changed-token-key',
+    }).catch((error: unknown) => error);
+    assert.match(String(failure), /could not be checked/);
+    assert.equal(socialSecret('SOCIAL_TOKEN_KEY'), '');
+  } finally {
+    resetSocialSecrets();
+    if (savedToken === undefined) delete env.SOCIAL_TOKEN_KEY;
+    else env.SOCIAL_TOKEN_KEY = savedToken;
+  }
+});
+
+test('a token key too short to encrypt is refused', async () => {
+  const env = process.env as Record<string, string | undefined>;
+  const savedToken = env.SOCIAL_TOKEN_KEY;
+  delete env.SOCIAL_TOKEN_KEY;
+  resetSocialSecrets();
+  try {
+    const { payload } = secretsPayload();
+    const failure = await saveSocialSecrets(payload, { SOCIAL_TOKEN_KEY: 'short' }).catch(
+      (error: unknown) => error,
+    );
+    assert.match(String(failure), /at least 16 characters/);
+    assert.equal(socialSecret('SOCIAL_TOKEN_KEY'), '');
+  } finally {
+    resetSocialSecrets();
+    if (savedToken === undefined) delete env.SOCIAL_TOKEN_KEY;
+    else env.SOCIAL_TOKEN_KEY = savedToken;
+  }
+});
+
+test('a stored credential can be removed from the CMS', async () => {
+  const env = process.env as Record<string, string | undefined>;
+  const savedLinkedinId = env.LINKEDIN_CLIENT_ID;
+  delete env.LINKEDIN_CLIENT_ID;
+  resetSocialSecrets();
+  try {
+    const { payload } = secretsPayload();
+    await saveSocialSecrets(payload, { LINKEDIN_CLIENT_ID: 'linkedin-stored' });
+    assert.equal(socialSecret('LINKEDIN_CLIENT_ID'), 'linkedin-stored');
+    await saveSocialSecrets(payload, {}, { remove: ['LINKEDIN_CLIENT_ID'] });
+    assert.equal(socialSecret('LINKEDIN_CLIENT_ID'), '');
+    assert.equal(
+      socialSecretStatus().find((entry) => entry.name === 'LINKEDIN_CLIENT_ID')?.status,
+      'missing',
+    );
+  } finally {
+    resetSocialSecrets();
+    if (savedLinkedinId === undefined) delete env.LINKEDIN_CLIENT_ID;
+    else env.LINKEDIN_CLIENT_ID = savedLinkedinId;
+  }
+});
+
+test('an unreadable blob is not overwritten without confirmation', async () => {
+  const env = process.env as Record<string, string | undefined>;
+  const savedSecret = env.LINKEDIN_CLIENT_SECRET;
+  delete env.LINKEDIN_CLIENT_SECRET;
+  resetSocialSecrets();
+  const { payload } = secretsPayload({ secrets: 'sv1.bad.bad.bad' });
+  try {
+    const failure = await saveSocialSecrets(payload, { LINKEDIN_CLIENT_SECRET: 'new-secret' }).catch(
+      (error: unknown) => error,
+    );
+    assert.match(String(failure), /could not be decrypted/);
+
+    await saveSocialSecrets(
+      payload,
+      { LINKEDIN_CLIENT_SECRET: 'new-secret' },
+      { replaceUnreadable: true },
+    );
+    assert.equal(socialSecret('LINKEDIN_CLIENT_SECRET'), 'new-secret');
+  } finally {
+    resetSocialSecrets();
+    if (savedSecret === undefined) delete env.LINKEDIN_CLIENT_SECRET;
+    else env.LINKEDIN_CLIENT_SECRET = savedSecret;
   }
 });
 

@@ -50,6 +50,8 @@ type Connection = {
 type SocialState = {
   tokenKey?: boolean;
   secrets?: Array<{ name: string; status: 'environment' | 'stored' | 'missing' }>;
+  secretsReadable?: boolean;
+  secretsError?: string;
   callbacks: Record<string, string>;
   connections: Connection[];
   providers?: Record<
@@ -291,9 +293,29 @@ export const SocialSettings: React.FC = () => {
       setError('Enter at least one credential to store.');
       return;
     }
-    const ok = await post('secrets', { secrets: filled }, 'Server secrets');
+    const ok = await post(
+      'secrets',
+      // If the stored blob cannot be decrypted, this is the administrator's
+      // explicit confirmation to replace it rather than keep unreadable values.
+      { secrets: filled, ...(state?.secretsReadable === false ? { replaceUnreadable: true } : {}) },
+      'Server secrets',
+    );
     if (ok) setSecretDraft({});
-  }, [post, secretDraft]);
+  }, [post, secretDraft, state?.secretsReadable]);
+
+  const removeSecret = useCallback(
+    async (name: string) => {
+      const ok = await post('secrets', { remove: [name] }, 'Credential removal');
+      if (ok) {
+        setSecretDraft((current) => {
+          const next = { ...current };
+          delete next[name];
+          return next;
+        });
+      }
+    },
+    [post],
+  );
 
   const secretStatus = useCallback(
     (name: string) => state?.secrets?.find((secret) => secret.name === name)?.status ?? 'missing',
@@ -409,6 +431,22 @@ export const SocialSettings: React.FC = () => {
             <code>PAYLOAD_SECRET</code>. The server environment still wins: a value supplied there is
             shown as managed by the server and cannot be replaced from this form.
           </p>
+          {state.secretsReadable === false ? (
+            <p
+              style={{
+                margin: '0 0 12px',
+                padding: '8px 10px',
+                borderLeft: '3px solid #d9534f',
+                background: 'rgba(217, 83, 79, 0.14)',
+                color: 'var(--color-text)',
+                fontSize: '12px',
+                lineHeight: 1.6,
+              }}
+            >
+              {state.secretsError ?? 'The stored credentials could not be read.'} Saving now replaces
+              them.
+            </p>
+          ) : null}
           <div
             style={{
               display: 'grid',
@@ -451,6 +489,41 @@ export const SocialSettings: React.FC = () => {
               );
             })}
           </div>
+          {state.secrets?.some((secret) => secret.status === 'stored') ? (
+            <div
+              style={{
+                display: 'flex',
+                flexWrap: 'wrap',
+                alignItems: 'baseline',
+                gap: '10px',
+                margin: '0 0 12px',
+                fontSize: '11px',
+              }}
+            >
+              <span style={{ opacity: 0.7 }}>Remove a stored credential:</span>
+              {state.secrets
+                .filter((secret) => secret.status === 'stored')
+                .map((secret) => (
+                  <button
+                    key={secret.name}
+                    disabled={busy !== null}
+                    onClick={() => void removeSecret(secret.name)}
+                    style={{
+                      background: 'none',
+                      border: 'none',
+                      padding: 0,
+                      color: '#d9534f',
+                      cursor: 'pointer',
+                      font: 'inherit',
+                      textDecoration: 'underline',
+                    }}
+                    type="button"
+                  >
+                    {SECRET_FIELDS.find((field) => field.name === secret.name)?.label ?? secret.name}
+                  </button>
+                ))}
+            </div>
+          ) : null}
           <Button
             buttonStyle="secondary"
             disabled={busy !== null || !Object.values(secretDraft).some((value) => value.trim())}
