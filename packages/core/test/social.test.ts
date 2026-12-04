@@ -81,6 +81,7 @@ import { publishEmail } from '../src/lib/social/providers/email';
 import { configureSiteRuntime } from '../src/payload/site-runtime';
 import { defaultChannelSwitches, getSocialSettings } from '../src/lib/social/settings';
 import { postJson } from '../src/lib/social/providers/http';
+import { withComplianceFooter } from '../src/lib/social/email-template';
 import type { SiteGroup } from '../src/payload/site-runtime';
 
 process.env.SOCIAL_TOKEN_KEY = 'test-social-key-that-is-long-enough-for-aes';
@@ -871,6 +872,21 @@ test('a failed mock cleanup is logged, never fatal', async () => {
   } as unknown as Payload);
   assert.equal(legacyMockCleanupFailed(), false);
   resetLegacyMockCleanupState();
+});
+
+test('a full HTML email keeps the compliance row inside its table', () => {
+  const html = withComplianceFooter({
+    html: '<!doctype html><html><body><table><tr><td>Release</td></tr></table></body></html>',
+    brand: 'Your Seamstress',
+    postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    consentBasis: 'Explicit opt-in',
+    origin: 'https://example.com',
+    recipient: 'person@example.com',
+  });
+
+  assert.ok(html.indexOf('data-social-compliance-footer') < html.indexOf('</table>'));
+  assert.ok(html.indexOf('data-social-compliance-footer') > html.indexOf('Release'));
+  assert.equal((html.match(/data-social-compliance-footer/g) ?? []).length, 1);
 });
 
 test('a Meta code exchange stores the page tokens encrypted', async () => {

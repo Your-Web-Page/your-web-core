@@ -86,10 +86,29 @@ export function withComplianceFooter(args: {
 }): string {
   if (args.html.includes('data-social-compliance-footer="true"')) return args.html;
   const footer = complianceFooter(args);
-  if (isFullHtml(args.html) && /<\/body>/i.test(args.html)) {
-    return args.html.replace(/<\/body>/i, `${footer}</body>`);
+  if (isFullHtml(args.html)) {
+    // A `<tr>` belongs inside the message table, before `</table>`. Placing it
+    // directly before `</body>` puts the row after the table closes, where
+    // clients may drop the legally required consent and unsubscribe text.
+    const tableEnd = lastClosingTag(args.html, 'table');
+    if (tableEnd !== -1) {
+      return `${args.html.slice(0, tableEnd)}${footer}${args.html.slice(tableEnd)}`;
+    }
+    if (/<\/body>/i.test(args.html)) {
+      return args.html.replace(/<\/body>/i, `${footer}</body>`);
+    }
   }
   return `${args.html}${footer}`;
+}
+
+/** Index of the last closing tag for `name`, case-insensitively, or -1. */
+function lastClosingTag(html: string, name: string): number {
+  const pattern = new RegExp(`</${name}>`, 'gi');
+  let last = -1;
+  for (let match = pattern.exec(html); match; match = pattern.exec(html)) {
+    last = match.index;
+  }
+  return last;
 }
 
 /** The plain core shell used when a site does not provide a branded wrapper. */
