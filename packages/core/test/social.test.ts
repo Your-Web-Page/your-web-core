@@ -66,6 +66,7 @@ import { SocialPosts } from '../src/payload/social/collections';
 import { documentTitle } from '../src/lib/social/posts';
 import { coreAdminComponents } from '../src/payload/components/paths';
 import { publicConnections, saveConnection } from '../src/lib/social/connections';
+import { removeLegacyMockConnections } from '../src/lib/social/cleanup';
 import {
   queueSocialPost,
   reconcileSocialPosts,
@@ -761,7 +762,6 @@ test('public connection state never includes provider tokens', async () => {
           provider: 'meta',
           status: 'connected',
           accessToken: 'encrypted-root-token',
-          mode: 'oauth',
           accounts: [
             {
               kind: 'facebookPage',
@@ -783,98 +783,6 @@ test('public connection state never includes provider tokens', async () => {
   assert.equal(state[0].status, 'connected');
   assert.equal('mode' in state[0], false);
   assert.equal(state[0].accounts[0].remoteId, 'page-1');
-});
-
-test('a connection saved by the removed mock mode needs reconnecting', async () => {
-  const state = await publicConnections(
-    fakePayload({
-      find: async () => ({
-        docs: [
-          {
-            id: '1',
-            provider: 'linkedin',
-            status: 'connected',
-            accessToken: 'mock-token',
-            mode: 'mock',
-            displayName: 'Your Seamstress (mock)',
-            accounts: [
-              { kind: 'linkedinProfile', remoteId: 'mock-profile', name: 'Your Seamstress' },
-            ],
-            selected: { linkedinUrn: 'urn:li:organization:mock-org', linkedinKind: 'organization' },
-          },
-        ],
-      }),
-    }),
-  );
-  assert.equal(state[0].status, 'needs-reconnect');
-  // The made-up account names from mock mode must not reach the Settings cards.
-  assert.deepEqual(state[0].accounts, []);
-  assert.deepEqual(state[0].selected, {});
-  assert.equal(state[0].displayName, undefined);
-});
-
-test('a publish job refuses a connection saved by the removed mock mode', async () => {
-  configureSiteRuntime({
-    pageSlug: 'pages',
-    groups: [
-      {
-        key: 'projects',
-        collection: { slug: 'projects', fields: [] } as never,
-        page: { slug: 'projects-page', fields: [] } as never,
-        social: { facebookPost: true },
-      },
-    ],
-  });
-  const updates: Array<Record<string, unknown>> = [];
-  const payload = {
-    findByID: async () => ({
-      id: 'post-1',
-      status: 'queued',
-      groupKey: 'projects',
-      channel: 'facebookPost',
-      rendered: { heading: 'Heading' },
-      images: [],
-      attempts: 0,
-    }),
-    findGlobal: async () => ({ channels: { facebookPost: true } }),
-    find: async ({ collection }: { collection: string }) =>
-      collection === 'social-connections'
-        ? {
-            docs: [
-              {
-                id: 'conn-1',
-                provider: 'meta',
-                status: 'connected',
-                accessToken: 'not-a-real-encrypted-token',
-                mode: 'mock',
-                accounts: [],
-                selected: {},
-              },
-            ],
-          }
-        : { docs: [] },
-    update: async ({ data }: { data: Record<string, unknown> }) => {
-      updates.push(data);
-      // `updateSocialPost` hands the updated row back to the publish path, so the
-      // fake must keep the post's fields instead of returning only the patch.
-      return {
-        id: 'post-1',
-        status: 'queued',
-        groupKey: 'projects',
-        channel: 'facebookPost',
-        rendered: { heading: 'Heading' },
-        images: [],
-        attempts: 0,
-        ...data,
-      };
-    },
-  } as unknown as Payload;
-
-  const result = await runSocialPublish(payload, 'post-1', 'https://example.com');
-  assert.equal(result.status, 'failed');
-  assert.match(String(updates.at(-1)?.error), /mock mode/);
-  // The connection is marked so Settings asks for a real one.
-  assert.equal(updates.some((update) => update.status === 'needs-reconnect'), true);
 });
 
 test('a saved connection keeps only encrypted tokens in the database', async () => {
@@ -901,12 +809,55 @@ test('a saved connection keeps only encrypted tokens in the database', async () 
 
   const row = created[0];
   const accounts = row.accounts as Array<Record<string, unknown>>;
-  assert.equal(row.mode, 'oauth');
   // Nothing that goes into the row may be a usable token in plain text.
   assert.equal(JSON.stringify(row).includes('PLAIN-'), false);
   assert.equal(decryptSecret(row.accessToken), 'PLAIN-ROOT-TOKEN');
   assert.equal(decryptSecret(row.refreshToken), 'PLAIN-REFRESH');
   assert.equal(decryptSecret(accounts[0].accessToken), 'PLAIN-PAGE');
+});
+
+test('startup removes connections left by the removed mock mode', async () => {
+  const filters: Array<Record<string, unknown>> = [];
+  const messages: string[] = [];
+  const payload = {
+    db: {
+      connection: {
+        collection: (name: string) => {
+          assert.equal(name, 'social-connections');
+          return {
+            deleteMany: async (filter: Record<string, unknown>) => {
+              filters.push(filter);
+              return { deletedCount: 2 };
+            },
+          };
+        },
+      },
+    },
+    logger: { info: (message: string) => messages.push(message) },
+  } as unknown as Payload;
+
+  await removeLegacyMockConnections(payload);
+  assert.deepEqual(filters, [{ mode: 'mock' }]);
+  assert.match(messages.join('\n'), /removed 2 connections/);
+});
+
+test('a failed mock cleanup is logged, never fatal', async () => {
+  const errors: string[] = [];
+  const payload = {
+    db: {
+      connection: {
+        collection: () => ({
+          deleteMany: async () => {
+            throw new Error('mongo is away');
+          },
+        }),
+      },
+    },
+    logger: { error: (message: string) => errors.push(message) },
+  } as unknown as Payload;
+
+  await removeLegacyMockConnections(payload);
+  assert.match(errors.join('\n'), /mongo is away/);
 });
 
 test('a Meta code exchange stores the page tokens encrypted', async () => {
@@ -1116,31 +1067,6 @@ test('a blank secret keeps its value and the token key is locked once connected'
     else env.SOCIAL_TOKEN_KEY = savedToken;
     if (savedLinkedinId === undefined) delete env.LINKEDIN_CLIENT_ID;
     else env.LINKEDIN_CLIENT_ID = savedLinkedinId;
-  }
-});
-
-test('a legacy mock row does not lock the token key', async () => {
-  const env = process.env as Record<string, string | undefined>;
-  const savedToken = env.SOCIAL_TOKEN_KEY;
-  delete env.SOCIAL_TOKEN_KEY;
-  resetSocialSecrets();
-  try {
-    const { payload } = secretsPayload();
-    // The mock mode left rows behind; their tokens are fake and unusable.
-    (payload as unknown as { find: unknown }).find = async ({
-      where,
-    }: {
-      where?: { mode?: { not_equals?: string } };
-    }) => ({
-      docs:
-        where?.mode?.not_equals === 'mock' ? [] : [{ id: 'mock-row', mode: 'mock' }],
-    });
-    await saveSocialSecrets(payload, { SOCIAL_TOKEN_KEY: 'fresh-token-key-for-the-site' });
-    assert.equal(socialSecret('SOCIAL_TOKEN_KEY'), 'fresh-token-key-for-the-site');
-  } finally {
-    resetSocialSecrets();
-    if (savedToken === undefined) delete env.SOCIAL_TOKEN_KEY;
-    else env.SOCIAL_TOKEN_KEY = savedToken;
   }
 });
 

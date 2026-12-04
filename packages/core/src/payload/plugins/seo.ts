@@ -14,7 +14,7 @@ import {
   publicPagePath,
   sectionPath,
   type ContentSectionKey,
-} from '../../lib/routing/content-routes.js';
+} from '../../routing/content-routes.js';
 import { getSiteRuntime } from '../site-runtime.js';
 import { SEO_COLLECTION_SLUGS } from '../collection-slugs.js';
 

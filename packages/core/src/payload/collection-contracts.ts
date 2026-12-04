@@ -1,6 +1,6 @@
 /** Contracts core applies to collections and landing globals a site passes. */
 import type { CollectionConfig, Field, GlobalConfig } from 'payload';
-import { cmsCollectionCacheHooks, cmsGlobalCacheHooks } from '../lib/cache/cms-cache.js';
+import { cmsCollectionCacheHooks, cmsGlobalCacheHooks } from '../cache/cms-cache.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../lib/preview/live-preview.js';
 import { makeSlugHook } from './fields/slug.js';
 import { coreAdminComponents } from './components/paths.js';

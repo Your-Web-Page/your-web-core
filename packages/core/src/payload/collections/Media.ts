@@ -5,7 +5,7 @@
 
 import type { CollectionConfig } from 'payload';
 import { publicReadAdminWrite } from '../access.js';
-import { cmsMediaCacheHooks } from '../../lib/cache/cms-cache.js';
+import { cmsMediaCacheHooks } from '../../cache/cms-cache.js';
 import { macroTextareaField, macroTextField } from '../fields/macroField.js';
 import { urlField } from '../fields/urlField.js';
 

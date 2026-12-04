@@ -1,13 +1,13 @@
 /** Module for settings (payload/globals/Settings.ts). */
 import type { GlobalConfig } from 'payload';
-import { cmsGlobalCacheHooks } from '../../lib/cache/cms-cache.js';
+import { cmsGlobalCacheHooks } from '../../cache/cms-cache.js';
 import { macroTextareaField, macroTextField } from '../fields/macroField.js';
 import { clearPreviewRouteCache, livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
 import {
   contentRoutesWithDefaults,
   validateSectionSlug,
   type ContentSectionKey,
-} from '../../lib/routing/content-routes.js';
+} from '../../routing/content-routes.js';
 import { getSiteRuntime, type SiteGroup } from '../site-runtime.js';
 import { syncCollectionLabels } from '../../lib/site/collection-labels.js';
 import { syncSectionFlags } from '../../lib/site/section-flags.js';

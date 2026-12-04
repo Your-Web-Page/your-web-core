@@ -14,7 +14,7 @@ import {
   contentRoutes,
   disabledSectionForPath,
   sectionPath,
-} from '../src/lib/routing/content-routes.js';
+} from '../src/routing/content-routes.js';
 import { textToLexical } from '../src/payload/seed/lib/lexical.js';
 import { configureFixtureSite } from './fixtures/site.js';
 

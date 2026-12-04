@@ -160,12 +160,10 @@ export async function loadSocialSecrets(payload: Payload): Promise<void> {
 
 /** Whether any provider connection is stored, so its tokens depend on the key. */
 async function hasStoredConnections(payload: Payload): Promise<boolean> {
-  // A row left by the removed mock mode holds a made-up token, not one encrypted
-  // with the current key, so it must not lock the key. A failure to check must
-  // refuse the change rather than risk orphaning every real token.
+  // A failure to check must refuse the change rather than risk orphaning every
+  // stored token.
   const result = await payload.find({
     collection: SOCIAL_CONNECTIONS_COLLECTION as never,
-    where: { mode: { not_equals: 'mock' } },
     limit: 1,
     pagination: false,
     depth: 0,

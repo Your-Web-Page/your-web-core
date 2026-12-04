@@ -1,6 +1,6 @@
 /** Module for navigation (payload/globals/Navigation.ts). */
 import type { GlobalConfig } from 'payload';
-import { cmsGlobalCacheHooks } from '../../lib/cache/cms-cache.js';
+import { cmsGlobalCacheHooks } from '../../cache/cms-cache.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
 import { linkField } from '../fields/link.js';
 import { macroTextareaField, macroTextField } from '../fields/macroField.js';

@@ -16,7 +16,7 @@ import {
   publicPagePath,
   sectionPath,
   sectionSitemapPath,
-} from '../routing/content-routes.js';
+} from '../../routing/content-routes.js';
 import { normalizeEmailAddress } from '../site/contact.js';
 import { getSiteGroupByCollection } from '../../payload/site-runtime.js';
 import { getBaseUrl } from './seo.js';

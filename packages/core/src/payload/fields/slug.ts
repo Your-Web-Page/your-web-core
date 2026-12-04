@@ -4,7 +4,7 @@ import {
   configuredSectionSlugs,
   cleanSectionSlug,
   reservedSectionSlugs,
-} from '../../lib/routing/content-routes.js';
+} from '../../routing/content-routes.js';
 import { coreAdminComponents } from '../components/paths.js';
 import { siteCollectionPathRoots } from '../site-collection-paths.js';
 import { getSiteRuntime } from '../site-runtime.js';

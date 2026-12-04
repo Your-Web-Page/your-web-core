@@ -2,7 +2,7 @@
 import type { Payload } from 'payload';
 import { getServerSideURL } from '../../../lib/http/get-url.js';
 import { hasLexicalMacro } from '../../../lib/lexical/text.js';
-import { contentRoutesWithDefaults, publicPagePath, sectionPath } from '../../../lib/routing/content-routes.js';
+import { contentRoutesWithDefaults, publicPagePath, sectionPath } from '../../../routing/content-routes.js';
 import { linkUrl } from '../../../lib/routing/links.js';
 import { canonicalPageSlug } from '../../../lib/routing/links.js';
 import { getSiteRuntime } from '../../site-runtime.js';

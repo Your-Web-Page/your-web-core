@@ -11,7 +11,7 @@ import type { Block, CollectionConfig, Config, GlobalConfig, Plugin } from 'payl
 import type { SiteDefinition } from './site.js';
 import { requireEnv } from './env.js';
 import { registerPayloadConfig } from './payload/config-registry.js';
-import { withCmsCacheInvalidationSuppressed } from './lib/cache/cms-cache.js';
+import { withCmsCacheInvalidationSuppressed } from './cache/cms-cache.js';
 import { getAllowedOrigins, getServerSideURL } from './lib/http/get-url.js';
 import { macroEditor } from './payload/fields/macroEditor.js';
 import {
@@ -36,6 +36,7 @@ import { registerSiteCollectionDefinitions } from './payload/site-collection-reg
 import { configureSiteTimeZone } from './lib/site/site-timezone.js';
 import { configureSocialSite } from './lib/social/runtime.js';
 import { reconcileSocialPosts } from './lib/social/jobs.js';
+import { removeLegacyMockConnections } from './lib/social/cleanup.js';
 import { loadSocialSecrets } from './lib/social/secrets.js';
 import {
   refreshSocialGlobals,
@@ -437,6 +438,8 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
         // Credentials entered in Social publishing are sealed in the CMS; load
         // them before any provider or token code reads the effective values.
         await loadSocialSecrets(payload);
+        // Mock mode is gone; its fake connections must not linger as real ones.
+        await removeLegacyMockConnections(payload);
         // A build must not queue jobs while it prerenders. A boot must recover
         // rows whose publish job died with the previous process.
         if (

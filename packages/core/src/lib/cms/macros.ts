@@ -21,7 +21,7 @@ import {
   publicPagePath,
   sectionPath,
   type ContentRoutes,
-} from '../routing/content-routes.js';
+} from '../../routing/content-routes.js';
 import { linkUrl } from '../routing/links.js';
 import { getSiteRuntime } from '../../payload/site-runtime.js';
 import { getPayloadClient } from './client.js';

@@ -1,7 +1,7 @@
 /** Handler for `api/core/revalidate-all`, called by the universal API dispatcher. */
 import { NextRequest, NextResponse } from 'next/server';
 import { getPayloadClient } from '../../cms/client.js';
-import { revalidateAllCmsCaches } from '../../cache/cms-cache.js';
+import { revalidateAllCmsCaches } from '../../../cache/cms-cache.js';
 
 /**
  * POST /api/core/revalidate-all

@@ -8,7 +8,7 @@ import { cmsGlobalCacheHooks } from '../../src/cache/cms-cache';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../src/lib/preview/live-preview';
 import {
   type ContentSectionKey,
-} from '../../src/lib/routing/content-routes';
+} from '../../src/routing/content-routes';
 import { getSiteGroup } from '../../src/payload/site-runtime';
 import { sectionPageLabel } from '../../src/lib/site/collection-labels';
 import { fixturePageLayout } from './pageLayout';

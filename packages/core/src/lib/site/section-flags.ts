@@ -7,7 +7,7 @@
  * the Settings global changes. Missing values mean the section is on.
  */
 
-import { contentSectionKeys, type ContentSectionKey } from '../routing/content-routes.js';
+import { contentSectionKeys, type ContentSectionKey } from '../../routing/content-routes.js';
 
 type SectionSwitches = Record<ContentSectionKey, boolean>;
 

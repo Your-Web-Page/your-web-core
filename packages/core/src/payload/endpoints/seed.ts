@@ -1,6 +1,6 @@
 /** Module for seed (payload/endpoints/seed.ts). */
 import type { Endpoint } from 'payload';
-import { revalidateAllCmsCaches } from '../../lib/cache/cms-cache.js';
+import { revalidateAllCmsCaches } from '../../cache/cms-cache.js';
 import {
   getPayloadSeedStatus,
   seedAllPayloadData,

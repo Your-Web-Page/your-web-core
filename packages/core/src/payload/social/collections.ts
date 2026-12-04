@@ -44,9 +44,6 @@ export const SocialConnections: CollectionConfig = {
       defaultValue: 'connected',
       options: ['connected', 'needs-reconnect', 'disconnected'],
     },
-    // `mock` survives only on rows saved before mock mode was removed. Those
-    // rows are read as needs-reconnect and never publish; nothing writes it.
-    { name: 'mode', type: 'select', defaultValue: 'oauth', options: ['oauth', 'mock'] },
     { name: 'displayName', type: 'text' },
     { name: 'externalUserId', type: 'text' },
     { name: 'accessToken', type: 'text', admin: { hidden: true } },

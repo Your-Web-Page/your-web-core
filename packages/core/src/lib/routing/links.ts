@@ -7,7 +7,7 @@ import {
   isContentSectionKey,
   sectionPath,
   type ContentRoutes,
-} from './content-routes.js';
+} from '../../routing/content-routes.js';
 import { macroHref } from '../macros/macros.js';
 import { getSiteRuntime } from '../../payload/site-runtime.js';
 

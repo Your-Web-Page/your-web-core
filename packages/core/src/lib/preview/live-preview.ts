@@ -5,7 +5,7 @@ import {
   contentRoutesWithDefaults,
   sectionPath,
   type ContentRoutes,
-} from '../routing/content-routes.js';
+} from '../../routing/content-routes.js';
 import { toPreviewPath } from './preview-paths.js';
 import { canonicalPagePath } from '../routing/links.js';
 import { getSiteRuntime } from '../../payload/site-runtime.js';

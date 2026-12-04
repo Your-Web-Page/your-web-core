@@ -8,7 +8,7 @@ import {
   contentRoutesWithDefaults,
   feedGroup,
   type ContentSectionKey,
-} from '../../routing/content-routes.js';
+} from '../../../routing/content-routes.js';
 import { getSiteGroup, taxonomyRelationFor } from '../../../payload/site-runtime.js';
 import { type NextRequest, NextResponse } from 'next/server';
 

@@ -1,6 +1,6 @@
 /** Module for footer (payload/globals/Footer.ts). */
 import type { GlobalConfig } from 'payload';
-import { cmsGlobalCacheHooks } from '../../lib/cache/cms-cache.js';
+import { cmsGlobalCacheHooks } from '../../cache/cms-cache.js';
 import { livePreviewBreakpoints, livePreviewUrl } from '../../lib/preview/live-preview.js';
 import { coerceMacroRichText } from '../../lib/lexical/text.js';
 import { linkField } from '../fields/link.js';

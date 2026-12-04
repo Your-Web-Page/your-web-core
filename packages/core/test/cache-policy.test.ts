@@ -7,13 +7,13 @@ import {
   cmsMacroRevalidationPlan,
   isCmsCacheInvalidationSuppressed,
   withCmsCacheInvalidationSuppressed,
-} from '../src/lib/cache/cms-cache.js';
+} from '../src/cache/cms-cache.js';
 import {
   configureSiteRuntime,
   getSiteRuntime,
   resetSiteRuntime,
 } from '../src/payload/site-runtime.js';
-import { contentRoutesWithDefaults } from '../src/lib/routing/content-routes';
+import { contentRoutesWithDefaults } from '../src/routing/content-routes';
 import { configureFixtureSite } from './fixtures/site.js';
 
 // The shared fixture declares every group plus the taxonomy relationships the

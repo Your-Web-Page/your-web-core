@@ -8,8 +8,8 @@ import {
   taxonomyRelationFor,
   taxonomyRelationsFor,
 } from '../src/payload/site-runtime.js';
-import { cmsCollectionRevalidationPlan } from '../src/lib/cache/cms-cache.js';
-import { contentRoutesWithDefaults } from '../src/lib/routing/content-routes.js';
+import { cmsCollectionRevalidationPlan } from '../src/cache/cms-cache.js';
+import { contentRoutesWithDefaults } from '../src/routing/content-routes.js';
 import { wipeSeedCollections } from '../src/payload/seed/lib/wipe.js';
 import type { SeedTotals } from '../src/payload/seed/pack.js';
 import { configureFixtureSite } from './fixtures/site.js';

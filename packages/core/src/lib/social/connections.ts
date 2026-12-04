@@ -22,14 +22,8 @@ export interface RawSocialConnection {
   externalUserId?: string | null;
   lastError?: string | null;
   lastCheckedAt?: string | null;
-  mode?: 'oauth' | 'mock' | null;
   accounts?: SocialConnectionAccount[] | null;
   selected?: SocialConnectionSelection | null;
-}
-
-/** True for a row saved by the removed mock mode: its tokens and accounts are fake. */
-export function isLegacyMockConnection(connection: { mode?: string | null }): boolean {
-  return connection.mode === 'mock';
 }
 
 /** Find one provider connection. */
@@ -58,30 +52,24 @@ export async function publicConnections(payload: Payload): Promise<PublicSocialC
     overrideAccess: true,
   });
   return (result.docs as RawSocialConnection[]).map((doc) => {
-    // A connection saved by the removed mock mode holds fake tokens and fake
-    // accounts. Never report one as connected, and never show its made-up Page,
-    // Instagram, Google or LinkedIn names: Disconnect removes the row.
-    const legacyMock = isLegacyMockConnection(doc);
     return {
       provider: doc.provider,
       status:
-        doc.status === 'needs-reconnect' || legacyMock
+        doc.status === 'needs-reconnect'
           ? 'needs-reconnect'
           : doc.accessToken
             ? 'connected'
             : 'disconnected',
-      ...(!legacyMock && doc.displayName ? { displayName: doc.displayName } : {}),
+      ...(doc.displayName ? { displayName: doc.displayName } : {}),
       ...(doc.tokenExpiresAt ? { tokenExpiresAt: doc.tokenExpiresAt } : {}),
       ...(doc.scopes ? { scopes: doc.scopes } : {}),
       ...(doc.lastError ? { lastError: doc.lastError } : {}),
       ...(doc.lastCheckedAt ? { lastCheckedAt: doc.lastCheckedAt } : {}),
-      accounts: legacyMock
-        ? []
-        : (doc.accounts ?? []).map((account) => {
-            const { accessToken: _access, refreshToken: _refresh, ...safe } = account;
-            return safe;
-          }),
-      selected: legacyMock ? {} : (doc.selected ?? {}),
+      accounts: (doc.accounts ?? []).map((account) => {
+        const { accessToken: _access, refreshToken: _refresh, ...safe } = account;
+        return safe;
+      }),
+      selected: doc.selected ?? {},
     };
   });
 }
@@ -142,7 +130,6 @@ export async function saveConnection(
     externalUserId: args.externalUserId ?? null,
     lastError: null,
     lastCheckedAt: new Date().toISOString(),
-    mode: 'oauth',
     accounts: encryptAccounts(args.accounts ?? []),
     selected: args.selected ?? {},
   };

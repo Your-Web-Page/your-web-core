@@ -5,7 +5,7 @@
 
 import { APIError, type CollectionConfig } from 'payload';
 import { publicReadAdminWrite } from '../access.js';
-import { revalidateCmsMacrosAfterCommit } from '../../lib/cache/cms-cache.js';
+import { revalidateCmsMacrosAfterCommit } from '../../cache/cms-cache.js';
 import { findMacroUsages, type MacroUsage } from '../../lib/macros/macro-usage.js';
 import {
   MACRO_KEY_PATTERN,

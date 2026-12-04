@@ -18,7 +18,7 @@ import {
   feedGroup,
   sectionPath,
   type ContentSectionKey,
-} from '../routing/content-routes.js';
+} from '../../routing/content-routes.js';
 import { getSiteGroupByCollection } from '../../payload/site-runtime.js';
 import { resolveImageUrl, type PayloadMediaObject } from '../media/media.js';
 import { getBaseUrl } from './seo.js';

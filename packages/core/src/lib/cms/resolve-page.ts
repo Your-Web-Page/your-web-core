@@ -4,8 +4,8 @@
  */
 
 import { getCmsPage, getCmsSectionPage, getCmsSettings } from '../cms.js';
-import { contentRoutes, sectionForSegment } from '../routing/content-routes.js';
-import type { ContentRoutes, ContentSectionKey } from '../routing/content-routes.js';
+import { contentRoutes, sectionForSegment } from '../../routing/content-routes.js';
+import type { ContentRoutes, ContentSectionKey } from '../../routing/content-routes.js';
 
 /** Shape returned by {@link resolvePageContent}. */
 export interface ResolvedPage {

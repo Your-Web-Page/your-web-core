@@ -3,8 +3,8 @@
  */
 
 import { unstable_cache } from 'next/cache';
-import type { ContentSectionKey } from '../routing/content-routes.js';
-import { contentRoutesWithDefaults } from '../routing/content-routes.js';
+import type { ContentSectionKey } from '../../routing/content-routes.js';
+import { contentRoutesWithDefaults } from '../../routing/content-routes.js';
 import { getSiteGroup } from '../../payload/site-runtime.js';
 import { resolveContact } from '../site/contact.js';
 import { resolveMacrosInValue } from '../macros/macros.js';

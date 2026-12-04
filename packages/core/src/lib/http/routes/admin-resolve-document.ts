@@ -5,7 +5,7 @@ import { type NextRequest, NextResponse } from 'next/server';
 import {
   contentRoutesWithDefaults,
   sectionForSegment,
-} from '../../routing/content-routes.js';
+} from '../../../routing/content-routes.js';
 import {
   getSiteGroup,
   getSiteRuntime,

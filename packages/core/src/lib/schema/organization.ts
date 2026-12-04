@@ -5,7 +5,7 @@ import { getSocialLinks } from '../site/social-links.js';
 import { organizationId, websiteId } from './ids.js';
 import { normalizeEmailAddress } from '../site/contact.js';
 import { getBaseUrl, resolveOgImageUrl, type SeoImage } from '../seo/seo.js';
-import { contentRoutes, sectionPath } from '../routing/content-routes.js';
+import { contentRoutes, sectionPath } from '../../routing/content-routes.js';
 import { getSiteGroupByCollection } from '../../payload/site-runtime.js';
 
 /** postalAddress. */

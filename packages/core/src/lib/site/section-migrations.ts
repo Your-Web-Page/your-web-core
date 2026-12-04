@@ -10,7 +10,7 @@ import {
   contentSectionKeys,
   groupDefaults,
   type ContentSectionKey,
-} from '../routing/content-routes.js';
+} from '../../routing/content-routes.js';
 import { lexicalToPlainText } from '../lexical/text.js';
 import { toSlug } from '../../payload/fields/slug.js';
 
