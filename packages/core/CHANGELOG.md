@@ -1,5 +1,16 @@
 # @your-web-page/yourweb-core
 
+## 1.0.0
+
+### Major Changes
+
+- [`892cf28`](https://github.com/Your-Web-Page/your-web-core/commit/892cf28a70f413ccdbc7a242eb2bac11b7895f30) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Connect social accounts for real. The mock mode is gone, so connecting a provider
+  always runs its OAuth flow and stores the encrypted tokens in the
+  `social-connections` collection; `SOCIAL_TOKEN_KEY` and the provider app
+  credentials are required. `SOCIAL_MODE` and `SOCIAL_MOCK` are no longer read, and
+  a connection saved by the old mock mode reads as needs-reconnect instead of
+  pretending to publish.
+
 ## 0.33.6
 
 ### Patch Changes
