@@ -62,6 +62,7 @@ import {
 } from '../src/lib/social/secrets';
 import { healthConfiguration } from '../src/lib/http/routes/health';
 import { createSocialGlobal } from '../src/payload/social/schema';
+import { availableSocialChannels } from '../src/lib/social/availability';
 import { SocialPosts } from '../src/payload/social/collections';
 import { documentTitle } from '../src/lib/social/posts';
 import { coreAdminComponents } from '../src/payload/components/paths';
@@ -192,6 +193,13 @@ function fakePayload(overrides: Record<string, unknown> = {}): Payload {
   return payload as Payload;
 }
 
+/** A channel tab's template fields, which sit inside one collapsed section. */
+function templateFields(tab: any): any[] {
+  return (tab?.fields ?? []).flatMap((entry: any) =>
+    entry?.type === 'collapsible' ? entry.fields : [entry],
+  );
+}
+
 test('document titles are found inside tabbed fields', () => {
   assert.equal(documentTitle({ content: { title: 'Winter coat' } }), 'Winter coat');
   assert.equal(documentTitle({ meta: { title: 'SEO title' } }), 'Untitled');
@@ -221,6 +229,44 @@ test('channels are opt-in and resolve in catalogue order', () => {
   assert.deepEqual(channelTemplate(null, 'email'), {});
 });
 
+test('a group social tab only shows a channel that is on and connected', () => {
+  const social: SiteGroup['social'] = ['facebookPost', 'linkedinFeed', 'email'];
+  const global: any = createSocialGlobal({ ...group, social });
+  const tabs = global.fields[0].tabs;
+  const condition = (name: string) =>
+    tabs.find((tab: any) => tab.name === name).admin.condition as (
+      data: Record<string, unknown>,
+    ) => boolean;
+  const available = { availableChannels: ['facebookPost', 'email'] };
+  assert.equal(condition('facebookPost')(available), true);
+  assert.equal(condition('email')(available), true);
+  assert.equal(condition('linkedinFeed')(available), false);
+  // A missing list means the lookup has not answered or failed: keep every tab.
+  assert.equal(condition('linkedinFeed')({}), true);
+});
+
+test('availability needs the Settings switch and a live connection', () => {
+  assert.deepEqual(
+    availableSocialChannels({
+      channels: ['facebookPost', 'instagramPost', 'googleUpdate', 'email'],
+      connections: [
+        { provider: 'meta', status: 'connected' },
+        { provider: 'google', status: 'needs-reconnect' },
+      ],
+      switches: { facebookPost: true, instagramPost: false, googleUpdate: true, email: true },
+    }),
+    ['facebookPost', 'email'],
+  );
+  assert.deepEqual(
+    availableSocialChannels({
+      channels: ['linkedinFeed'],
+      connections: [],
+      switches: { linkedinFeed: true },
+    }),
+    [],
+  );
+});
+
 test('generated channel defaults use the summary and one simple image choice', () => {
   const global: any = createSocialGlobal(
     {
@@ -234,7 +280,7 @@ test('generated channel defaults use the summary and one simple image choice', (
       },
     } as any,
   );
-  const facebook = global.fields[0].tabs[0].fields;
+  const facebook = templateFields(global.fields[0].tabs[0]);
   const body = facebook.find((field: any) => field.name === 'body');
   const image = facebook.find((field: any) => field.name === 'image');
   assert.equal(body.defaultValue, '{{doc.summary}}');
@@ -259,7 +305,7 @@ test('testimonial defaults use the quote, not the author location', () => {
     },
   } as any);
   const tabs = global.fields[0].tabs;
-  const tab = (name: string) => tabs.find((entry: any) => entry.name === name)?.fields ?? [];
+  const tab = (name: string) => templateFields(tabs.find((entry: any) => entry.name === name));
   const facebook = tab('facebookPost');
   const email = tab('email');
   assert.equal(
@@ -285,7 +331,7 @@ test('generated Google photo categories use the provider enum', () => {
       fields: [{ name: 'image', type: 'upload', relationTo: 'media' }],
     },
   } as any);
-  const fields = global.fields[0].tabs[0].fields;
+  const fields = templateFields(global.fields[0].tabs[0]);
   const category = fields.find((field: any) => field.name === 'category');
   assert.equal(category.defaultValue, 'ADDITIONAL');
   assert.ok(category.options.some((option: any) => option.value === 'ADDITIONAL'));
@@ -1478,7 +1524,7 @@ test('Instagram publishing uses the Page token, not the user token', async (t) =
   }
 });
 
-test('Facebook links use a single feed call with the image as its picture', async (t) => {
+test('Facebook posts upload the photo and keep the link in the caption', async (t) => {
   const originalFetch = globalThis.fetch;
   t.after(() => {
     globalThis.fetch = originalFetch;
@@ -1515,11 +1561,15 @@ test('Facebook links use a single feed call with the image as its picture', asyn
 
   assert.equal(result.remoteId, 'page-1_123');
   assert.equal(calls.length, 1);
-  assert.match(calls[0]?.url ?? '', /page-1\/feed/);
+  assert.match(calls[0]?.url ?? '', /page-1\/photos/);
   const body = JSON.parse(calls[0]?.body ?? '{}');
-  assert.equal(body.link, 'https://example.com/coat');
-  assert.equal(body.picture, 'https://example.com/coat.jpg');
-  assert.equal(body.attached_media, undefined);
+  // The photo is uploaded to the Page's feed and the link rides in the caption,
+  // where Facebook makes it a clickable link.
+  assert.equal(body.url, 'https://example.com/coat.jpg');
+  assert.equal(body.caption, 'A coat\n\nNow in the shop\n\nhttps://example.com/coat');
+  assert.equal(body.published, true);
+  assert.equal('picture' in body, false);
+  assert.equal('attached_media' in body, false);
   assert.equal(body.access_token, 'PAGE_TOKEN');
 
   calls.length = 0;
@@ -1549,6 +1599,47 @@ test('Facebook links use a single feed call with the image as its picture', asyn
   const photo = JSON.parse(calls[0]?.body ?? '{}');
   assert.equal(photo.caption, 'A coat\n\nNow in the shop');
   assert.equal(photo.message, undefined);
+});
+
+test('Facebook links without a photo go to the feed without picture params', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const calls: Array<{ url: string; body: string }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    calls.push({ url: String(input), body: String(init?.body ?? '') });
+    return new Response(JSON.stringify({ id: 'page-1_456' }), { status: 200 });
+  }) as typeof fetch;
+
+  const result = await publishSocial({
+    payload: fakePayload(),
+    channel: 'facebookPost',
+    rendered: { heading: 'A coat', body: 'Now in the shop', link: 'https://example.com/coat' },
+    images: [],
+    origin: 'https://example.com',
+    connection: {
+      id: 'meta-1',
+      accessToken: 'USER_TOKEN',
+      selected: { pageId: 'page-1' },
+      accounts: [
+        { kind: 'facebookPage', remoteId: 'page-1', name: 'Page', accessToken: 'PAGE_TOKEN' },
+      ],
+    },
+  });
+
+  assert.equal(result.remoteId, 'page-1_456');
+  assert.equal(calls.length, 1);
+  assert.match(calls[0]?.url ?? '', /page-1\/feed/);
+  const body = JSON.parse(calls[0]?.body ?? '{}');
+  assert.equal(body.message, 'A coat\n\nNow in the shop');
+  assert.equal(body.link, 'https://example.com/coat');
+  // (#100): only the owner of the URL may name the picture, name or description.
+  assert.equal('picture' in body, false);
+  assert.equal('name' in body, false);
+  assert.equal('description' in body, false);
+  assert.equal(body.access_token, 'PAGE_TOKEN');
 });
 
 test('LinkedIn images use the versioned REST upload and posts endpoints', async (t) => {

@@ -77,29 +77,19 @@ function instagramCaption(context: SocialProviderContext): string {
 async function facebookPost(context: SocialProviderContext): Promise<SocialPublishResult> {
   const { pageId, token } = facebookPage(context);
 
-  // One image is the common case. A plain photo publishes through /photos in
-  // one call. When a link is present, /feed attaches the picture to the link
-  // post instead of mixing an uploaded photo with a link.
+  // A photo post uploads the picture itself, so the photo lands in the Page's
+  // feed. A template link rides in the caption, where Facebook makes it a
+  // clickable link. The link is never sent to /feed next to a picture: Facebook
+  // answers "(#100) Only owners of the URL have the ability to specify the
+  // picture, name, thumbnail or description params" for a URL the Page does not
+  // own, and uploads the image instead of scraping it.
   const single = context.images[0];
-  if (single && context.images.length === 1 && context.rendered.link) {
-    const result = await postJson(`${GRAPH()}/${pageId}/feed`, {
-      message: facebookMessage(context),
-      link: context.rendered.link,
-      picture: imageUrl(single),
-      access_token: token,
-    });
-    const remoteId = String(result.body?.id ?? '');
-    if (!remoteId) throw new SocialProviderError('Facebook did not return a post id.');
-    return {
-      remoteId,
-      remoteUrl: `https://www.facebook.com/${remoteId}`,
-      response: { id: remoteId, media: 'link-picture' },
-    };
-  }
   if (single && context.images.length === 1) {
     const photo = await postJson(`${GRAPH()}/${pageId}/photos`, {
       url: imageUrl(single),
-      caption: facebookMessage(context),
+      caption: [facebookMessage(context), context.rendered.link]
+        .filter(Boolean)
+        .join('\n\n'),
       published: true,
       access_token: token,
     });
@@ -110,6 +100,20 @@ async function facebookPost(context: SocialProviderContext): Promise<SocialPubli
       remoteId,
       remoteUrl: `https://www.facebook.com/${remoteId}`,
       response: { id: remoteId, photo: photoId, media: 1 },
+    };
+  }
+  if (context.rendered.link) {
+    const result = await postJson(`${GRAPH()}/${pageId}/feed`, {
+      message: facebookMessage(context),
+      link: context.rendered.link,
+      access_token: token,
+    });
+    const remoteId = String(result.body?.id ?? '');
+    if (!remoteId) throw new SocialProviderError('Facebook did not return a post id.');
+    return {
+      remoteId,
+      remoteUrl: `https://www.facebook.com/${remoteId}`,
+      response: { id: remoteId, media: 'link' },
     };
   }
 
@@ -127,7 +131,6 @@ async function facebookPost(context: SocialProviderContext): Promise<SocialPubli
     message: facebookMessage(context),
     access_token: token,
   };
-  if (context.rendered.link) body.link = context.rendered.link;
   if (mediaIds.length) {
     body.attached_media = mediaIds.map((id) => ({ media_fbid: id }));
   }

@@ -9,11 +9,16 @@
  */
 import type { Field, GlobalConfig } from 'payload';
 import type { SiteGroup } from '../site-runtime.js';
-import { socialGlobalSlug } from '../../lib/social/channels.js';
+import {
+  SOCIAL_AVAILABLE_CHANNELS_FIELD,
+  socialAvailabilityAfterRead,
+} from '../../lib/social/availability.js';
+import { SOCIAL_PREVIEW_FIELD, socialGlobalSlug } from '../../lib/social/channels.js';
 import { GOOGLE_PHOTO_CATEGORIES } from '../../lib/social/google-categories.js';
 import {
   SOCIAL_CHANNELS,
   type SocialChannelDefinition,
+  type SocialChannelKey,
   type SocialSiteConfig,
 } from '../../lib/social/types.js';
 import {
@@ -487,6 +492,29 @@ function channelFields(args: {
   }
 }
 
+/** The hidden, server-derived list of channels this group may show. */
+function availableChannelsField(): Field {
+  return {
+    name: SOCIAL_AVAILABLE_CHANNELS_FIELD,
+    type: 'json',
+    admin: {
+      hidden: true,
+      description: 'Written by the server: the channels that are switched on and connected.',
+    },
+  } as Field;
+}
+
+/** Show a channel tab only while the server lists that channel. */
+function channelTabCondition(key: SocialChannelKey) {
+  return (data: Record<string, unknown>): boolean => {
+    const available = data?.[SOCIAL_AVAILABLE_CHANNELS_FIELD];
+    // Before the server's list is on the document, keep the tab: a lookup that
+    // failed must not leave the editor with a social screen of no tabs.
+    if (!Array.isArray(available)) return true;
+    return available.includes(key);
+  };
+}
+
 /** One global for a group with at least one enabled channel. */
 export function createSocialGlobal(group: SiteGroup, site?: SocialSiteConfig): GlobalConfig | null {
   if (!group.social.length) return null;
@@ -495,23 +523,48 @@ export function createSocialGlobal(group: SiteGroup, site?: SocialSiteConfig): G
   const textTokens = defaultTextTokens(tokens);
   const tabs = SOCIAL_CHANNELS.filter((channel: SocialChannelDefinition) =>
     group.social.includes(channel.key),
-  ).map((channel: SocialChannelDefinition) => ({
-    name: channel.key,
-    label: channel.label,
-    fields: channelFields({ group, channel, tokens, textTokens, site }),
-  }));
+  ).map((channel: SocialChannelDefinition) => {
+    const tabFields = channelFields({ group, channel, tokens, textTokens, site });
+    const named = (entry: Field, name: string): boolean =>
+      (entry as { name?: string }).name === name;
+    // The tab opens on the finished post: the preview item picker chooses the
+    // data, the preview draws the platform's own layout, and the template fields
+    // wait in a collapsed section underneath.
+    return {
+      name: channel.key,
+      label: channel.label,
+      admin: { condition: channelTabCondition(channel.key) },
+      fields: [
+        ...tabFields.filter((entry) => named(entry, SOCIAL_PREVIEW_FIELD)),
+        ...tabFields.filter((entry) => named(entry, 'preview')),
+        {
+          type: 'collapsible',
+          label: 'Template text and settings',
+          admin: { initCollapsed: true },
+          fields: tabFields.filter(
+            (entry) => !named(entry, SOCIAL_PREVIEW_FIELD) && !named(entry, 'preview'),
+          ),
+        } as unknown as Field,
+      ],
+    };
+  });
   return {
     slug: group.socialGlobalSlug ?? socialGlobalSlug(group.key),
     label: `${group.pluralLabel} social`,
     admin: {
       group: labelOf(group.collection?.admin?.group, 'Content'),
-      description: `Templates, previews and publishing settings for posts created from ${group.pluralLabel}.`,
+      description: `Templates, previews and publishing settings for posts created from ${group.pluralLabel}. A channel appears once it is switched on in Settings and its account is connected.`,
     },
     access: {
       read: ({ req }) => Boolean(req.user),
       update: ({ req }) => Boolean(req.user),
     },
+    // Payload builds this schema once at boot, so the tab conditions read the
+    // live switch and connection state from the document instead of a query.
+    hooks: {
+      afterRead: [socialAvailabilityAfterRead(group.social)],
+    },
     versions: false,
-    fields: [{ type: 'tabs', tabs }],
+    fields: [{ type: 'tabs', tabs }, availableChannelsField()],
   };
 }

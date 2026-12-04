@@ -1,12 +1,13 @@
 'use client';
 
 /**
- * Live social preview.
+ * Platform preview for one channel.
  *
- * Reads the unsaved channel fields from the form, sends them to the render
- * endpoint with the chosen document, and shows the final resolved text,
- * images, counts and validation. Email also gets an HTML iframe, desktop and
- * mobile widths, and a test-send button.
+ * The tab opens on the finished post drawn the way the platform draws it: a
+ * Facebook feed card or story, an Instagram post or story, a LinkedIn feed card,
+ * a Google Business update or photo, and the email exactly as the inbox renders
+ * it. The template fields sit in a collapsed section below, so an editor sees
+ * the post itself first.
  */
 import { Button, useConfig, useFormFields } from '@payloadcms/ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -16,17 +17,17 @@ type PreviewImage = {
   providerUrl?: string;
   alt?: string;
   source?: string;
-  sourcePath?: string;
 };
 
 type PreviewResponse = {
   rendered?: Record<string, unknown>;
   images?: PreviewImage[];
-  imageSource?: string;
-  counts?: Record<string, number>;
   warnings?: string[];
   errors?: string[];
   itemTitle?: string;
+  /** True when the newest item stands in for an unselected preview item. */
+  itemFallback?: boolean;
+  brand?: string;
   error?: string;
 };
 
@@ -38,6 +39,16 @@ type Props = {
     admin?: { custom?: { groupKey?: string; channel?: string } };
   };
 };
+
+type MockProps = {
+  rendered: Record<string, unknown>;
+  image?: PreviewImage;
+  brand: string;
+  itemTitle: string;
+  url: string;
+};
+
+const textOf = (value: unknown): string => (typeof value === 'string' ? value : '');
 
 /** Set a nested value from a Payload field path. */
 function setNested(target: Record<string, unknown>, path: string[], value: unknown): void {
@@ -89,41 +100,449 @@ function templateFromFields(
   return { template, itemId };
 }
 
-/** Readable text for the rendered content. */
-function displayText(rendered: Record<string, unknown>): string {
-  const parts = [
-    rendered.heading,
-    rendered.body,
-    rendered.caption,
-    rendered.hashtags,
-    rendered.commentary,
-    rendered.summary,
-    rendered.text,
-  ].filter((value): value is string => typeof value === 'string' && Boolean(value.trim()));
-  return parts.join('\n\n');
+/** The host shown in a link card. */
+function hostOf(link: string): string {
+  try {
+    return new URL(link).host.replace(/^www\./, '');
+  } catch {
+    return link.replace(/^https?:\/\//, '').split('/')[0] ?? '';
+  }
 }
 
-const badge = (label: string, value: string | number, danger = false) => (
-  <span
-    key={label}
-    style={{
-      display: 'inline-flex',
-      alignItems: 'center',
-      gap: '6px',
-      padding: '3px 8px',
-      border: `1px solid ${danger ? 'var(--color-red-400)' : 'var(--theme-elevation-150)'}`,
-      borderRadius: '999px',
-      fontSize: '11px',
-      color: danger ? 'var(--color-red-500)' : 'var(--theme-elevation-650)',
-      background: 'var(--theme-elevation-0)',
-    }}
-  >
-    <span style={{ opacity: 0.7 }}>{label}</span>
-    <strong>{value}</strong>
-  </span>
-);
+/** Initials for the account avatar. */
+function initialsOf(name: string): string {
+  const parts = name
+    .split(/\s+/)
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!parts.length) return '•';
+  return (parts.length === 1 ? parts[0].slice(0, 1) : `${parts[0][0]}${parts[parts.length - 1][0]}`)
+    .toUpperCase()
+    .slice(0, 2);
+}
 
-export const SocialPreview: React.FC<Props> = ({ path = '', field, groupKey: groupProp, channel: channelProp }) => {
+const font =
+  "-apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif";
+
+/** A platform frame with the account name above it. */
+function Frame({
+  platform,
+  detail,
+  children,
+}: {
+  platform: string;
+  detail?: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <figure style={{ margin: 0, display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: '8px' }}>
+      <figcaption style={{ fontSize: '11px', letterSpacing: '0.08em', textTransform: 'uppercase', color: 'var(--theme-elevation-500)' }}>
+        {platform}
+        {detail ? ` · ${detail}` : ''}
+      </figcaption>
+      {children}
+    </figure>
+  );
+}
+
+/** Round account avatar with the brand initials. */
+function Avatar({ brand, size = 40, ring }: { brand: string; size?: number; ring?: string }) {
+  return (
+    <span
+      aria-hidden="true"
+      style={{
+        display: 'inline-flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        width: `${size}px`,
+        height: `${size}px`,
+        flex: '0 0 auto',
+        borderRadius: '50%',
+        background: ring ?? '#3a0b1e',
+        color: '#fff',
+        fontFamily: font,
+        fontSize: `${Math.max(10, Math.round(size / 2.8))}px`,
+        fontWeight: 700,
+        letterSpacing: '0.02em',
+      }}
+    >
+      {initialsOf(brand)}
+    </span>
+  );
+}
+
+const surface: React.CSSProperties = {
+  width: '100%',
+  maxWidth: '500px',
+  background: '#fff',
+  color: '#050505',
+  border: '1px solid #d7dbe0',
+  borderRadius: '8px',
+  overflow: 'hidden',
+  boxShadow: '0 1px 2px rgba(0, 0, 0, 0.08)',
+  fontFamily: font,
+};
+
+const metaText: React.CSSProperties = {
+  fontSize: '13px',
+  color: '#65676b',
+  lineHeight: 1.35,
+};
+
+const bodyText: React.CSSProperties = {
+  margin: 0,
+  whiteSpace: 'pre-wrap',
+  wordBreak: 'break-word',
+  fontSize: '15px',
+  lineHeight: 1.5,
+  color: '#050505',
+};
+
+/** The photo as the platform crops it. */
+function Photo({
+  image,
+  ratio,
+  height,
+}: {
+  image?: PreviewImage;
+  ratio?: string;
+  height?: number;
+}) {
+  if (!image) {
+    return (
+      <div
+        style={{
+          display: 'flex',
+          alignItems: 'center',
+          justifyContent: 'center',
+          aspectRatio: ratio,
+          height: height ? `${height}px` : undefined,
+          background: '#eef1f5',
+          color: '#8a8d91',
+          fontSize: '12px',
+        }}
+      >
+        No image
+      </div>
+    );
+  }
+  return (
+    // The signed media rendition is what the provider fetches, so it is exactly
+    // the photo the post publishes.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={image.url}
+      alt={image.alt ?? ''}
+      style={{
+        display: 'block',
+        width: '100%',
+        height: height ? `${height}px` : undefined,
+        aspectRatio: ratio,
+        objectFit: 'cover',
+        background: '#eef1f5',
+      }}
+    />
+  );
+}
+
+/** Facebook feed card: the photo itself, with any link in the caption. */
+function FacebookPost({ rendered, image, brand, url }: MockProps) {
+  const heading = textOf(rendered.heading);
+  const body = textOf(rendered.body);
+  const link = textOf(rendered.link) || url;
+  return (
+    <Frame platform="Facebook post">
+      <div style={surface}>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'center', padding: '12px 12px 0' }}>
+          <Avatar brand={brand} />
+          <div>
+            <div style={{ fontSize: '15px', fontWeight: 600, lineHeight: 1.3 }}>{brand}</div>
+            <div style={metaText}>Just now · 🌐</div>
+          </div>
+        </div>
+        <div style={{ padding: '10px 12px' }}>
+          {heading ? (
+            <p style={{ ...bodyText, fontWeight: 600, marginBottom: body ? '6px' : 0 }}>{heading}</p>
+          ) : null}
+          {body ? <p style={bodyText}>{body}</p> : null}
+          {link ? (
+            <p style={{ ...bodyText, color: '#1877f2', marginTop: '6px' }}>{link}</p>
+          ) : null}
+        </div>
+        <Photo image={image} ratio="1.91 / 1" />
+        <div
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '4px',
+            padding: '8px 12px 0',
+            fontSize: '13px',
+            color: '#65676b',
+          }}
+        >
+          <span style={{ letterSpacing: '-2px' }}>👍❤️</span>
+          <span>8</span>
+          <span style={{ marginLeft: 'auto' }}>2 comments</span>
+        </div>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-around',
+            padding: '6px 0',
+            marginTop: '6px',
+            borderTop: '1px solid #e4e6eb',
+            fontSize: '14px',
+            fontWeight: 600,
+            color: '#65676b',
+          }}
+        >
+          <span>👍 Like</span>
+          <span>💬 Comment</span>
+          <span>↗ Share</span>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+/** Full-screen story frame, 9:16, with the account chip on top. */
+function Story({
+  platform,
+  image,
+  brand,
+}: {
+  platform: string;
+  image?: PreviewImage;
+  brand: string;
+}) {
+  return (
+    <Frame platform={platform} detail="9:16">
+      <div
+        style={{
+          position: 'relative',
+          width: '236px',
+          height: '420px',
+          borderRadius: '14px',
+          overflow: 'hidden',
+          background: '#111',
+          color: '#fff',
+          fontFamily: font,
+        }}
+      >
+        {image ? (
+          // eslint-disable-next-line @next/next/no-img-element
+          <img
+            src={image.url}
+            alt={image.alt ?? ''}
+            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+          />
+        ) : (
+          <div
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              width: '100%',
+              height: '100%',
+              background: 'linear-gradient(160deg, #3a0b1e, #8a596a)',
+              fontSize: '12px',
+              color: 'rgba(255,255,255,0.8)',
+            }}
+          >
+            No image
+          </div>
+        )}
+        <div style={{ position: 'absolute', inset: 0, background: 'linear-gradient(180deg, rgba(0,0,0,0.45) 0%, rgba(0,0,0,0) 26%, rgba(0,0,0,0) 70%, rgba(0,0,0,0.4) 100%)' }} />
+        <div style={{ position: 'absolute', top: '8px', left: '8px', right: '8px', display: 'flex', gap: '3px' }}>
+          <span style={{ flex: 1, height: '2px', background: 'rgba(255,255,255,0.95)', borderRadius: '2px' }} />
+          <span style={{ flex: 1, height: '2px', background: 'rgba(255,255,255,0.35)', borderRadius: '2px' }} />
+        </div>
+        <div style={{ position: 'absolute', top: '20px', left: '10px', right: '10px', display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <Avatar brand={brand} size={26} ring="#8a596a" />
+          <span style={{ fontSize: '12px', fontWeight: 600 }}>{brand}</span>
+          <span style={{ fontSize: '12px', opacity: 0.8, marginLeft: 'auto' }}>2h</span>
+        </div>
+        <div style={{ position: 'absolute', bottom: '12px', left: '10px', right: '10px' }}>
+          <div
+            style={{
+              height: '34px',
+              borderRadius: '999px',
+              border: '1px solid rgba(255,255,255,0.6)',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              fontSize: '12px',
+              color: 'rgba(255,255,255,0.9)',
+            }}
+          >
+            Send message
+          </div>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+/** Instagram feed card with the caption below the square photo. */
+function InstagramPost({ rendered, image, brand, itemTitle }: MockProps) {
+  const caption = textOf(rendered.caption);
+  const hashtags = textOf(rendered.hashtags);
+  const handle = brand.toLowerCase().replace(/[^a-z0-9._]+/g, '');
+  return (
+    <Frame platform="Instagram post">
+      <div style={{ ...surface, maxWidth: '470px', border: '1px solid #dbdbdb', borderRadius: '8px' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '9px', padding: '10px 12px' }}>
+          <span
+            style={{
+              display: 'inline-flex',
+              padding: '2px',
+              borderRadius: '50%',
+              background: 'linear-gradient(45deg, #f09433, #dc2743, #bc1888)',
+            }}
+          >
+            <span style={{ display: 'inline-flex', padding: '2px', borderRadius: '50%', background: '#fff' }}>
+              <Avatar brand={brand} size={30} ring="#8a596a" />
+            </span>
+          </span>
+          <div style={{ lineHeight: 1.2 }}>
+            <div style={{ fontSize: '13px', fontWeight: 700 }}>{handle || 'yourpage'}</div>
+            <div style={{ fontSize: '11px', color: '#8e8e8e' }}>{itemTitle}</div>
+          </div>
+          <span style={{ marginLeft: 'auto', color: '#262626', fontSize: '16px' }}>⋯</span>
+        </div>
+        <Photo image={image} ratio="1 / 1" />
+        <div style={{ padding: '8px 12px 0', display: 'flex', gap: '14px', fontSize: '18px' }}>
+          <span>♡</span>
+          <span>💬</span>
+          <span>✈</span>
+          <span style={{ marginLeft: 'auto' }}>🔖</span>
+        </div>
+        <div style={{ padding: '6px 12px 12px' }}>
+          <div style={{ fontSize: '13px', fontWeight: 700, marginBottom: '4px' }}>27 likes</div>
+          <p style={{ ...bodyText, fontSize: '13px' }}>
+            <strong>{handle || 'yourpage'}</strong> {caption}
+            {hashtags ? <span style={{ color: '#00376b' }}>{`\n${hashtags}`}</span> : null}
+          </p>
+          <div style={{ fontSize: '12px', color: '#8e8e8e', marginTop: '6px' }}>View all 4 comments</div>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+/** LinkedIn feed card with its own link preview block. */
+function LinkedInFeed({ rendered, image, brand, itemTitle, url }: MockProps) {
+  const commentary = textOf(rendered.commentary);
+  const link = textOf(rendered.link) || url;
+  return (
+    <Frame platform="LinkedIn feed">
+      <div style={{ ...surface, maxWidth: '555px', border: '1px solid #e0e0e0' }}>
+        <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start', padding: '12px 12px 0' }}>
+          <Avatar brand={brand} size={44} ring="#0a66c2" />
+          <div style={{ lineHeight: 1.3 }}>
+            <div style={{ fontSize: '14px', fontWeight: 600 }}>{brand}</div>
+            <div style={{ fontSize: '12px', color: '#00000099' }}>Company page · 1st</div>
+            <div style={{ fontSize: '12px', color: '#00000099' }}>now · 🌐</div>
+          </div>
+        </div>
+        <p style={{ ...bodyText, fontSize: '13.5px', padding: '10px 12px', color: '#000000e6' }}>{commentary}</p>
+        <div style={{ borderTop: '1px solid #e8e8e8' }}>
+          <Photo image={image} ratio="1.91 / 1" />
+          <div style={{ padding: '10px 12px', background: '#f9fafb' }}>
+            <div style={{ fontSize: '13px', fontWeight: 600, lineHeight: 1.3 }}>{itemTitle}</div>
+            <div style={{ fontSize: '12px', color: '#00000099', marginTop: '2px' }}>{hostOf(link)}</div>
+          </div>
+        </div>
+        <div
+          style={{
+            display: 'flex',
+            gap: '16px',
+            padding: '8px 12px',
+            borderTop: '1px solid #e8e8e8',
+            fontSize: '12.5px',
+            color: '#00000099',
+          }}
+        >
+          <span>👍 Like</span>
+          <span>💬 Comment</span>
+          <span>↻ Repost</span>
+          <span>➤ Send</span>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+const GOOGLE_CTA: Record<string, string> = {
+  NONE: '',
+  BOOK: 'Book',
+  ORDER: 'Order',
+  SHOP: 'Shop',
+  LEARN_MORE: 'Learn more',
+  SIGN_UP: 'Sign up',
+  CALL: 'Call',
+};
+
+/** Google Business Profile update card. */
+function GoogleUpdate({ rendered, image, brand }: MockProps) {
+  const summary = textOf(rendered.summary);
+  const cta = GOOGLE_CTA[textOf(rendered.ctaType) || 'NONE'] ?? '';
+  return (
+    <Frame platform="Google Business update">
+      <div style={surface}>
+        <div style={{ display: 'flex', gap: '10px', alignItems: 'center', padding: '12px 12px 0' }}>
+          <Avatar brand={brand} size={40} ring="#1a73e8" />
+          <div style={{ lineHeight: 1.3 }}>
+            <div style={{ fontSize: '14px', fontWeight: 600 }}>{brand}</div>
+            <div style={{ fontSize: '12px', color: '#5f6368' }}>Just now · 🌐</div>
+          </div>
+        </div>
+        <p style={{ ...bodyText, padding: '10px 12px', color: '#3c4043' }}>{summary}</p>
+        <Photo image={image} ratio="4 / 3" />
+        {cta ? (
+          <div style={{ padding: '10px 12px', borderTop: '1px solid #dadce0' }}>
+            <span
+              style={{
+                display: 'inline-block',
+                border: '1px solid #1a73e8',
+                color: '#1a73e8',
+                borderRadius: '999px',
+                padding: '6px 14px',
+                fontSize: '13px',
+                fontWeight: 600,
+              }}
+            >
+              {cta}
+            </span>
+          </div>
+        ) : null}
+      </div>
+    </Frame>
+  );
+}
+
+/** Google Business photo tile. */
+function GooglePhoto({ image, rendered, brand }: MockProps) {
+  const category = textOf(rendered.category) || 'ADDITIONAL';
+  return (
+    <Frame platform="Google Business photo" detail={category.toLowerCase().replace(/_/g, ' ')}>
+      <div style={{ ...surface }}>
+        <Photo image={image} ratio="4 / 3" />
+        <div style={{ padding: '10px 12px', display: 'flex', gap: '8px', alignItems: 'center' }}>
+          <Avatar brand={brand} size={26} ring="#1a73e8" />
+          <span style={{ fontSize: '12px', color: '#5f6368' }}>{brand} · photo only, no text</span>
+        </div>
+      </div>
+    </Frame>
+  );
+}
+
+export const SocialPreview: React.FC<Props> = ({
+  path = '',
+  field,
+  groupKey: groupProp,
+  channel: channelProp,
+}) => {
   const { config } = useConfig() as { config?: { routes?: { api?: string } } };
   const api = config?.routes?.api ?? '/api';
   const custom = field?.admin?.custom;
@@ -140,7 +559,6 @@ export const SocialPreview: React.FC<Props> = ({ path = '', field, groupKey: gro
   const templateKey = useMemo(() => JSON.stringify(template), [template]);
   const [result, setResult] = useState<PreviewResponse | null>(null);
   const [loading, setLoading] = useState(false);
-  const [width, setWidth] = useState<'desktop' | 'mobile'>('desktop');
   const [sendStatus, setSendStatus] = useState<string | null>(null);
 
   useEffect(() => {
@@ -198,64 +616,121 @@ export const SocialPreview: React.FC<Props> = ({ path = '', field, groupKey: gro
     }
   }, [api, groupKey, itemId, template]);
 
-  if (!result && loading) {
-    return <p style={{ fontSize: '12px', color: 'var(--theme-elevation-500)' }}>Rendering preview…</p>;
-  }
   if (result?.error) {
+    return <p style={{ fontSize: '12px', color: 'var(--color-red-500)' }}>{result.error}</p>;
+  }
+  if (!result) {
     return (
-      <p style={{ fontSize: '12px', color: 'var(--color-red-500)' }}>{result.error}</p>
+      <p style={{ fontSize: '12px', color: 'var(--theme-elevation-500)' }}>
+        {loading ? 'Rendering the post…' : ''}
+      </p>
     );
   }
-  if (!result) return null;
 
   const rendered = result.rendered ?? {};
-  const text = displayText(rendered);
-  const html = typeof rendered.html === 'string' ? rendered.html : '';
   const images = result.images ?? [];
-  const counts = Object.entries(result.counts ?? {});
+  const image = images[0];
+  const brand = result.brand?.trim() || 'Your page';
+  const itemTitle = result.itemTitle || 'Untitled item';
+  const html = textOf(rendered.html);
   const errors = result.errors ?? [];
   const warnings = result.warnings ?? [];
-  const subject = typeof rendered.subject === 'string' ? rendered.subject : '';
-  const recipients = Array.isArray(rendered.recipients)
-    ? (rendered.recipients as string[])
-    : [];
+  const mockProps: MockProps = {
+    rendered,
+    image,
+    brand,
+    itemTitle,
+    url: textOf(rendered.link),
+  };
+
+  const mock = (() => {
+    switch (channel) {
+      case 'facebookStory':
+        return <Story platform="Facebook story" image={image} brand={brand} />;
+      case 'instagramStory':
+        return <Story platform="Instagram story" image={image} brand={brand} />;
+      case 'instagramPost':
+        return <InstagramPost {...mockProps} />;
+      case 'linkedinFeed':
+        return <LinkedInFeed {...mockProps} />;
+      case 'googleUpdate':
+        return <GoogleUpdate {...mockProps} />;
+      case 'googlePhoto':
+        return <GooglePhoto {...mockProps} />;
+      default:
+        return <FacebookPost {...mockProps} />;
+    }
+  })();
 
   return (
-    <div
-      className="field-type"
-      style={{
-        marginTop: '10px',
-        padding: '14px',
-        border: '1px solid var(--theme-elevation-150)',
-        borderRadius: '6px',
-        background: 'var(--theme-elevation-0)',
-      }}
-    >
+    <div style={{ marginTop: '10px' }}>
       <div
         style={{
           display: 'flex',
-          alignItems: 'center',
-          justifyContent: 'space-between',
-          gap: '10px',
+          alignItems: 'baseline',
+          gap: '8px',
           marginBottom: '10px',
+          fontSize: '12px',
+          color: 'var(--theme-elevation-600)',
         }}
       >
-        <div>
-          <strong style={{ fontSize: '13px' }}>Resolved preview</strong>
-          <span style={{ marginLeft: '8px', fontSize: '11px', color: 'var(--theme-elevation-500)' }}>
-            {loading ? 'updating…' : result.itemTitle ? `using ${result.itemTitle}` : 'no item yet'}
-          </span>
-        </div>
-        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', justifyContent: 'flex-end' }}>
-          {counts.map(([label, value]) => badge(label, value))}
-          {result.imageSource ? badge('image', result.imageSource) : null}
-        </div>
+        <span>
+          Previewing <strong>{itemTitle}</strong>
+          {result.itemFallback ? ' (newest item)' : ''}
+        </span>
+        {loading ? <span style={{ opacity: 0.6 }}>updating…</span> : null}
       </div>
 
-      {errors.length > 0 && (
+      {channel === 'email' ? (
+        <Frame
+          platform="Inbox"
+          detail={[textOf(rendered.fromName), textOf(rendered.fromAddress)]
+            .filter(Boolean)
+            .join(' · ')}
+        >
+          <div style={{ ...surface, maxWidth: '620px' }}>
+            <div style={{ padding: '12px 14px', borderBottom: '1px solid #e6e6e6' }}>
+              <div style={{ fontSize: '15px', fontWeight: 700, color: '#111' }}>
+                {textOf(rendered.subject) || 'No subject'}
+              </div>
+              <div style={{ fontSize: '12px', color: '#5f6368', marginTop: '4px' }}>
+                To {Array.isArray(rendered.recipients) && rendered.recipients.length
+                  ? (rendered.recipients as string[]).join(', ')
+                  : 'no recipients'}
+                {textOf(rendered.previewText) ? ` · ${textOf(rendered.previewText)}` : ''}
+              </div>
+            </div>
+            {html ? (
+              <iframe
+                title="Email preview"
+                srcDoc={html}
+                sandbox=""
+                style={{ width: '100%', height: '560px', border: 0, background: '#fff', display: 'block' }}
+              />
+            ) : (
+              <p style={{ padding: '14px', fontSize: '12px', color: '#5f6368' }}>No HTML body yet.</p>
+            )}
+          </div>
+        </Frame>
+      ) : (
+        mock
+      )}
+
+      {channel === 'email' ? (
+        <div style={{ display: 'flex', alignItems: 'center', gap: '10px', marginTop: '10px' }}>
+          <Button buttonStyle="secondary" margin={false} onClick={sendTest} type="button">
+            Send test to me
+          </Button>
+          {sendStatus ? (
+            <span style={{ fontSize: '11px', color: 'var(--theme-elevation-600)' }}>{sendStatus}</span>
+          ) : null}
+        </div>
+      ) : null}
+
+      {errors.length > 0 ? (
         <div
           style={{
-            marginBottom: '10px',
+            marginTop: '10px',
             padding: '9px 11px',
             borderLeft: '3px solid var(--color-red-500)',
             background: 'var(--theme-error-50)',
@@ -268,148 +743,21 @@ export const SocialPreview: React.FC<Props> = ({ path = '', field, groupKey: gro
             <div key={error}>{error}</div>
           ))}
         </div>
-      )}
-      {warnings.length > 0 && (
+      ) : null}
+      {warnings.length > 0 ? (
         <div
           style={{
-            marginBottom: '10px',
-            padding: '9px 11px',
-            borderLeft: '3px solid var(--theme-warning-500)',
-            background: 'var(--theme-warning-50)',
-            color: 'var(--theme-warning-800)',
-            fontSize: '12px',
+            marginTop: '8px',
+            fontSize: '11px',
             lineHeight: 1.5,
+            color: 'var(--theme-elevation-550)',
           }}
         >
           {warnings.map((warning) => (
             <div key={warning}>{warning}</div>
           ))}
         </div>
-      )}
-
-      {channel === 'email' && html ? (
-        <div>
-          <div style={{ display: 'flex', gap: '8px', alignItems: 'center', marginBottom: '9px' }}>
-            <Button
-              buttonStyle={width === 'desktop' ? 'primary' : 'secondary'}
-              margin={false}
-              onClick={() => setWidth('desktop')}
-              type="button"
-            >
-              Desktop
-            </Button>
-            <Button
-              buttonStyle={width === 'mobile' ? 'primary' : 'secondary'}
-              margin={false}
-              onClick={() => setWidth('mobile')}
-              type="button"
-            >
-              Mobile
-            </Button>
-            <Button buttonStyle="secondary" margin={false} onClick={sendTest} type="button">
-              Send test to me
-            </Button>
-            {sendStatus && (
-              <span style={{ fontSize: '11px', color: 'var(--theme-elevation-600)' }}>{sendStatus}</span>
-            )}
-          </div>
-          <div style={{ marginBottom: '9px', fontSize: '12px', lineHeight: 1.6 }}>
-            <div>
-              <strong>Subject:</strong> {subject || '—'}
-            </div>
-            <div>
-              <strong>To:</strong> {recipients.join(', ') || '—'}
-            </div>
-            {typeof rendered.previewText === 'string' && rendered.previewText ? (
-              <div style={{ color: 'var(--theme-elevation-600)' }}>
-                <strong>Preview:</strong> {rendered.previewText}
-              </div>
-            ) : null}
-          </div>
-          <div
-            style={{
-              width: '100%',
-              display: 'flex',
-              justifyContent: 'center',
-              background: 'var(--theme-elevation-50)',
-              padding: '10px',
-              overflow: 'auto',
-            }}
-          >
-            <iframe
-              title="Resolved email preview"
-              srcDoc={html}
-              sandbox=""
-              style={{
-                width: width === 'mobile' ? '375px' : '100%',
-                maxWidth: '100%',
-                height: '620px',
-                border: '1px solid var(--theme-elevation-150)',
-                background: '#fff',
-              }}
-            />
-          </div>
-        </div>
-      ) : (
-        <div
-          style={{
-            padding: '14px',
-            border: '1px solid var(--theme-elevation-150)',
-            borderRadius: '4px',
-            background: 'var(--theme-elevation-50)',
-          }}
-        >
-          {text ? (
-            <p style={{ margin: 0, whiteSpace: 'pre-wrap', fontSize: '13px', lineHeight: 1.65 }}>
-              {text}
-            </p>
-          ) : (
-            <p style={{ margin: 0, color: 'var(--theme-elevation-500)', fontSize: '12px' }}>
-              {channel === 'facebookStory' ||
-              channel === 'instagramStory' ||
-              channel === 'googlePhoto'
-                ? 'This channel publishes the image only.'
-                : 'No text yet.'}
-            </p>
-          )}
-          {typeof rendered.link === 'string' && rendered.link ? (
-            <p style={{ margin: '10px 0 0', fontSize: '12px', wordBreak: 'break-all' }}>
-              <strong>Link:</strong> {rendered.link}
-            </p>
-          ) : null}
-        </div>
-      )}
-
-      {images.length > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            gap: '8px',
-            flexWrap: 'wrap',
-            marginTop: '12px',
-          }}
-        >
-          {images.map((image, index) => (
-            <figure key={`${image.url}-${index}`} style={{ margin: 0, width: '120px' }}>
-              <img
-                src={image.url}
-                alt={image.alt ?? ''}
-                style={{
-                  display: 'block',
-                  width: '120px',
-                  height: '90px',
-                  objectFit: 'cover',
-                  borderRadius: '4px',
-                  border: '1px solid var(--theme-elevation-150)',
-                }}
-              />
-              <figcaption style={{ fontSize: '10px', color: 'var(--theme-elevation-500)' }}>
-                {image.source ?? 'image'}
-              </figcaption>
-            </figure>
-          ))}
-        </div>
-      )}
+      ) : null}
     </div>
   );
 };

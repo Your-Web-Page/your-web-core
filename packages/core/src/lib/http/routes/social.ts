@@ -511,6 +511,10 @@ export async function preview(request: NextRequest): Promise<Response> {
     return json({
       channel,
       itemTitle: documentTitle(item),
+      // The mock names the account and says when the newest item stood in for
+      // an unselected preview item, so an editor always knows what they see.
+      itemFallback: typeof body?.itemId !== 'string' && typeof body?.itemId !== 'number',
+      brand: getSocialSite()?.email?.brand?.trim() ?? '',
       rendered: rendered.rendered,
       images: rendered.images,
       ...(rendered.imageSource ? { imageSource: rendered.imageSource } : {}),
