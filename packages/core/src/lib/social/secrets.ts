@@ -30,8 +30,20 @@ export type SocialSecretName = (typeof SOCIAL_SECRET_NAMES)[number];
 /** Where a credential came from, or that it is absent. */
 export type SocialSecretStatus = 'environment' | 'stored' | 'missing';
 
-/** Decrypted values from the CMS, kept in memory for the life of the process. */
-let stored: Partial<Record<SocialSecretName, string>> = {};
+/**
+ * Decrypted values from the CMS, kept on `globalThis` for the life of the
+ * process: Next can load this module once per bundle, so a module-local cache
+ * populated at boot would not be the one a route or task reads.
+ */
+type SecretStore = { values: Partial<Record<SocialSecretName, string>> };
+const STORE_KEY = '__yourwebSocialSecrets__';
+
+/** The one store every bundle in this process shares. */
+function secretStore(): SecretStore {
+  const scope = globalThis as unknown as Record<string, SecretStore | undefined>;
+  scope[STORE_KEY] ??= { values: {} };
+  return scope[STORE_KEY] as SecretStore;
+}
 
 /** Trim whitespace and accidental quotes around a pasted value. */
 export function cleanSecret(value: string | undefined | null): string {
@@ -50,11 +62,12 @@ export function secretFromEnvironment(name: SocialSecretName): boolean {
 export function socialSecret(name: string): string {
   const fromEnvironment = cleanSecret(process.env[name]);
   if (fromEnvironment) return fromEnvironment;
-  return stored[name as SocialSecretName] ?? '';
+  return secretStore().values[name as SocialSecretName] ?? '';
 }
 
 /** The status of every credential, safe to send to the admin. */
 export function socialSecretStatus(): Array<{ name: SocialSecretName; status: SocialSecretStatus }> {
+  const stored = secretStore().values;
   return SOCIAL_SECRET_NAMES.map((name) => ({
     name,
     status: secretFromEnvironment(name) ? 'environment' : stored[name] ? 'stored' : 'missing',
@@ -102,7 +115,7 @@ async function readStoredSecrets(payload: Payload): Promise<Partial<Record<Socia
  * tokens and OAuth URLs work without redeploying with new environment values.
  */
 export async function loadSocialSecrets(payload: Payload): Promise<void> {
-  stored = await readStoredSecrets(payload);
+  secretStore().values = await readStoredSecrets(payload);
 }
 
 /** Whether any provider connection is stored, so its tokens depend on the key. */
@@ -159,10 +172,10 @@ export async function saveSocialSecrets(
     data: { secrets: sealValue(JSON.stringify(next)) },
     overrideAccess: true,
   });
-  stored = next;
+  secretStore().values = next;
 }
 
 /** Forget what is in memory. Used by tests so one case cannot leak into another. */
 export function resetSocialSecrets(): void {
-  stored = {};
+  secretStore().values = {};
 }
