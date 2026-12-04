@@ -783,14 +783,21 @@ test('a connection saved by the removed mock mode needs reconnecting', async () 
             status: 'connected',
             accessToken: 'mock-token',
             mode: 'mock',
-            accounts: [],
-            selected: {},
+            displayName: 'Your Seamstress (mock)',
+            accounts: [
+              { kind: 'linkedinProfile', remoteId: 'mock-profile', name: 'Your Seamstress' },
+            ],
+            selected: { linkedinUrn: 'urn:li:organization:mock-org', linkedinKind: 'organization' },
           },
         ],
       }),
     }),
   );
   assert.equal(state[0].status, 'needs-reconnect');
+  // The made-up account names from mock mode must not reach the Settings cards.
+  assert.deepEqual(state[0].accounts, []);
+  assert.deepEqual(state[0].selected, {});
+  assert.equal(state[0].displayName, undefined);
 });
 
 test('provider HTTP failures are classified for the retry policy', async (t) => {

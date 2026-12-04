@@ -52,27 +52,33 @@ export async function publicConnections(payload: Payload): Promise<PublicSocialC
     depth: 0,
     overrideAccess: true,
   });
-  return (result.docs as RawSocialConnection[]).map((doc) => ({
-    provider: doc.provider,
-    // A connection saved by the removed mock mode holds fake tokens. Never
-    // report one as connected: the first real publish would fail at the provider.
-    status:
-      doc.status === 'needs-reconnect' || doc.mode === 'mock'
-        ? 'needs-reconnect'
-        : doc.accessToken
-          ? 'connected'
-          : 'disconnected',
-    ...(doc.displayName ? { displayName: doc.displayName } : {}),
-    ...(doc.tokenExpiresAt ? { tokenExpiresAt: doc.tokenExpiresAt } : {}),
-    ...(doc.scopes ? { scopes: doc.scopes } : {}),
-    ...(doc.lastError ? { lastError: doc.lastError } : {}),
-    ...(doc.lastCheckedAt ? { lastCheckedAt: doc.lastCheckedAt } : {}),
-    accounts: (doc.accounts ?? []).map((account) => {
-      const { accessToken: _access, refreshToken: _refresh, ...safe } = account;
-      return safe;
-    }),
-    selected: doc.selected ?? {},
-  }));
+  return (result.docs as RawSocialConnection[]).map((doc) => {
+    // A connection saved by the removed mock mode holds fake tokens and fake
+    // accounts. Never report one as connected, and never show its made-up Page,
+    // Instagram, Google or LinkedIn names: Disconnect removes the row.
+    const legacyMock = doc.mode === 'mock';
+    return {
+      provider: doc.provider,
+      status:
+        doc.status === 'needs-reconnect' || legacyMock
+          ? 'needs-reconnect'
+          : doc.accessToken
+            ? 'connected'
+            : 'disconnected',
+      ...(!legacyMock && doc.displayName ? { displayName: doc.displayName } : {}),
+      ...(doc.tokenExpiresAt ? { tokenExpiresAt: doc.tokenExpiresAt } : {}),
+      ...(doc.scopes ? { scopes: doc.scopes } : {}),
+      ...(doc.lastError ? { lastError: doc.lastError } : {}),
+      ...(doc.lastCheckedAt ? { lastCheckedAt: doc.lastCheckedAt } : {}),
+      accounts: legacyMock
+        ? []
+        : (doc.accounts ?? []).map((account) => {
+            const { accessToken: _access, refreshToken: _refresh, ...safe } = account;
+            return safe;
+          }),
+      selected: legacyMock ? {} : (doc.selected ?? {}),
+    };
+  });
 }
 
 /** Encrypt optional tokens in an account list. */
