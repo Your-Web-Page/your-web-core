@@ -276,7 +276,7 @@ export async function unsubscribe(request: NextRequest): Promise<Response> {
   if (!verified) {
     return page({
       title: 'This unsubscribe link is not valid',
-      message: 'You can unsubscribe from any newsletter email using its footer link.',
+      message: 'You can unsubscribe from any of these emails using the link in its footer.',
       origin,
       status: 400,
     });
@@ -287,7 +287,7 @@ export async function unsubscribe(request: NextRequest): Promise<Response> {
     await unsubscribeSubscriber(payload, verified.email);
     return page({
       title: 'You are unsubscribed',
-      message: 'That address will not receive the newsletter. You can subscribe again at any time.',
+      message: 'That address will not receive any more of these emails. You can subscribe again at any time.',
       origin,
     });
   } catch (error) {
