@@ -139,12 +139,21 @@ function settingsConfig(groups: SiteGroup[]): GlobalConfig {
               label: 'Business details',
               admin: { initCollapsed: true },
               fields: [
-                macroTextField({ name: 'brand', required: true }),
                 macroTextField({
-                  name: 'seoName',
+                  name: 'brand',
+                  label: 'Site name',
+                  required: true,
                   admin: {
                     description:
-                      'Business name used in meta titles, social cards and structured data. Leave empty to use the brand above.',
+                      'The full name used across the site, including page copy, the header, the footer and emails. The script logo artwork is separate.',
+                  },
+                }),
+                macroTextField({
+                  name: 'seoName',
+                  label: 'SEO name',
+                  admin: {
+                    description:
+                      'Optional name for meta titles, social cards and structured data. Leave empty to use the site name above.',
                   },
                 }),
                 // The domain is a machine-readable address used to build canonical
@@ -325,9 +334,33 @@ function settingsConfig(groups: SiteGroup[]): GlobalConfig {
                   type: 'group',
                   label: 'Legal',
                   fields: [
-                    macroTextField({ name: 'entity', required: true }),
-                    macroTextareaField({ name: 'tradeNameStatement', required: true }),
-                    macroTextField({ name: 'copyrightHolder', required: true }),
+                    macroTextField({
+                      name: 'entity',
+                      label: 'Legal name',
+                      required: true,
+                      admin: {
+                        description:
+                          'The registered or legal name used in the footer copyright, the Terms of Service and the Privacy Policy.',
+                      },
+                    }),
+                    macroTextareaField({
+                      name: 'tradeNameStatement',
+                      label: 'Trade name statement',
+                      required: true,
+                      admin: {
+                        description:
+                          'Shown in the footer and structured data. It can explain how the site name relates to the legal name.',
+                      },
+                    }),
+                    macroTextField({
+                      name: 'copyrightHolder',
+                      label: 'Copyright holder',
+                      required: true,
+                      admin: {
+                        description:
+                          'Shown in the footer copyright. This is usually the legal name.',
+                      },
+                    }),
                   ],
                 },
                 {

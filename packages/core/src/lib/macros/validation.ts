@@ -19,6 +19,26 @@ export interface MacroIndex {
 
 const macroIndexCache = new WeakMap<object, Promise<MacroIndex>>();
 
+/** Read the committed macro collection, independent of the save transaction. */
+async function readMacroIndex(payload: Payload): Promise<MacroIndex> {
+  const result = await payload.find({
+    collection: 'macros',
+    depth: 0,
+    limit: 10000,
+    pagination: false,
+    overrideAccess: true,
+    // Deliberately no `req`: field validation inside a transaction can see a
+    // snapshot that predates a macro committed by another request. A separate
+    // read sees the committed collection and cannot be pulled into the save
+    // transaction.
+  });
+
+  return {
+    keys: new Set(result.docs.map((macro) => normalizeMacroKey(macro.key))),
+    ids: new Set(result.docs.map((macro) => String(macro.id))),
+  };
+}
+
 /** Extract every distinct macro key used by `{{macros-key}}` tokens. */
 export function extractMacroKeys(value: unknown): string[] {
   if (typeof value !== 'string') return [];
@@ -35,26 +55,27 @@ export async function loadMacroIndex(req: PayloadRequest): Promise<MacroIndex> {
   const cached = macroIndexCache.get(req as unknown as object);
   if (cached) return cached;
 
-  const loading = (async () => {
-    const payload = req?.payload as Payload | undefined;
-    if (!payload) return { keys: new Set<string>(), ids: new Set<string>() };
-
-    const result = await payload.find({
-      collection: 'macros',
-      depth: 0,
-      limit: 10000,
-      pagination: false,
-      overrideAccess: true,
-    });
-
-    return {
-      keys: new Set(result.docs.map((macro) => normalizeMacroKey(macro.key))),
-      ids: new Set(result.docs.map((macro) => String(macro.id))),
-    };
-  })();
+  const payload = req?.payload as Payload | undefined;
+  const loading = payload
+    ? readMacroIndex(payload)
+    : Promise.resolve({ keys: new Set<string>(), ids: new Set<string>() });
 
   macroIndexCache.set(req as unknown as object, loading);
   return loading;
+}
+
+/**
+ * Re-read the macro collection when a reference was not found in the cached
+ * index. A macro save that committed between two field validators could leave
+ * the first read stale; a second independent read settles it before a false
+ * "macro no longer exists" error reaches the editor.
+ */
+async function refreshMacroIndex(req: PayloadRequest): Promise<MacroIndex> {
+  const payload = req?.payload as Payload | undefined;
+  if (!payload) return { keys: new Set<string>(), ids: new Set<string>() };
+  const fresh = readMacroIndex(payload);
+  macroIndexCache.set(req as unknown as object, fresh);
+  return fresh;
 }
 
 
@@ -66,8 +87,12 @@ export async function validateMacroTokens(
   const keys = extractMacroKeys(value);
   if (!keys.length) return true;
 
-  const index = await loadMacroIndex(req);
-  const missing = keys.filter((key) => !index.keys.has(key));
+  let index = await loadMacroIndex(req);
+  let missing = keys.filter((key) => !index.keys.has(key));
+  if (missing.length) {
+    index = await refreshMacroIndex(req);
+    missing = keys.filter((key) => !index.keys.has(key));
+  }
   if (!missing.length) return true;
 
   const tokens = missing.map((key) => `{{macros-${key}}}`).join(', ');
@@ -81,10 +106,29 @@ function referenceValues(value: unknown): MacroReferenceValue[] {
   if (!value || typeof value !== 'object') return [];
 
   const record = value as Record<string, unknown>;
+
+  // The admin form can send a relationship as `{ relationTo, value }` even
+  // when an API read returns the bare id. Treat that wrapper as the reference
+  // it contains; otherwise a valid block looked empty and failed as if its
+  // macro had been deleted.
+  if ('relationTo' in record) {
+    const relation = record.relationTo;
+    const targets = Array.isArray(relation) ? relation : [relation];
+    if (targets.some((target) => String(target) === 'macros') && 'value' in record) {
+      return referenceValues(record.value);
+    }
+  }
+
   const reference: MacroReferenceValue = {};
   if (record.id !== undefined && record.id !== null) reference.id = String(record.id);
   if (typeof record.key === 'string' && record.key.trim()) reference.key = record.key;
-  return Object.keys(reference).length ? [reference] : [];
+  if (Object.keys(reference).length) return [reference];
+
+  // Some form states keep only the relationship's `value`. A populated macro
+  // document has `id` and/or `key`, so reaching here with only `value` means
+  // the wrapper is still unflattened.
+  if ('value' in record) return referenceValues(record.value);
+  return [];
 }
 
 /** Collect every inline macro block reference in a Lexical value. */
@@ -141,16 +185,24 @@ export async function validateMacroRichText(
   const tokenKeys = collectTokenKeys(value);
   if (!references.length && !tokenKeys.length) return true;
 
-  const index = await loadMacroIndex(req);
-  const missingBlocks = references.filter((group) => {
-    if (!group.length) return true;
-    return !group.some(
-      (reference) =>
-        (reference.id !== undefined && index.ids.has(String(reference.id))) ||
-        (reference.key !== undefined && index.keys.has(normalizeMacroKey(reference.key))),
+  let index = await loadMacroIndex(req);
+  const missingReference = (reference: MacroReferenceValue) =>
+    !(
+      (reference.id !== undefined && index.ids.has(String(reference.id))) ||
+      (reference.key !== undefined && index.keys.has(normalizeMacroKey(reference.key)))
     );
-  });
-  const missingTokens = tokenKeys.filter((key) => !index.keys.has(key));
+  let missingBlocks = references.filter(
+    (group) => !group.length || !group.some((reference) => !missingReference(reference)),
+  );
+  let missingTokens = tokenKeys.filter((key) => !index.keys.has(key));
+
+  if (missingBlocks.length || missingTokens.length) {
+    index = await refreshMacroIndex(req);
+    missingBlocks = references.filter(
+      (group) => !group.length || !group.some((reference) => !missingReference(reference)),
+    );
+    missingTokens = tokenKeys.filter((key) => !index.keys.has(key));
+  }
 
   const errors: string[] = [];
   if (missingBlocks.length) {

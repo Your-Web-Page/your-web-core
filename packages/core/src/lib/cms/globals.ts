@@ -21,8 +21,8 @@ async function querySettings(draft = false): Promise<any> {
 
   const resolved = resolveMacrosInValue(settings, macros);
   const contact = resolveContact(macros, resolved?.location);
-  // The wordmark stays short on the site; SEO surfaces (meta titles, Open Graph
-  // site name, JSON-LD name) use the fuller business name when one is set.
+  // SEO surfaces (meta titles, Open Graph site name, JSON-LD name) can use a
+  // fuller business name than the site name when one is configured.
   const seoName =
     (typeof resolved?.seoName === 'string' ? resolved.seoName.trim() : '') ||
     (typeof resolved?.brand === 'string' ? resolved.brand.trim() : '');

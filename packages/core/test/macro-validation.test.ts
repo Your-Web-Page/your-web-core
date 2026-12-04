@@ -79,6 +79,66 @@ test('unknown tokens and inline blocks fail; known ones pass', async () => {
   assert.deepEqual(collectMacroReferences(richText).length, 1);
   assert.equal(await validateMacroRichText(richText, req), true);
 
+  // The admin form can submit a relationship wrapper rather than a bare id.
+  // It must resolve to the selected macro, both populated and unpopulated.
+  const wrapped = {
+    root: {
+      children: [
+        {
+          type: 'inlineBlock',
+          fields: {
+            blockType: 'macro',
+            macro: { relationTo: 'macros', value: 'macro-1' },
+          },
+        },
+      ],
+    },
+  };
+  assert.equal(await validateMacroRichText(wrapped, req), true);
+
+  const populatedWrapper = {
+    root: {
+      children: [
+        {
+          type: 'inlineBlock',
+          fields: {
+            blockType: 'macro',
+            macro: {
+              relationTo: 'macros',
+              value: { id: 'macro-1', key: 'phone', title: 'Phone', value: '902-555-0100' },
+            },
+          },
+        },
+      ],
+    },
+  };
+  assert.equal(await validateMacroRichText(populatedWrapper, req), true);
+
+  const valueOnlyWrapper = {
+    root: {
+      children: [
+        {
+          type: 'inlineBlock',
+          fields: { blockType: 'macro', macro: { value: 'macro-1' } },
+        },
+      ],
+    },
+  };
+  assert.equal(await validateMacroRichText(valueOnlyWrapper, req), true);
+
+  // A stale first read must not turn an existing macro into a false error.
+  let reads = 0;
+  const retryingReq = {
+    payload: {
+      find: async () => {
+        reads += 1;
+        return { docs: reads === 1 ? [] : [{ id: 'macro-1', key: 'phone' }] };
+      },
+    },
+  } as any;
+  assert.equal(await validateMacroRichText(richText, retryingReq), true);
+  assert.equal(reads, 2);
+
   const missing = {
     root: {
       children: [
@@ -103,7 +163,7 @@ test('unknown tokens and inline blocks fail; known ones pass', async () => {
   assert.match(String(await validateMacroRichText(tokenRichText, req)), /Unknown macro token/);
 });
 
-test('every content collection primes a transaction before validating a create', async () => {
+test('every content collection primes a transaction before validating a save', async () => {
   const hooks = cmsCollectionCacheHooks('services');
   const operation = hooks.beforeOperation?.[0] as any;
   assert.equal(typeof operation, 'function');
@@ -122,9 +182,15 @@ test('every content collection primes a transaction before validating a create',
   assert.equal(calls.length, 1);
   assert.equal((calls[0] as any).collection, 'services');
 
+  // Updates start a transaction too, and their field validation can hit the
+  // same first-command race as a create.
   await operation({ operation: 'update', req });
+  assert.equal(calls.length, 2);
+  assert.equal((calls[1] as any).collection, 'services');
+
   await operation({ operation: 'create', req: { ...req, transactionID: null } });
-  assert.equal(calls.length, 1);
+  await operation({ operation: 'update', req: { ...req, transactionID: null } });
+  assert.equal(calls.length, 2);
 });
 
 test('the macro block merges into an existing blocks feature', () => {

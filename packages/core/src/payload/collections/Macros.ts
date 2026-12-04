@@ -5,7 +5,7 @@
 
 import { APIError, type CollectionConfig } from 'payload';
 import { publicReadAdminWrite } from '../access.js';
-import { revalidateCmsMacros } from '../../lib/cache/cms-cache.js';
+import { revalidateCmsMacrosAfterCommit } from '../../lib/cache/cms-cache.js';
 import { findMacroUsages, type MacroUsage } from '../../lib/macros/macro-usage.js';
 import {
   MACRO_KEY_PATTERN,
@@ -89,7 +89,7 @@ export const Macros: CollectionConfig = {
     ],
     afterChange: [
       ({ doc }) => {
-        revalidateCmsMacros();
+        revalidateCmsMacrosAfterCommit();
         return doc;
       },
     ],
@@ -136,7 +136,7 @@ export const Macros: CollectionConfig = {
     ],
     afterDelete: [
       ({ doc }) => {
-        revalidateCmsMacros();
+        revalidateCmsMacrosAfterCommit();
         return doc;
       },
     ],

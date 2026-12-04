@@ -42,26 +42,32 @@ type MacroFieldProps = {
 const TOKEN_PATTERN = /\{\{\s*macros-([a-z0-9][a-z0-9_-]*)\s*\}\}/gi;
 const API_LIMIT = 200;
 
+type MacroLoad = { options: MacroOption[]; ok: boolean };
+
 /** Deduplicate an in-flight list request; never cache an old macro list. */
-let macroRequest: Promise<MacroOption[]> | null = null;
+let macroRequest: Promise<MacroLoad> | null = null;
 
 /** Read the macro list when the select opens so a new macro is available. */
-function loadMacros(api: string): Promise<MacroOption[]> {
+function loadMacros(api: string): Promise<MacroLoad> {
   if (macroRequest) return macroRequest;
 
   macroRequest = fetch(`${api}/macros?limit=${API_LIMIT}&depth=0&sort=title`, {
+    cache: 'no-store',
     credentials: 'include',
     headers: { Accept: 'application/json' },
   })
-    .then(async (response) => {
-      if (!response.ok) return [];
+    .then(async (response): Promise<MacroLoad> => {
+      if (!response.ok) return { options: [], ok: false };
       const body = (await response.json()) as { docs?: MacroOption[] };
       const docs = Array.isArray(body.docs) ? body.docs : [];
-      return docs
-        .filter((macro) => typeof macro.key === 'string' && macro.key.trim())
-        .map((macro) => ({ ...macro, key: macro.key.trim().toLowerCase() }));
+      return {
+        options: docs
+          .filter((macro) => typeof macro.key === 'string' && macro.key.trim())
+          .map((macro) => ({ ...macro, key: macro.key.trim().toLowerCase() })),
+        ok: true,
+      };
     })
-    .catch(() => [])
+    .catch((): MacroLoad => ({ options: [], ok: false }))
     .finally(() => {
       macroRequest = null;
     });
@@ -93,12 +99,15 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
   const api = config?.routes?.api ?? '/api';
 
   const [macros, setMacros] = useState<MacroOption[]>([]);
+  const [macrosLoaded, setMacrosLoaded] = useState(false);
+  const [macroLoadFailed, setMacroLoadFailed] = useState(false);
   const [pendingCaret, setPendingCaret] = useState<number | null>(null);
   const [previewOpen, setPreviewOpen] = useState(false);
   // Remounting the select after an insert returns it to the placeholder, so it
   // keeps reading as an action instead of showing the macro just inserted.
   const [pickerKey, setPickerKey] = useState(0);
   const wrapperRef = useRef<HTMLDivElement | null>(null);
+  const macroRequestId = useRef(0);
 
   const text = typeof value === 'string' ? value : '';
   const label = field.label as string | undefined;
@@ -107,12 +116,43 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
   const previewId = `macro-preview-${path.replace(/\./g, '-')}`;
 
   const refreshMacros = useCallback(() => {
-    void loadMacros(api).then(setMacros);
+    // Ignore an older response that arrives after a newer refresh, so reopening
+    // the preview always ends on the latest value from the macro collection.
+    const requestId = macroRequestId.current + 1;
+    macroRequestId.current = requestId;
+    void loadMacros(api).then((result) => {
+      if (requestId !== macroRequestId.current) return;
+      if (result.ok) {
+        setMacros(result.options);
+        setMacrosLoaded(true);
+        setMacroLoadFailed(false);
+      } else {
+        setMacroLoadFailed(true);
+      }
+    });
   }, [api]);
 
   useEffect(() => {
     refreshMacros();
   }, [refreshMacros]);
+
+  // A macro edited in the admin (often in another tab) must be visible when the
+  // editor returns to this field. Refreshing on open and on focus avoids a
+  // preview that keeps showing the value from when the page first loaded.
+  useEffect(() => {
+    if (!previewOpen) return;
+    refreshMacros();
+    const refreshOnFocus = () => refreshMacros();
+    const refreshOnVisible = () => {
+      if (!document.hidden) refreshMacros();
+    };
+    window.addEventListener('focus', refreshOnFocus);
+    document.addEventListener('visibilitychange', refreshOnVisible);
+    return () => {
+      window.removeEventListener('focus', refreshOnFocus);
+      document.removeEventListener('visibilitychange', refreshOnVisible);
+    };
+  }, [previewOpen, refreshMacros]);
 
   /** The actual input/textarea Payload rendered, including for textareas. */
   const fieldElement = useCallback(
@@ -167,7 +207,10 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
   );
 
   const preview = useMemo(() => resolveMacros(text, byKey), [byKey, text]);
-  const missing = useMemo(() => unknownKeys(text, byKey), [byKey, text]);
+  const missing = useMemo(
+    () => (macrosLoaded ? unknownKeys(text, byKey) : []),
+    [byKey, macrosLoaded, text],
+  );
 
   const labelRow = (
     <div
@@ -265,6 +308,7 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
         <div
           id={previewId}
           role="region"
+          aria-busy={!macrosLoaded && !macroLoadFailed}
           aria-label="Field preview with macros resolved"
           style={{
             marginTop: '6px',
@@ -287,6 +331,16 @@ export const MacroTextField: React.FC<MacroFieldProps> = ({ path, field, readOnl
             <span style={{ color: 'var(--color-text-tertiary)' }}>
               Nothing to preview yet.
             </span>
+          )}
+          {!macrosLoaded && !macroLoadFailed && (
+            <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--color-text-tertiary)' }}>
+              Loading the latest macro values…
+            </div>
+          )}
+          {macroLoadFailed && (
+            <div style={{ marginTop: '6px', fontSize: '11px', color: 'var(--color-text-danger)' }}>
+              Could not load the macro values. Close and reopen this preview to try again.
+            </div>
           )}
           {missing.length > 0 && (
             <div

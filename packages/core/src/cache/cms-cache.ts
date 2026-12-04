@@ -18,6 +18,13 @@ import { getSiteRuntime, relatedCollectionsFor } from '../payload/site-runtime.j
 let cacheRefresh: Promise<void> | null = null;
 let cacheRefreshTimer: ReturnType<typeof setTimeout> | null = null;
 let cacheRefreshResolve: (() => void) | null = null;
+// Payload's afterChange hooks run before the transaction commits. Keep one
+// quick pass for the normal case and a second one for a slow commit; a new
+// save replaces both timers so unrelated edits do not pile up invalidations.
+const REFRESH_DELAYS = [1000, 5000] as const;
+let macroRefreshTimers: Array<ReturnType<typeof setTimeout>> = [];
+let globalRefreshTimers: Array<ReturnType<typeof setTimeout>> = [];
+const pendingGlobalRefresh = new Set<string>();
 let cacheInvalidationSuppressionDepth = 0;
 
 const PRODUCTION_BUILD_PHASE = 'phase-production-build';
@@ -418,18 +425,19 @@ export function revalidateAllCmsCaches(payload: Payload): {
   return { collections, globals };
 }
 
-/** Build cache hooks plus the transaction primer every macro-bearing create needs. */
+/** Build cache hooks plus the transaction primer every macro-bearing write needs. */
 export function cmsCollectionCacheHooks(
   slug: string,
 ): NonNullable<CollectionConfig['hooks']> {
   return {
     // Payload v4 + MongoDB driver 7 can send the first transaction command more
     // than once when field validation runs concurrently. Macro relationships
-    // then fail with a false validation error on create. One unpaginated read
-    // establishes the transaction before validation starts.
+    // then fail with a false validation error while saving. One cheap read
+    // establishes the transaction before field validation starts on both
+    // creates and updates.
     beforeOperation: [
       async ({ operation, req }) => {
-        if (operation !== 'create' || !req.transactionID) return;
+        if ((operation !== 'create' && operation !== 'update') || !req.transactionID) return;
         await req.payload.find({
           collection: slug as any,
           limit: 1,
@@ -503,6 +511,50 @@ export function revalidateCmsMacros(): void {
   applyCmsRevalidationPlan(cmsMacroRevalidationPlan());
 }
 
+/**
+ * Clear macro-dependent caches now and once more after the database commit.
+ *
+ * Payload runs `afterChange`/`afterDelete` before the surrounding transaction
+ * commits. If a request repopulates a cache in that small window it can cache
+ * the previous macro value indefinitely. The second pass lands after the
+ * commit, so every reader sees the saved value.
+ */
+export function revalidateCmsMacrosAfterCommit(): void {
+  revalidateCmsMacros();
+  if (isCmsCacheInvalidationSuppressed()) return;
+
+  for (const timer of macroRefreshTimers) clearTimeout(timer);
+  macroRefreshTimers = REFRESH_DELAYS.map((delay) => {
+    const timer = setTimeout(() => revalidateCmsMacros(), delay);
+    timer.unref?.();
+    return timer;
+  });
+}
+
+/**
+ * Clear one global's caches now and once more after the database commit.
+ *
+ * Settings in particular feeds the footer, header, metadata and structured
+ * data. Revalidating only inside `afterChange` can let a concurrent reader
+ * refill a page with the previous values before the transaction commits.
+ */
+export function revalidateCmsGlobalAfterCommit(slug: string): void {
+  revalidateCmsGlobal(slug);
+  if (isCmsCacheInvalidationSuppressed()) return;
+
+  pendingGlobalRefresh.add(slug);
+  for (const timer of globalRefreshTimers) clearTimeout(timer);
+  globalRefreshTimers = REFRESH_DELAYS.map((delay, index) => {
+    const timer = setTimeout(() => {
+      const pending = [...pendingGlobalRefresh];
+      for (const pendingSlug of pending) revalidateCmsGlobal(pendingSlug);
+      if (index === REFRESH_DELAYS.length - 1) pendingGlobalRefresh.clear();
+    }, delay);
+    timer.unref?.();
+    return timer;
+  });
+}
+
 /** Build an `afterChange` cache-invalidation hook for a Payload global. */
 export function cmsGlobalCacheHooks(
   slug: string,
@@ -510,7 +562,7 @@ export function cmsGlobalCacheHooks(
   return {
     afterChange: [
       ({ doc }) => {
-        revalidateCmsGlobal(slug);
+        revalidateCmsGlobalAfterCommit(slug);
         return doc;
       },
     ],

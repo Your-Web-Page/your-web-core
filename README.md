@@ -41,6 +41,8 @@ section names.
 - `@your-web-page/yourweb-core/lib/*` — the backend libraries, including `cms`, `email`,
   `forms`, `http`, `lexical`, `macros`, `maps`, `media`, `posts`, `preview`,
   `schema`, `seo`, `site` and `utils`.
+- [`docs/macros.md`](./docs/macros.md) — token and block storage, save
+  validation, cache invalidation and the admin picker contract.
 - `@your-web-page/yourweb-core/lib/http/routes/*` — the Next route handlers for search,
   admin session/document lookup, draft mode and cache invalidation.
 - `@your-web-page/yourweb-core/payload/*` — collections, globals, fields, plugins, endpoints,
