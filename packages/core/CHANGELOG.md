@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 2.0.4
+
+### Patch Changes
+
+- [`6e4ab14`](https://github.com/Your-Web-Page/your-web-core/commit/6e4ab14024ad702a902e07541e1c415f39011b9c) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Add the compliance row to the final email document, after the site's wrapper runs, so a wrapper that returns a full HTML document without a table still carries the row inside one. A draft saved before the custom-text flag keeps its own text part, and the text part uses the same business name as the HTML footer.
+
 ## 2.0.3
 
 ### Patch Changes
