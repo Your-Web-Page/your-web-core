@@ -637,7 +637,7 @@ export async function testEmail(request: NextRequest): Promise<Response> {
   const group = socialGroup(body?.group);
   const channel = channelKey(body?.channel);
   if (!group || channel !== 'email') return json({ error: 'Choose the Email channel.' }, 400);
-  // A test send is a real send in live mode; it obeys the same switch.
+  // A test send really sends; it obeys the same switch.
   if (!(await socialChannelEnabled(context.payload, group.key, 'email'))) {
     return json({ error: channelOffMessage('email') }, 400);
   }

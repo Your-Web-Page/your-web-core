@@ -70,14 +70,12 @@ export function socialKey(): Buffer {
 /**
  * The key that signs OAuth state, media URLs and unsubscribe links.
  *
- * Signing is not storage, so a `PAYLOAD_SECRET`-derived key is enough and every
- * site has one: drafts and their images resolve before any provider is
- * connected. When `SOCIAL_TOKEN_KEY` exists it signs too, keeping a signature
- * and the tokens it protects under one secret.
+ * Always derived from `PAYLOAD_SECRET`. A signature outlives the moment it was
+ * made — a draft's image URL sits in a post, an unsubscribe link sits in a
+ * delivered email — so adding or rotating `SOCIAL_TOKEN_KEY` must never change
+ * it. Token encryption uses that key instead; this one only proves integrity.
  */
 function signingKey(): Buffer {
-  const key = tokenKey();
-  if (key) return key;
   const payloadSecret = process.env.PAYLOAD_SECRET?.trim();
   if (payloadSecret) {
     return createHash('sha256').update(`social:${payloadSecret}`).digest();

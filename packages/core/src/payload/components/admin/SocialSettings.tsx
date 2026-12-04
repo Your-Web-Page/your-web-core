@@ -111,10 +111,10 @@ const PROVIDERS: Array<{
 const CHANNELS = SOCIAL_CHANNELS.map(({ key, label }) => ({ key, label }));
 
 const cardStyle = {
-  border: '1px solid var(--theme-elevation-150)',
+  border: '1px solid var(--color-border)',
   borderRadius: '6px',
   padding: '16px',
-  background: 'var(--theme-elevation-0)',
+  background: 'var(--color-bg-secondary)',
   marginBottom: '14px',
 } as const;
 
@@ -122,10 +122,10 @@ const inputStyle = {
   width: '100%',
   boxSizing: 'border-box',
   padding: '8px 10px',
-  border: '1px solid var(--theme-elevation-200)',
+  border: '1px solid var(--color-border)',
   borderRadius: '4px',
-  background: 'var(--theme-elevation-0)',
-  color: 'var(--theme-text)',
+  background: 'var(--color-bg-secondary)',
+  color: 'var(--color-text)',
   font: 'inherit',
   fontSize: '13px',
 } as const;
@@ -373,9 +373,9 @@ export const SocialSettings: React.FC = () => {
         <div
           style={{
             ...cardStyle,
-            borderLeft: '3px solid var(--theme-success-500)',
-            background: 'var(--theme-success-50)',
-            color: 'var(--theme-success-850)',
+            borderLeft: '3px solid #3f9e6e',
+            background: 'rgba(63, 158, 110, 0.14)',
+            color: 'var(--color-text)',
             fontSize: '12px',
             lineHeight: 1.6,
           }}
@@ -389,8 +389,8 @@ export const SocialSettings: React.FC = () => {
           style={{
             ...cardStyle,
             borderLeft: '3px solid var(--color-red-500)',
-            background: 'var(--theme-error-50)',
-            color: 'var(--theme-error-750)',
+            background: 'rgba(217, 83, 79, 0.14)',
+            color: 'var(--color-text)',
             fontSize: '12px',
           }}
         >
@@ -398,7 +398,7 @@ export const SocialSettings: React.FC = () => {
         </div>
       )}
       {saved && (
-        <p style={{ margin: '0 0 12px', fontSize: '12px', color: 'var(--theme-success-600)' }}>{saved}</p>
+        <p style={{ margin: '0 0 12px', fontSize: '12px', color: '#3f9e6e' }}>{saved}</p>
       )}
 
       {PROVIDERS.map((provider) => {
@@ -418,7 +418,7 @@ export const SocialSettings: React.FC = () => {
         const readiness = state?.providers?.[provider.key];
         const missing = readiness?.missing ?? [];
         // Connecting needs the provider app credentials and a token key.
-        const liveBlocked = state?.tokenKey === false || !readiness?.configured;
+        const connectBlocked = state?.tokenKey === false || !readiness?.configured;
 
         return (
           <section key={provider.key} style={cardStyle}>
@@ -431,12 +431,12 @@ export const SocialSettings: React.FC = () => {
                 <p style={{ margin: 0, fontSize: '10px', letterSpacing: '.03em', opacity: 0.55 }}>
                   {provider.channels}
                 </p>
-                {liveBlocked && missing.length ? (
+                {connectBlocked && missing.length ? (
                   <p
                     style={{
                       margin: '6px 0 0',
                       fontSize: '11px',
-                      color: 'var(--theme-warning-650)',
+                      color: '#c9952c',
                     }}
                   >
                     Connecting needs {missing.join(' and ')} in the server environment.
@@ -447,7 +447,7 @@ export const SocialSettings: React.FC = () => {
                     style={{
                       margin: '6px 0 0',
                       fontSize: '11px',
-                      color: 'var(--theme-warning-650)',
+                      color: '#c9952c',
                     }}
                   >
                     Connecting needs SOCIAL_TOKEN_KEY to encrypt provider tokens.
@@ -463,10 +463,10 @@ export const SocialSettings: React.FC = () => {
                     letterSpacing: '.06em',
                     color:
                       status === 'connected'
-                        ? 'var(--theme-success-600)'
+                        ? '#3f9e6e'
                         : status === 'needs-reconnect'
-                          ? 'var(--theme-warning-600)'
-                          : 'var(--theme-elevation-500)',
+                          ? '#c9952c'
+                          : 'var(--color-text-secondary)',
                   }}
                 >
                   {status.replace('-', ' ')}
@@ -475,7 +475,7 @@ export const SocialSettings: React.FC = () => {
                   <>
                     <Button
                       buttonStyle="secondary"
-                      disabled={busy !== null || liveBlocked}
+                      disabled={busy !== null || connectBlocked}
                       margin={false}
                       onClick={() => post('connect', { provider: provider.key }, `Reconnect ${provider.name}`)}
                      
@@ -497,7 +497,7 @@ export const SocialSettings: React.FC = () => {
                 ) : (
                   <Button
                     buttonStyle="primary"
-                    disabled={busy !== null || liveBlocked}
+                    disabled={busy !== null || connectBlocked}
                     margin={false}
                     onClick={() => post('connect', { provider: provider.key }, `Connect ${provider.name}`)}
                    
@@ -518,7 +518,7 @@ export const SocialSettings: React.FC = () => {
                 </div>
               ) : null}
               {connection?.lastError ? (
-                <div style={{ color: 'var(--theme-error-600)' }}>
+                <div style={{ color: '#d9534f' }}>
                   <strong>Last error:</strong> {connection.lastError}
                 </div>
               ) : null}
@@ -685,8 +685,8 @@ export const SocialSettings: React.FC = () => {
                     style={{
                       flex: '1 1 auto',
                       padding: '6px 8px',
-                      background: 'var(--theme-elevation-50)',
-                      border: '1px solid var(--theme-elevation-150)',
+                      background: 'var(--color-bg-secondary)',
+                      border: '1px solid var(--color-border)',
                       borderRadius: '3px',
                       fontSize: '11px',
                       overflowWrap: 'anywhere',
@@ -736,7 +736,7 @@ export const SocialSettings: React.FC = () => {
                   alignItems: 'flex-start',
                   gap: '8px',
                   padding: '8px 10px',
-                  border: '1px solid var(--theme-elevation-150)',
+                  border: '1px solid var(--color-border)',
                   borderRadius: '4px',
                   fontSize: '12px',
                 }}
@@ -771,9 +771,9 @@ export const SocialSettings: React.FC = () => {
             style={{
               margin: '0 0 12px',
               padding: '8px 10px',
-              borderLeft: '3px solid var(--theme-warning-500)',
-              background: 'var(--theme-warning-50)',
-              color: 'var(--theme-warning-850)',
+              borderLeft: '3px solid #c9952c',
+              background: 'rgba(201, 149, 44, 0.14)',
+              color: 'var(--color-text)',
               fontSize: '12px',
               lineHeight: 1.6,
             }}

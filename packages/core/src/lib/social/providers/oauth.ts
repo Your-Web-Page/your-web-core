@@ -477,7 +477,7 @@ export async function exchangeCode(args: {
   };
 }
 
-/** True when this provider can connect in live mode. */
+/** True when this provider has its app credentials. */
 export function providerIsConfigured(provider: OAuthProvider): boolean {
   return missingCredentials(provider).length === 0;
 }

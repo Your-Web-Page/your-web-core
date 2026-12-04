@@ -93,7 +93,8 @@ export function healthConfiguration(env: Env = process.env): {
     },
     social: {
       ok: true,
-      // Social publishing is live-only: the token key is what makes it usable.
+      // The token key is what lets the site store a provider token; each
+      // provider still needs its own app credentials before it can connect.
       configured: Boolean(envValue(env, 'SOCIAL_TOKEN_KEY')),
     },
     webhooks: {

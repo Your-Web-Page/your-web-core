@@ -67,6 +67,7 @@ import { postJson } from '../src/lib/social/providers/http';
 import type { SiteGroup } from '../src/payload/site-runtime';
 
 process.env.SOCIAL_TOKEN_KEY = 'test-social-key-that-is-long-enough-for-aes';
+process.env.PAYLOAD_SECRET = 'test-payload-secret';
 process.env.NEXT_PUBLIC_SERVER_URL = 'https://example.com';
 process.env.META_APP_ID = 'meta-app';
 process.env.META_APP_SECRET = 'meta-secret';
@@ -900,26 +901,32 @@ test('image links are signed before a token key is configured', () => {
   const env = process.env as Record<string, string | undefined>;
   const tokenKey = process.env.SOCIAL_TOKEN_KEY;
   const nodeEnv = process.env.NODE_ENV;
+  const payloadSecret = process.env.PAYLOAD_SECRET;
   env.NODE_ENV = 'production';
   env.PAYLOAD_SECRET = 'payload-secret-for-tests';
   delete env.SOCIAL_TOKEN_KEY;
   try {
-    // A production deployment without SOCIAL_TOKEN_KEY cannot encrypt tokens,
-    // but drafts must still render their signed image URLs.
     const query = signedMediaQuery({ id: 'media-1', width: 1080, height: 1080, fit: 'cover' });
     const params = new URLSearchParams(query);
-    assert.equal(
-      verifyMediaSignature({
-        id: 'media-1',
-        width: 1080,
-        height: 1080,
-        fit: 'cover',
-        signature: params.get('sig') ?? '',
-      }),
-      true,
-    );
+    const signed = {
+      id: 'media-1',
+      width: 1080,
+      height: 1080,
+      fit: 'cover',
+      signature: params.get('sig') ?? '',
+    };
+    // A production deployment without SOCIAL_TOKEN_KEY cannot encrypt tokens,
+    // but drafts must still render their signed image URLs.
+    assert.equal(verifyMediaSignature(signed), true);
+    // Setting the encryption key later must not invalidate a link already
+    // written into a post or a delivered email.
+    env.SOCIAL_TOKEN_KEY = 'a-token-key-added-after-the-link-was-signed';
+    assert.equal(verifyMediaSignature(signed), true);
   } finally {
-    env.NODE_ENV = nodeEnv;
+    if (nodeEnv === undefined) delete env.NODE_ENV;
+    else env.NODE_ENV = nodeEnv;
+    if (payloadSecret === undefined) delete env.PAYLOAD_SECRET;
+    else env.PAYLOAD_SECRET = payloadSecret;
     if (tokenKey === undefined) delete env.SOCIAL_TOKEN_KEY;
     else env.SOCIAL_TOKEN_KEY = tokenKey;
   }
