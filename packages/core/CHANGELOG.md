@@ -1,5 +1,17 @@
 # @your-web-page/yourweb-core
 
+## 1.1.0
+
+### Minor Changes
+
+- [`93c349b`](https://github.com/Your-Web-Page/your-web-core/commit/93c349beff06318836377042eda4c8bf50946b60) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Let an administrator store social credentials in the CMS. Social publishing now
+  has a **Server secrets** card for the token key and the Meta, Google and LinkedIn
+  app credentials; the values are AES-GCM sealed with a `PAYLOAD_SECRET`-derived
+  vault key on the hidden social-settings global, never returned to the browser,
+  and loaded on boot so connecting works without a redeploy. Environment variables
+  still take precedence, and changing the token key while accounts are connected is
+  refused because their tokens are encrypted with it.
+
 ## 1.0.4
 
 ### Patch Changes
