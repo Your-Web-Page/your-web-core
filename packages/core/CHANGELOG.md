@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 2.0.1
+
+### Patch Changes
+
+- [`c18f0a2`](https://github.com/Your-Web-Page/your-web-core/commit/c18f0a2ae6cf73806529417cee9a7b12660711c9) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Keep social reads closed when the one-time mock cleanup fails. A failed delete now leaves the Settings state empty and refuses provider calls until a later boot removes the old rows, instead of showing made-up connections as real.
+
 ## 2.0.0
 
 ### Major Changes
