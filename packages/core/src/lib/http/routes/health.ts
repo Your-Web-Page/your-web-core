@@ -9,6 +9,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { createRequire } from 'node:module';
 import { getPayloadClient } from '../../cms/client.js';
+import { socialSecret } from '../../social/secrets.js';
 
 /** How long a healthy report is reused before the database is probed again. */
 export const HEALTH_CACHE_MS = 30_000;
@@ -93,9 +94,10 @@ export function healthConfiguration(env: Env = process.env): {
     },
     social: {
       ok: true,
-      // The token key is what lets the site store a provider token; each
+      // The token key is what lets the site store a provider token, whether it
+      // comes from the deployment environment or from Social publishing. Each
       // provider still needs its own app credentials before it can connect.
-      configured: Boolean(envValue(env, 'SOCIAL_TOKEN_KEY')),
+      configured: Boolean(envValue(env, 'SOCIAL_TOKEN_KEY')) || Boolean(socialSecret('SOCIAL_TOKEN_KEY')),
     },
     webhooks: {
       ok: true,

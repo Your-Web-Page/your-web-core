@@ -234,5 +234,13 @@ export const SocialSettings: GlobalConfig = {
         { name: 'postalAddress', type: 'textarea' },
       ],
     },
+    {
+      // Credentials the administrator entered in Social publishing, sealed with
+      // the PAYLOAD_SECRET-derived vault key. The global is hidden and
+      // read-locked, so this ciphertext never reaches a browser.
+      name: 'secrets',
+      type: 'text',
+      admin: { hidden: true },
+    },
   ],
 };

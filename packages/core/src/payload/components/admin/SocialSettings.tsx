@@ -49,6 +49,7 @@ type Connection = {
 
 type SocialState = {
   tokenKey?: boolean;
+  secrets?: Array<{ name: string; status: 'environment' | 'stored' | 'missing' }>;
   callbacks: Record<string, string>;
   connections: Connection[];
   providers?: Record<
@@ -109,6 +110,17 @@ const PROVIDERS: Array<{
 ];
 
 const CHANNELS = SOCIAL_CHANNELS.map(({ key, label }) => ({ key, label }));
+
+/** The credentials that can live in the CMS instead of the server environment. */
+const SECRET_FIELDS: Array<{ name: string; label: string }> = [
+  { name: 'SOCIAL_TOKEN_KEY', label: 'Token encryption key' },
+  { name: 'META_APP_ID', label: 'Meta app ID' },
+  { name: 'META_APP_SECRET', label: 'Meta app secret' },
+  { name: 'GOOGLE_CLIENT_ID', label: 'Google client ID' },
+  { name: 'GOOGLE_CLIENT_SECRET', label: 'Google client secret' },
+  { name: 'LINKEDIN_CLIENT_ID', label: 'LinkedIn client ID' },
+  { name: 'LINKEDIN_CLIENT_SECRET', label: 'LinkedIn client secret' },
+];
 
 const cardStyle = {
   border: '1px solid var(--color-border)',
@@ -189,6 +201,9 @@ export const SocialSettings: React.FC = () => {
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [saved, setSaved] = useState<string | null>(null);
+  // Credentials typed here are never prefilled: the server only reports whether
+  // each one is set. A blank field keeps the stored value.
+  const [secretDraft, setSecretDraft] = useState<Record<string, string>>({});
 
   const load = useCallback(async (preserveDraft = false) => {
     try {
@@ -265,6 +280,23 @@ export const SocialSettings: React.FC = () => {
 
   const connectionFor = useCallback(
     (provider: Provider) => state?.connections.find((entry) => entry.provider === provider) ?? null,
+    [state],
+  );
+
+  const saveSecrets = useCallback(async () => {
+    const filled = Object.fromEntries(
+      Object.entries(secretDraft).filter(([, value]) => value.trim().length > 0),
+    );
+    if (!Object.keys(filled).length) {
+      setError('Enter at least one credential to store.');
+      return;
+    }
+    const ok = await post('secrets', { secrets: filled }, 'Server secrets');
+    if (ok) setSecretDraft({});
+  }, [post, secretDraft]);
+
+  const secretStatus = useCallback(
+    (name: string) => state?.secrets?.find((secret) => secret.name === name)?.status ?? 'missing',
     [state],
   );
 
@@ -368,6 +400,68 @@ export const SocialSettings: React.FC = () => {
           Refresh status
         </Button>
       </div>
+
+      {state && (
+        <section style={cardStyle}>
+          <h3 style={{ margin: '0 0 4px', fontSize: '16px' }}>Server secrets</h3>
+          <p style={{ margin: '0 0 12px', fontSize: '12px', lineHeight: 1.6, opacity: 0.75 }}>
+            Paste a credential here to keep it in this CMS, sealed with your{' '}
+            <code>PAYLOAD_SECRET</code>. The server environment still wins: a value supplied there is
+            shown as managed by the server and cannot be replaced from this form.
+          </p>
+          <div
+            style={{
+              display: 'grid',
+              gridTemplateColumns: 'repeat(auto-fit, minmax(240px, 1fr))',
+              gap: '0 14px',
+            }}
+          >
+            {SECRET_FIELDS.map((field) => {
+              const status = secretStatus(field.name);
+              return (
+                <Field
+                  key={field.name}
+                  label={field.label}
+                  description={
+                    status === 'environment'
+                      ? 'Managed by the server environment'
+                      : status === 'stored'
+                        ? 'Stored in this CMS'
+                        : 'Not set'
+                  }
+                >
+                  <input
+                    autoComplete="new-password"
+                    disabled={busy !== null || status === 'environment'}
+                    onChange={(event) =>
+                      setSecretDraft((current) => ({ ...current, [field.name]: event.target.value }))
+                    }
+                    placeholder={
+                      status === 'environment'
+                        ? 'Set in the server environment'
+                        : status === 'stored'
+                          ? 'Stored — leave blank to keep'
+                          : 'Not set'
+                    }
+                    style={{ ...inputStyle, opacity: status === 'environment' ? 0.6 : 1 }}
+                    type="password"
+                    value={secretDraft[field.name] ?? ''}
+                  />
+                </Field>
+              );
+            })}
+          </div>
+          <Button
+            buttonStyle="secondary"
+            disabled={busy !== null || !Object.values(secretDraft).some((value) => value.trim())}
+            margin={false}
+            onClick={() => void saveSecrets()}
+            type="button"
+          >
+            Save secrets
+          </Button>
+        </section>
+      )}
 
       {state && readyToConnect && (
         <div

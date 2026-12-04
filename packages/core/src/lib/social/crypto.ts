@@ -12,6 +12,7 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
+import { socialSecret } from './secrets.js';
 
 const VERSION = 'v1';
 
@@ -24,9 +25,11 @@ const VERSION = 'v1';
  * token never depends on a secret another part of the app might rotate.
  */
 function tokenKey(): Buffer | null {
-  const raw = process.env.SOCIAL_TOKEN_KEY?.trim();
+  // The key can come from the environment or from Social publishing itself;
+  // `socialSecret` resolves which one is in effect.
+  const raw = socialSecret('SOCIAL_TOKEN_KEY');
   if (raw) {
-    const trimmed = raw.replace(/^["']|["']$/g, '');
+    const trimmed = raw;
     try {
       const decoded = /^[a-f0-9]{64}$/i.test(trimmed)
         ? Buffer.from(trimmed, 'hex')

@@ -13,6 +13,7 @@ import {
 } from '../types.js';
 import { SocialProviderError } from './types.js';
 import { linkedinVersion } from './linkedin-version.js';
+import { socialSecret } from '../secrets.js';
 
 /** The OAuth-capable providers. */
 export type OAuthProvider = Exclude<SocialProvider, 'email'>;
@@ -22,9 +23,9 @@ export function socialCallbackUrl(provider: SocialProvider, origin: string): str
   return `${origin.replace(/\/+$/, '')}/api/core/social/callback/${provider}`;
 }
 
-/** Read an env value, trimming accidental quotes. */
+/** Read a credential: the server environment first, then the CMS. */
 function env(name: string): string {
-  return (process.env[name] ?? '').trim().replace(/^["']|["']$/g, '');
+  return socialSecret(name);
 }
 
 /** The credentials required by one provider. */

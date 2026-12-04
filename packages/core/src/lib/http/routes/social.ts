@@ -33,6 +33,7 @@ import {
   updateSocialSettings,
 } from '../../social/settings.js';
 import { getSocialSite } from '../../social/runtime.js';
+import { saveSocialSecrets, socialSecretStatus } from '../../social/secrets.js';
 import { applySamples, absoluteSocialUrl, tokensFromFields } from '../../social/tokens.js';
 import { renderSocialPost } from '../../social/render.js';
 import { composeSocialPostsForDocument } from '../../social/compose.js';
@@ -167,6 +168,8 @@ async function adminState(payload: Payload, origin: string): Promise<SocialAdmin
   const missingEmail = missingEmailSettings();
   return {
     tokenKey: hasSocialKey(),
+    // Only where each credential came from; the values never leave the server.
+    secrets: socialSecretStatus(),
     emailReady: { configured: missingEmail.length === 0, missing: missingEmail },
     callbacks: callbacks(origin),
     providers: {
@@ -235,6 +238,23 @@ export async function statePost(request: NextRequest): Promise<Response> {
       ...(Object.keys(channels).length ? { channels } : {}),
       ...(Object.keys(email).length ? { email: email as never } : {}),
     });
+    return json(await adminState(context.payload, socialOrigin(getRequestOrigin(request))));
+  } catch (error) {
+    return json({ error: errorMessage(error) }, 400);
+  }
+}
+
+/** POST `/social/secrets` — store provider credentials in the CMS. */
+export async function secretsPost(request: NextRequest): Promise<Response> {
+  const context = await authenticated(request, true);
+  if (context instanceof Response) return context;
+  const body = await bodyOf(request);
+  const input = body?.secrets;
+  if (!input || typeof input !== 'object' || Array.isArray(input)) {
+    return json({ error: 'Send the credentials as a `secrets` object.' }, 400);
+  }
+  try {
+    await saveSocialSecrets(context.payload, input as Record<string, unknown>);
     return json(await adminState(context.payload, socialOrigin(getRequestOrigin(request))));
   } catch (error) {
     return json({ error: errorMessage(error) }, 400);

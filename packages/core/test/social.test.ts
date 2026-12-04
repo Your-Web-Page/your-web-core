@@ -26,6 +26,7 @@ import {
   createSignedState,
   decryptSecret,
   encryptSecret,
+  hasSocialKey,
   signedMediaQuery,
   unsubscribeToken,
   verifyMediaSignature,
@@ -50,6 +51,13 @@ import {
   providerUsesPkce,
 } from '../src/lib/social/providers/oauth';
 import { createOAuthState, consumeOAuthState } from '../src/lib/social/oauth-state';
+import {
+  loadSocialSecrets,
+  resetSocialSecrets,
+  saveSocialSecrets,
+  socialSecret,
+  socialSecretStatus,
+} from '../src/lib/social/secrets';
 import { createSocialGlobal } from '../src/payload/social/schema';
 import { SocialPosts } from '../src/payload/social/collections';
 import { documentTitle } from '../src/lib/social/posts';
@@ -993,6 +1001,118 @@ test('image links are signed before a token key is configured', () => {
     else env.PAYLOAD_SECRET = payloadSecret;
     if (tokenKey === undefined) delete env.SOCIAL_TOKEN_KEY;
     else env.SOCIAL_TOKEN_KEY = tokenKey;
+  }
+});
+
+/** A Payload stand-in that holds the one sealed blob the settings global stores. */
+function secretsPayload(initial: { secrets?: string } = {}) {
+  const global: { secrets?: string } = { ...initial };
+  const payload = {
+    findGlobal: async () => ({ ...global }),
+    updateGlobal: async ({ data }: { data: Record<string, unknown> }) => {
+      if (typeof data.secrets === 'string') global.secrets = data.secrets;
+      return global;
+    },
+    find: async () => ({ docs: [] }),
+    logger: { error: () => undefined },
+  } as unknown as Payload;
+  return { payload, global };
+}
+
+test('credentials stored in the CMS are sealed at rest and then used', async () => {
+  const env = process.env as Record<string, string | undefined>;
+  const saved = {
+    SOCIAL_TOKEN_KEY: env.SOCIAL_TOKEN_KEY,
+    META_APP_ID: env.META_APP_ID,
+    META_APP_SECRET: env.META_APP_SECRET,
+  };
+  delete env.SOCIAL_TOKEN_KEY;
+  delete env.META_APP_ID;
+  delete env.META_APP_SECRET;
+  resetSocialSecrets();
+  try {
+    const { payload, global } = secretsPayload();
+    await saveSocialSecrets(payload, {
+      SOCIAL_TOKEN_KEY: 'stored-social-token-key-for-tests',
+      META_APP_ID: 'stored-meta-id',
+      META_APP_SECRET: 'stored-meta-secret',
+    });
+
+    // The row holds ciphertext only.
+    assert.equal(typeof global.secrets, 'string');
+    assert.equal(String(global.secrets).includes('stored-meta-id'), false);
+    assert.equal(socialSecret('META_APP_ID'), 'stored-meta-id');
+    assert.equal(hasSocialKey(), true);
+    // The providers resolve the stored credentials, not just the form.
+    assert.deepEqual(missingCredentials('meta'), []);
+    const statuses = Object.fromEntries(
+      socialSecretStatus().map((entry) => [entry.name, entry.status]),
+    );
+    assert.equal(statuses.META_APP_ID, 'stored');
+    assert.equal(statuses.GOOGLE_CLIENT_SECRET, 'environment');
+
+    // A fresh process decrypts the same blob on boot.
+    resetSocialSecrets();
+    await loadSocialSecrets(secretsPayload({ secrets: global.secrets }).payload);
+    assert.equal(socialSecret('META_APP_ID'), 'stored-meta-id');
+    assert.equal(socialSecret('SOCIAL_TOKEN_KEY'), 'stored-social-token-key-for-tests');
+  } finally {
+    resetSocialSecrets();
+    for (const [name, value] of Object.entries(saved)) {
+      if (value === undefined) delete env[name];
+      else env[name] = value;
+    }
+  }
+});
+
+test('a credential managed by the environment is never shadowed by the CMS', async () => {
+  resetSocialSecrets();
+  const { payload } = secretsPayload();
+  await saveSocialSecrets(payload, {
+    META_APP_ID: 'cms-meta-id',
+    META_APP_SECRET: 'cms-meta-secret',
+  });
+  assert.equal(socialSecret('META_APP_ID'), 'meta-app');
+  assert.equal(
+    socialSecretStatus().find((entry) => entry.name === 'META_APP_ID')?.status,
+    'environment',
+  );
+});
+
+test('a blank secret keeps its value and the token key is locked once connected', async () => {
+  const env = process.env as Record<string, string | undefined>;
+  const savedToken = env.SOCIAL_TOKEN_KEY;
+  const savedLinkedinId = env.LINKEDIN_CLIENT_ID;
+  delete env.SOCIAL_TOKEN_KEY;
+  delete env.LINKEDIN_CLIENT_ID;
+  resetSocialSecrets();
+  try {
+    const first = secretsPayload();
+    await saveSocialSecrets(first.payload, {
+      SOCIAL_TOKEN_KEY: 'first-token-key',
+      LINKEDIN_CLIENT_ID: 'linkedin-id',
+    });
+    await saveSocialSecrets(first.payload, { LINKEDIN_CLIENT_ID: '' });
+    assert.equal(socialSecret('LINKEDIN_CLIENT_ID'), 'linkedin-id');
+
+    const connected = secretsPayload();
+    (connected.payload as unknown as { find: unknown }).find = async ({
+      collection,
+    }: {
+      collection: string;
+    }) => (collection === 'social-connections' ? { docs: [{ id: 'conn-1' }] } : { docs: [] });
+    const failure = await saveSocialSecrets(connected.payload, {
+      SOCIAL_TOKEN_KEY: 'second-token-key',
+    }).catch((error: unknown) => error);
+    assert.match(String(failure), /Disconnect the connected accounts/);
+    // The refused save must not have replaced the key.
+    assert.equal(socialSecret('SOCIAL_TOKEN_KEY'), 'first-token-key');
+  } finally {
+    resetSocialSecrets();
+    if (savedToken === undefined) delete env.SOCIAL_TOKEN_KEY;
+    else env.SOCIAL_TOKEN_KEY = savedToken;
+    if (savedLinkedinId === undefined) delete env.LINKEDIN_CLIENT_ID;
+    else env.LINKEDIN_CLIENT_ID = savedLinkedinId;
   }
 });
 

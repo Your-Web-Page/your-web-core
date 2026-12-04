@@ -338,6 +338,11 @@ export interface SocialEmailSettings {
 export interface SocialAdminState {
   /** Whether the server can encrypt provider tokens. */
   tokenKey?: boolean;
+  /** Where each credential came from. Values are never returned. */
+  secrets?: Array<{
+    name: string;
+    status: 'environment' | 'stored' | 'missing';
+  }>;
   callbacks: Record<SocialProvider, string>;
   connections: PublicSocialConnection[];
   channels: Record<SocialChannelKey, boolean>;

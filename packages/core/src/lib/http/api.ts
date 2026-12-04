@@ -30,6 +30,7 @@ import {
 import {
   GET as socialGet,
   statePost as socialStatePost,
+  secretsPost as socialSecretsPost,
   connect as socialConnect,
   disconnect as socialDisconnect,
   account as socialAccount,
@@ -68,6 +69,7 @@ const routes: Record<string, MethodMap> = {
   'draft/disable': { GET: draftDisableGet },
   'revalidate-all': { POST: revalidateAllPost },
   'social/state': { GET: socialGet, POST: socialStatePost },
+  'social/secrets': { POST: socialSecretsPost },
   'social/connect': { POST: socialConnect },
   'social/callback/meta': { GET: socialMetaCallback },
   'social/callback/google': { GET: socialGoogleCallback },

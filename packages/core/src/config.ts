@@ -36,6 +36,7 @@ import { registerSiteCollectionDefinitions } from './payload/site-collection-reg
 import { configureSiteTimeZone } from './lib/site/site-timezone.js';
 import { configureSocialSite } from './lib/social/runtime.js';
 import { reconcileSocialPosts } from './lib/social/jobs.js';
+import { loadSocialSecrets } from './lib/social/secrets.js';
 import {
   refreshSocialGlobals,
   socialCollections,
@@ -433,6 +434,9 @@ export function createPayloadConfig(site: SiteDefinition): ReturnType<typeof bui
       // must keep that prerendered cache instead of clearing it on every start.
       await withCmsCacheInvalidationSuppressed(async () => {
         await coreOnInit(payload);
+        // Credentials entered in Social publishing are sealed in the CMS; load
+        // them before any provider or token code reads the effective values.
+        await loadSocialSecrets(payload);
         // A build must not queue jobs while it prerenders. A boot must recover
         // rows whose publish job died with the previous process.
         if (
