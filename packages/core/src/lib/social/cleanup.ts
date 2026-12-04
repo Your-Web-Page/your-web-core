@@ -9,6 +9,18 @@
 import type { Payload } from 'payload';
 import { SOCIAL_CONNECTIONS_COLLECTION } from './constants.js';
 
+let cleanupFailed = false;
+
+/** True when boot could not remove legacy mock rows, so social reads must stay closed. */
+export function legacyMockCleanupFailed(): boolean {
+  return cleanupFailed;
+}
+
+/** Reset the boot result. Tests use this between cases. */
+export function resetLegacyMockCleanupState(): void {
+  cleanupFailed = false;
+}
+
 /** The MongoDB handle the Payload adapter exposes for a one-off cleanup. */
 type MongoConnection = {
   connection?: {
@@ -20,6 +32,7 @@ type MongoConnection = {
 
 /** Remove every social connection saved by the old mock mode. */
 export async function removeLegacyMockConnections(payload: Payload): Promise<void> {
+  cleanupFailed = false;
   const collection = (payload.db as unknown as MongoConnection).connection?.collection?.(
     SOCIAL_CONNECTIONS_COLLECTION,
   );
@@ -35,6 +48,9 @@ export async function removeLegacyMockConnections(payload: Payload): Promise<voi
       );
     }
   } catch (error) {
+    // Leaving the rows in place is unsafe: they hold made-up tokens that would
+    // read as connected. Close social reads until a later boot retries.
+    cleanupFailed = true;
     payload.logger.error(
       `[social] could not remove mock-mode connections: ${
         error instanceof Error ? error.message : 'unknown error'

@@ -1,6 +1,7 @@
 /** Connection storage helpers. Secrets stay encrypted and never leave the server. */
 import type { Payload } from 'payload';
 import { SOCIAL_CONNECTIONS_COLLECTION } from './constants.js';
+import { legacyMockCleanupFailed } from './cleanup.js';
 import { decryptSecret, encryptSecret } from './crypto.js';
 import type {
   PublicSocialConnection,
@@ -31,6 +32,11 @@ export async function findConnection(
   payload: Payload,
   provider: SocialProvider,
 ): Promise<RawSocialConnection | null> {
+  if (legacyMockCleanupFailed()) {
+    throw new Error(
+      'Social connections are unavailable until legacy mock connections are removed. Restart the server to retry.',
+    );
+  }
   const result = await payload.find({
     collection: SOCIAL_CONNECTIONS_COLLECTION as any,
     where: { provider: { equals: provider } },
@@ -44,6 +50,7 @@ export async function findConnection(
 
 /** All provider connections, without secrets. */
 export async function publicConnections(payload: Payload): Promise<PublicSocialConnection[]> {
+  if (legacyMockCleanupFailed()) return [];
   const result = await payload.find({
     collection: SOCIAL_CONNECTIONS_COLLECTION as any,
     limit: 10,

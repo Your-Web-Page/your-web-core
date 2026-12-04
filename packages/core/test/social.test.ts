@@ -66,7 +66,11 @@ import { SocialPosts } from '../src/payload/social/collections';
 import { documentTitle } from '../src/lib/social/posts';
 import { coreAdminComponents } from '../src/payload/components/paths';
 import { publicConnections, saveConnection } from '../src/lib/social/connections';
-import { removeLegacyMockConnections } from '../src/lib/social/cleanup';
+import {
+  legacyMockCleanupFailed,
+  removeLegacyMockConnections,
+  resetLegacyMockCleanupState,
+} from '../src/lib/social/cleanup';
 import {
   queueSocialPost,
   reconcileSocialPosts,
@@ -858,6 +862,15 @@ test('a failed mock cleanup is logged, never fatal', async () => {
 
   await removeLegacyMockConnections(payload);
   assert.match(errors.join('\n'), /mongo is away/);
+  assert.equal(legacyMockCleanupFailed(), true);
+
+  // A later boot that can delete the rows must reopen social reads.
+  await removeLegacyMockConnections({
+    db: { connection: { collection: () => ({ deleteMany: async () => ({ deletedCount: 0 }) }) } },
+    logger: { info: () => {} },
+  } as unknown as Payload);
+  assert.equal(legacyMockCleanupFailed(), false);
+  resetLegacyMockCleanupState();
 });
 
 test('a Meta code exchange stores the page tokens encrypted', async () => {
