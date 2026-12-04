@@ -236,3 +236,22 @@ export function socialSecretsReadability(): { readable: boolean; error?: string 
   const store = secretStore();
   return { readable: store.readable, ...(store.error ? { error: store.error } : {}) };
 }
+
+/**
+ * Read a `/social/secrets` body. A request may save values, remove names, or
+ * both; it is invalid only when it would change nothing.
+ */
+export function socialSecretsRequest(
+  body: unknown,
+): { input: Record<string, unknown>; remove: string[]; replaceUnreadable: boolean } | null {
+  if (!body || typeof body !== 'object') return null;
+  const record = body as Record<string, unknown>;
+  const raw = record.secrets;
+  const input =
+    raw && typeof raw === 'object' && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const remove = Array.isArray(record.remove)
+    ? record.remove.filter((name): name is string => typeof name === 'string')
+    : [];
+  if (!Object.keys(input).length && remove.length === 0) return null;
+  return { input, remove, replaceUnreadable: record.replaceUnreadable === true };
+}

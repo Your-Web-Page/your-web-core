@@ -37,6 +37,7 @@ import {
   saveSocialSecrets,
   socialSecretStatus,
   socialSecretsReadability,
+  socialSecretsRequest,
 } from '../../social/secrets.js';
 import { applySamples, absoluteSocialUrl, tokensFromFields } from '../../social/tokens.js';
 import { renderSocialPost } from '../../social/render.js';
@@ -255,17 +256,14 @@ export async function secretsPost(request: NextRequest): Promise<Response> {
   const context = await authenticated(request, true);
   if (context instanceof Response) return context;
   const body = await bodyOf(request);
-  const input = body?.secrets;
-  if (!input || typeof input !== 'object' || Array.isArray(input)) {
-    return json({ error: 'Send the credentials as a `secrets` object.' }, 400);
+  const secretRequest = socialSecretsRequest(body);
+  if (!secretRequest) {
+    return json({ error: 'Send the credentials as a `secrets` object or name one to remove.' }, 400);
   }
-  const remove = Array.isArray(body?.remove)
-    ? body.remove.filter((name): name is string => typeof name === 'string')
-    : [];
   try {
-    await saveSocialSecrets(context.payload, input as Record<string, unknown>, {
-      remove,
-      replaceUnreadable: body?.replaceUnreadable === true,
+    await saveSocialSecrets(context.payload, secretRequest.input, {
+      remove: secretRequest.remove,
+      replaceUnreadable: secretRequest.replaceUnreadable,
     });
     return json(await adminState(context.payload, socialOrigin(getRequestOrigin(request))));
   } catch (error) {

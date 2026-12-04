@@ -57,6 +57,7 @@ import {
   saveSocialSecrets,
   socialSecret,
   socialSecretStatus,
+  socialSecretsRequest,
 } from '../src/lib/social/secrets';
 import { createSocialGlobal } from '../src/payload/social/schema';
 import { SocialPosts } from '../src/payload/social/collections';
@@ -1202,6 +1203,24 @@ test('a stored credential can be removed from the CMS', async () => {
     if (savedLinkedinId === undefined) delete env.LINKEDIN_CLIENT_ID;
     else env.LINKEDIN_CLIENT_ID = savedLinkedinId;
   }
+});
+
+test('a secrets request can remove without saving, but cannot be empty', () => {
+  assert.deepEqual(socialSecretsRequest({ remove: ['META_APP_ID'] }), {
+    input: {},
+    remove: ['META_APP_ID'],
+    replaceUnreadable: false,
+  });
+  assert.deepEqual(socialSecretsRequest({ secrets: { META_APP_ID: 'id' } }), {
+    input: { META_APP_ID: 'id' },
+    remove: [],
+    replaceUnreadable: false,
+  });
+  assert.equal(socialSecretsRequest({}), null);
+  assert.equal(socialSecretsRequest({ remove: [] }), null);
+  assert.equal(socialSecretsRequest(null), null);
+  // A malformed `secrets` value is not a wildcard to write arbitrary fields.
+  assert.deepEqual(socialSecretsRequest({ secrets: ['nope'], remove: ['META_APP_ID'] })?.input, {});
 });
 
 test('an unreadable blob is not overwritten without confirmation', async () => {
