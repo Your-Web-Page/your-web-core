@@ -1,5 +1,15 @@
 # @your-web-page/yourweb-core
 
+## 1.1.4
+
+### Patch Changes
+
+- [`7f34e8f`](https://github.com/Your-Web-Page/your-web-core/commit/7f34e8f90c20a31e1d4b2482dc82ecf4887c1183) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Serve the stored credentials' state from a fresh read, so a boot that could not
+  reach the database no longer leaves the card claiming the values are unreadable
+  (and offering to replace them). Replacement now needs the explicit checkbox, not
+  an automatic flag, and a stored credential that the environment shadows is
+  reported and can be removed instead of silently surviving behind the env value.
+
 ## 1.1.3
 
 ### Patch Changes
