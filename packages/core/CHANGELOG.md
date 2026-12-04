@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 2.0.6
+
+### Patch Changes
+
+- [`f3411d4`](https://github.com/Your-Web-Page/your-web-core/commit/f3411d466bd388b06e52717d22ee8c5a442824c6) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Keep the compliance row inside the message card when a site wraps the email, so it stays with the message instead of sitting on the page background between the card and the outer layout table. A site that filters the newsletter collection out now answers 404 on core's newsletter routes instead of a 503, and the health configuration helper stays a pure environment reader.
+
 ## 2.0.5
 
 ### Patch Changes
