@@ -7,6 +7,8 @@
  */
 import { type NextRequest, NextResponse } from 'next/server';
 import { getPayloadClient } from '../../cms/client.js';
+import { queryMacroMap } from '../../cms/macros.js';
+import { resolveMacrosInValue } from '../../macros/macros.js';
 import { getRequestOrigin } from '../request-origin.js';
 import {
   allowNewsletterAttempt,
@@ -74,7 +76,7 @@ function requestKey(request: NextRequest): string {
   return forwarded || request.headers.get('x-real-ip')?.trim() || 'unknown';
 }
 
-/** Site brand for the confirmation email. */
+/** Site brand for the confirmation email, with macro tokens resolved. */
 async function brandFor(payload: Awaited<ReturnType<typeof getPayloadClient>>): Promise<string> {
   try {
     const settings = (await payload.findGlobal({
@@ -82,7 +84,15 @@ async function brandFor(payload: Awaited<ReturnType<typeof getPayloadClient>>): 
       depth: 0,
       overrideAccess: true,
     })) as { brand?: unknown };
-    return typeof settings?.brand === 'string' ? settings.brand.trim() : '';
+    const brand = typeof settings?.brand === 'string' ? settings.brand.trim() : '';
+    if (!brand || !/\{\{\s*macros-/i.test(brand)) return brand;
+
+    // Settings store the site name as a macro token. The confirmation email is
+    // built in the route rather than by the Next renderer, so resolve the
+    // token here instead of sending `{{macros-site-name}}` to the subscriber.
+    const macros = await queryMacroMap(payload);
+    const resolved = resolveMacrosInValue(brand, macros);
+    return typeof resolved === 'string' && resolved.trim() ? resolved.trim() : brand;
   } catch {
     return '';
   }
