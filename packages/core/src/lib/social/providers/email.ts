@@ -1,7 +1,7 @@
 /** Email channel using the site's existing SMTP adapter. */
 import { SOCIAL_EMAIL_SUPPRESSIONS_COLLECTION } from '../constants.js';
-import type { SocialPublishResult } from '../types.js';
-import { unsubscribeUrl } from '../email-template.js';
+import type { SocialPublishResult, SocialRenderedContent } from '../types.js';
+import { complianceText, htmlToPlainText, unsubscribeUrl } from '../email-template.js';
 import { fetchBytes } from './http.js';
 import {
   SocialProviderError,
@@ -14,6 +14,35 @@ export function personalizeUnsubscribe(html: string, url: string): string {
     /(<a\b[^>]*data-social-unsubscribe="true"[^>]*href=")[^"]*(")/i,
     (_match, prefix: string, suffix: string) => `${prefix}${url}${suffix}`,
   );
+}
+
+/** Swap the preview recipient's unsubscribe URL in a plain-text part. */
+export function personalizePlainText(text: string, url: string): string {
+  return text.replace(/https?:\/\/[^\s<>"')]+\/api\/core\/social\/unsubscribe\?[^\s<>"')]+/gi, url);
+}
+
+/**
+ * The plain-text part for one recipient.
+ *
+ * An auto-generated part is rebuilt from that recipient's personalized HTML, so
+ * its unsubscribe link names them and not the preview recipient. A custom text
+ * template has no footer of its own, so the consent and unsubscribe paragraph
+ * is appended unless the template already carries an unsubscribe link.
+ */
+function plainTextFor(
+  rendered: SocialRenderedContent,
+  personalizedHtml: string,
+  unsubscribe: string,
+): string {
+  if (!rendered.plainTextCustom) return htmlToPlainText(personalizedHtml);
+  const text = personalizePlainText(String(rendered.plainText ?? ''), unsubscribe);
+  if (/\/api\/core\/social\/unsubscribe\?/i.test(text)) return text;
+  return `${text.trimEnd()}\n\n${complianceText({
+    brand: rendered.fromName?.trim() || 'Website',
+    postalAddress: rendered.postalAddress ?? '',
+    consentBasis: rendered.consentBasis ?? '',
+    unsubscribe,
+  })}`;
 }
 
 /** Read the suppressed addresses among a recipient list. */
@@ -127,6 +156,7 @@ export async function publishEmail(
   for (const recipient of pending) {
     const unsubscribe = unsubscribeUrl(context.origin, recipient);
     const personalized = personalizeUnsubscribe(html, unsubscribe);
+    const text = plainTextFor(rendered, personalized, unsubscribe);
     // Every primary recipient gets a private To: line. CC/BCC are copies of
     // the message as a whole, so they go on the first message only, and not at
     // all on a retry where an earlier message already carried them.
@@ -140,7 +170,7 @@ export async function publishEmail(
         replyTo: rendered.replyTo || undefined,
         subject: rendered.subject,
         html: personalized,
-        text: rendered.plainText || undefined,
+        text: text || undefined,
         headers: {
           'List-Unsubscribe': `<${unsubscribe}>`,
           'List-Unsubscribe-Post': 'List-Unsubscribe=One-Click',

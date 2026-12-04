@@ -244,6 +244,8 @@ export interface SocialRenderedContent {
   previewText?: string;
   html?: string;
   plainText?: string;
+  /** True when `plainText` came from the template instead of the HTML body. */
+  plainTextCustom?: boolean;
   fromName?: string;
   fromAddress?: string;
   replyTo?: string;

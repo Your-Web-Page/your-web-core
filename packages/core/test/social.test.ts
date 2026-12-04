@@ -889,6 +889,117 @@ test('a full HTML email keeps the compliance row inside its table', () => {
   assert.equal((html.match(/data-social-compliance-footer/g) ?? []).length, 1);
 });
 
+test('a full HTML email with no table still carries the row inside a table', () => {
+  const html = withComplianceFooter({
+    html: '<!doctype html><html><body><div>Hello</div></body></html>',
+    brand: 'Your Seamstress',
+    postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    consentBasis: 'Explicit opt-in',
+    origin: 'https://example.com',
+    recipient: 'person@example.com',
+  });
+
+  // A row directly in <body> is dropped by many clients, so the footer gets a
+  // presentation table of its own when the document has none.
+  assert.match(
+    html,
+    /<table role="presentation"[^>]*><tbody><tr data-social-compliance-footer="true">/,
+  );
+  assert.ok(html.indexOf('data-social-compliance-footer') < html.indexOf('</body>'));
+  assert.equal((html.match(/data-social-compliance-footer/g) ?? []).length, 1);
+});
+
+test('an auto-generated text part names the recipient it is sent to', async () => {
+  const sent: Array<{ to: string; text?: string }> = [];
+  const html = withComplianceFooter({
+    html: '<p>Hello</p>',
+    brand: 'Your Seamstress',
+    postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    consentBasis: 'Explicit opt-in',
+    origin: 'https://example.com',
+    recipient: 'preview@example.com',
+  });
+  await publishEmail({
+    payload: {
+      find: async () => ({ docs: [] }),
+      sendEmail: async (args: { to: string; text?: string }) => {
+        sent.push({ to: args.to, text: args.text });
+      },
+    } as unknown as Payload,
+    channel: 'email',
+    rendered: {
+      subject: 'Hello',
+      html,
+      plainText: 'stale preview text',
+      fromName: 'Your Seamstress',
+      fromAddress: 'info@example.com',
+      recipients: ['one@example.com', 'two@example.com'],
+      consentBasis: 'Explicit opt-in',
+      postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    },
+    images: [],
+    origin: 'https://example.com',
+    connection: { id: 'email', accessToken: '', selected: {}, accounts: [] },
+  });
+
+  assert.equal(sent.length, 2);
+  // Each part is rebuilt from its own recipient's HTML, so the link in the
+  // text body unsubscribes the person who received it, not the preview address.
+  assert.match(String(sent[0].text), /e=one%40example\.com/);
+  assert.match(String(sent[1].text), /e=two%40example\.com/);
+  assert.doesNotMatch(String(sent[1].text), /preview%40example\.com/);
+  assert.match(
+    String(sent[1].text),
+    /Unsubscribe \(https:\/\/example\.com\/api\/core\/social\/unsubscribe\?e=two%40example\.com/,
+  );
+});
+
+test('a custom text part gets its own consent and unsubscribe paragraph', async () => {
+  const sent: Array<{ to: string; text?: string }> = [];
+  await publishEmail({
+    payload: {
+      find: async () => ({ docs: [] }),
+      sendEmail: async (args: { to: string; text?: string }) => {
+        sent.push({ to: args.to, text: args.text });
+      },
+    } as unknown as Payload,
+    channel: 'email',
+    rendered: {
+      subject: 'Hello',
+      html: '<p>Hello</p>',
+      plainText: 'Hello there',
+      plainTextCustom: true,
+      fromName: 'Your Seamstress',
+      fromAddress: 'info@example.com',
+      recipients: ['one@example.com'],
+      consentBasis: 'Explicit opt-in',
+      postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    },
+    images: [],
+    origin: 'https://example.com',
+    connection: { id: 'email', accessToken: '', selected: {}, accounts: [] },
+  });
+
+  assert.match(String(sent[0].text), /^Hello there/);
+  assert.match(String(sent[0].text), /because of Explicit opt-in/);
+  assert.match(String(sent[0].text), /44 Beach Grove Rd/);
+  assert.match(String(sent[0].text), /e=one%40example\.com/);
+});
+
+test('a connection store the cleanup cannot inspect stays closed', async () => {
+  resetLegacyMockCleanupState();
+  const errors: string[] = [];
+  await removeLegacyMockConnections({
+    db: {},
+    logger: { error: (message: string) => errors.push(message) },
+  } as unknown as Payload);
+
+  assert.equal(legacyMockCleanupFailed(), true);
+  assert.match(errors.join('\n'), /stays closed/);
+  resetLegacyMockCleanupState();
+  assert.equal(legacyMockCleanupFailed(), false);
+});
+
 test('a Meta code exchange stores the page tokens encrypted', async () => {
   const originalFetch = globalThis.fetch;
   const tokenCalls: string[] = [];

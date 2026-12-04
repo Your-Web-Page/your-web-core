@@ -36,7 +36,16 @@ export async function removeLegacyMockConnections(payload: Payload): Promise<voi
   const collection = (payload.db as unknown as MongoConnection).connection?.collection?.(
     SOCIAL_CONNECTIONS_COLLECTION,
   );
-  if (!collection?.deleteMany) return;
+  if (!collection?.deleteMany) {
+    // Without the collection handle the cleanup cannot be proven. Mock rows hold
+    // made-up tokens that read as real connections, so stay closed rather than
+    // serve them: failing open here would undo the whole guard.
+    cleanupFailed = true;
+    payload.logger.error(
+      '[social] cannot inspect the connection store on this database adapter; social publishing stays closed until mock-mode connections can be removed',
+    );
+    return;
+  }
 
   try {
     const result = await collection.deleteMany({ mode: 'mock' });

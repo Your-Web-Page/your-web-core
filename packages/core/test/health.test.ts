@@ -9,6 +9,10 @@ import {
   healthConfiguration,
   healthVersion,
 } from '../src/lib/http/routes/health';
+import {
+  removeLegacyMockConnections,
+  resetLegacyMockCleanupState,
+} from '../src/lib/social/cleanup';
 
 const NOW = Date.parse('2026-12-03T20:00:00.000Z');
 
@@ -125,6 +129,25 @@ test('a failed database check degrades the report without failing the request', 
   assert.equal(report.checks.email.ok, true);
   assert.equal(report.checks.social.ok, true);
   assert.equal(JSON.stringify(report).includes('connection string leaked here'), false);
+});
+
+test('a failed mock cleanup degrades the health report', async () => {
+  await removeLegacyMockConnections({
+    db: {},
+    logger: { error: () => {} },
+  } as never);
+  const report = await buildHealthReport({
+    load: workingLoader(),
+    env: { SOCIAL_TOKEN_KEY: 'secret' },
+    now: NOW,
+    uptimeSeconds: 1,
+  });
+
+  assert.equal(report.status, 'degraded');
+  assert.equal(report.checks.social.ok, false);
+  assert.equal(report.checks.social.configured, true);
+  assert.equal(report.checks.database.ok, true);
+  resetLegacyMockCleanupState();
 });
 
 test('a rejected count degrades the database check', async () => {

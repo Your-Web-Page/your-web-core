@@ -75,6 +75,22 @@ export function isFullHtml(value: string): boolean {
   return /<!doctype|<html[\s>]/i.test(value);
 }
 
+/** The same compliance wording as plain text, for the text part of an email. */
+export function complianceText(args: {
+  brand: string;
+  postalAddress: string;
+  consentBasis: string;
+  unsubscribe: string;
+}): string {
+  const brand = args.brand || 'This business';
+  const address = args.postalAddress.trim();
+  const basis = args.consentBasis.trim() || 'your request';
+  return [
+    `You are receiving this from ${brand} because of ${basis}.${address ? ` ${address}` : ''}`,
+    `This is a commercial message. Unsubscribe from future emails: ${args.unsubscribe}`,
+  ].join('\n');
+}
+
 /** Append the compliance footer inside the email body, once. */
 export function withComplianceFooter(args: {
   html: string;
@@ -94,21 +110,20 @@ export function withComplianceFooter(args: {
     if (tableEnd !== -1) {
       return `${args.html.slice(0, tableEnd)}${footer}${args.html.slice(tableEnd)}`;
     }
+    // A document with no table of its own still needs the row inside one:
+    // clients drop a bare `<tr>` that sits directly in `<body>`.
+    const wrapped = `<table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0"><tbody>${footer}</tbody></table>`;
     if (/<\/body>/i.test(args.html)) {
-      return args.html.replace(/<\/body>/i, `${footer}</body>`);
+      return args.html.replace(/<\/body>/i, `${wrapped}</body>`);
     }
+    return `${args.html}${wrapped}`;
   }
   return `${args.html}${footer}`;
 }
 
 /** Index of the last closing tag for `name`, case-insensitively, or -1. */
 function lastClosingTag(html: string, name: string): number {
-  const pattern = new RegExp(`</${name}>`, 'gi');
-  let last = -1;
-  for (let match = pattern.exec(html); match; match = pattern.exec(html)) {
-    last = match.index;
-  }
-  return last;
+  return html.toLowerCase().lastIndexOf(`</${name}>`);
 }
 
 /** The plain core shell used when a site does not provide a branded wrapper. */

@@ -9,6 +9,7 @@
 import { type NextRequest, NextResponse } from 'next/server';
 import { createRequire } from 'node:module';
 import { getPayloadClient } from '../../cms/client.js';
+import { legacyMockCleanupFailed } from '../../social/cleanup.js';
 import { socialSecret } from '../../social/secrets.js';
 
 /** How long a healthy report is reused before the database is probed again. */
@@ -19,7 +20,7 @@ export const HEALTH_TIMEOUT_MS = 3_000;
 type Env = Record<string, string | undefined>;
 
 export type HealthConfigurationCheck = {
-  ok: true;
+  ok: boolean;
   configured: boolean;
 };
 
@@ -93,7 +94,9 @@ export function healthConfiguration(env: Env = process.env): {
       configured: Boolean(envValue(env, 'SMTP_HOST')),
     },
     social: {
-      ok: true,
+      // A failed mock-mode cleanup keeps social reads closed on purpose, so
+      // monitoring must see the degraded state instead of a configured site.
+      ok: !legacyMockCleanupFailed(),
       // The token key is what lets the site store a provider token, whether it
       // comes from the deployment environment or from Social publishing. Each
       // provider still needs its own app credentials before it can connect.
@@ -154,8 +157,9 @@ export async function buildHealthReport(args: {
 } = {}): Promise<HealthReport> {
   const database = await checkDatabase(args.load);
   const checks = healthConfiguration(args.env);
+  const healthy = database.ok && Object.values(checks).every((check) => check.ok);
   return {
-    status: database.ok ? 'ok' : 'degraded',
+    status: healthy ? 'ok' : 'degraded',
     version: healthVersion(args.env),
     uptimeSeconds: Math.max(0, Math.floor(args.uptimeSeconds ?? process.uptime())),
     timestamp: new Date(args.now ?? Date.now()).toISOString(),

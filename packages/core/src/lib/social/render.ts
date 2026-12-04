@@ -408,10 +408,14 @@ export async function renderSocialPost(args: {
             site,
           });
       const textTemplate = template.text;
-      rendered.plainText =
-        typeof textTemplate === 'string' && textTemplate.trim()
-          ? renderText('text')
-          : htmlToPlainText(rendered.html);
+      const customText = typeof textTemplate === 'string' && Boolean(textTemplate.trim());
+      // A custom text part has no compliance footer of its own; the sender adds
+      // one per recipient. An auto-generated part is rebuilt per recipient from
+      // that recipient's personalized HTML, so its unsubscribe link is theirs.
+      rendered.plainTextCustom = customText;
+      rendered.plainText = customText
+        ? renderText('text')
+        : htmlToPlainText(rendered.html);
       break;
     }
   }
