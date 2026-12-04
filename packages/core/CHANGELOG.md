@@ -1,5 +1,13 @@
 # @your-web-page/yourweb-core
 
+## 1.0.1
+
+### Patch Changes
+
+- [`8ad81d1`](https://github.com/Your-Web-Page/your-web-core/commit/8ad81d14ce0a6aa84987350e0cb983957a0d5444) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Hide the fake account names and selections on a connection saved by the removed
+  mock mode. The card shows needs-reconnect with no Page, Instagram, Google or
+  LinkedIn names until the provider is connected for real.
+
 ## 1.0.0
 
 ### Major Changes
