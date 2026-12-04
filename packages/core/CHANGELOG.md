@@ -1,5 +1,12 @@
 # @your-web-page/yourweb-core
 
+## 0.33.6
+
+### Patch Changes
+
+- [`6af4102`](https://github.com/Your-Web-Page/your-web-core/commit/6af4102d0c495307cfbffea83351297040929e40) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Word the unsubscribe result pages without the name "newsletter", so they read the
+  same on a site that calls its updates something else.
+
 ## 0.33.5
 
 ### Patch Changes
