@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.33.5
+
+### Patch Changes
+
+- [`0eacb52`](https://github.com/Your-Web-Page/your-web-core/commit/0eacb52177cc1423ea621596e81191b8bb16f088) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Name the list on the newsletter confirmation pages from the site's own Settings. The pages printed a hardcoded "Newsletter" eyebrow, which contradicts a site that calls its feed section "Threads" or renames it there later. The eyebrow now comes from the feed section's Settings label at request time, and is left out when the site has no feed section or the label cannot be read.
+
 ## 0.33.4
 
 ### Patch Changes
