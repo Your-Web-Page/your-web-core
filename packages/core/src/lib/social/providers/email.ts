@@ -22,6 +22,19 @@ export function personalizePlainText(text: string, url: string): string {
 }
 
 /**
+ * True when a stored text part is the author's own copy.
+ *
+ * Drafts saved before `plainTextCustom` existed carry the generated part when
+ * the template had no text field. A stored part that differs from the generated
+ * one is therefore custom, so those drafts keep the author's words instead of
+ * silently losing them.
+ */
+export function isCustomPlainText(plainText: unknown, html: unknown): boolean {
+  if (typeof plainText !== 'string' || !plainText.trim()) return false;
+  return plainText.trim() !== htmlToPlainText(String(html ?? '')).trim();
+}
+
+/**
  * The plain-text part for one recipient.
  *
  * An auto-generated part is rebuilt from that recipient's personalized HTML, so
@@ -34,11 +47,12 @@ function plainTextFor(
   personalizedHtml: string,
   unsubscribe: string,
 ): string {
-  if (!rendered.plainTextCustom) return htmlToPlainText(personalizedHtml);
+  const custom = rendered.plainTextCustom ?? isCustomPlainText(rendered.plainText, rendered.html);
+  if (!custom) return htmlToPlainText(personalizedHtml);
   const text = personalizePlainText(String(rendered.plainText ?? ''), unsubscribe);
   if (/\/api\/core\/social\/unsubscribe\?/i.test(text)) return text;
   return `${text.trimEnd()}\n\n${complianceText({
-    brand: rendered.fromName?.trim() || 'Website',
+    brand: rendered.complianceBrand?.trim() || rendered.fromName?.trim() || 'Website',
     postalAddress: rendered.postalAddress ?? '',
     consentBasis: rendered.consentBasis ?? '',
     unsubscribe,

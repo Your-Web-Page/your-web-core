@@ -52,6 +52,21 @@ export function unsubscribeUrl(origin: string, email: string): string {
   return `${origin.replace(/\/+$/, '')}/api/core/social/unsubscribe?${params.toString()}`;
 }
 
+/** The consent sentence shared by the HTML row and the text paragraph. */
+function consentSentence(args: {
+  brand: string;
+  postalAddress: string;
+  consentBasis: string;
+}): string {
+  const brand = args.brand.trim() || 'This business';
+  const address = args.postalAddress.trim();
+  const basis = args.consentBasis.trim() || 'your request';
+  return `You are receiving this from ${brand} because of ${basis}.${address ? ` ${address}` : ''}`;
+}
+
+/** The opening of the unsubscribe sentence, shared by both parts. */
+const COMMERCIAL_PREFIX = 'This is a commercial message.';
+
 /** The compliance row appended to every marketing email. */
 export function complianceFooter(args: {
   brand: string;
@@ -60,13 +75,11 @@ export function complianceFooter(args: {
   origin: string;
   recipient: string;
 }): string {
-  const brand = escapeHtml(args.brand || 'This business');
-  const address = escapeHtml(args.postalAddress);
-  const basis = escapeHtml(args.consentBasis || 'your request');
+  const consent = escapeHtml(consentSentence(args));
   const unsubscribe = unsubscribeUrl(args.origin, args.recipient);
   return `<tr data-social-compliance-footer="true"><td style="padding:18px 24px 26px;border-top:1px solid rgba(0,0,0,0.12);font-family:Arial,Helvetica,sans-serif;font-size:11px;line-height:1.7;color:#6b5b62;text-align:center;">
-    <p style="margin:0 0 5px;">You are receiving this from ${brand} because of ${basis}.${address ? ` ${address}` : ''}</p>
-    <p style="margin:0;">This is a commercial message. <a data-social-unsubscribe="true" href="${unsubscribe}" style="color:inherit;text-decoration:underline;">Unsubscribe</a> from future emails.</p>
+    <p style="margin:0 0 5px;">${consent}</p>
+    <p style="margin:0;">${COMMERCIAL_PREFIX} <a data-social-unsubscribe="true" href="${unsubscribe}" style="color:inherit;text-decoration:underline;">Unsubscribe</a> from future emails.</p>
   </td></tr>`;
 }
 
@@ -82,12 +95,9 @@ export function complianceText(args: {
   consentBasis: string;
   unsubscribe: string;
 }): string {
-  const brand = args.brand || 'This business';
-  const address = args.postalAddress.trim();
-  const basis = args.consentBasis.trim() || 'your request';
   return [
-    `You are receiving this from ${brand} because of ${basis}.${address ? ` ${address}` : ''}`,
-    `This is a commercial message. Unsubscribe from future emails: ${args.unsubscribe}`,
+    consentSentence(args),
+    `${COMMERCIAL_PREFIX} Unsubscribe from future emails: ${args.unsubscribe}`,
   ].join('\n');
 }
 

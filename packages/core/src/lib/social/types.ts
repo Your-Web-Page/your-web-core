@@ -246,6 +246,8 @@ export interface SocialRenderedContent {
   plainText?: string;
   /** True when `plainText` came from the template instead of the HTML body. */
   plainTextCustom?: boolean;
+  /** The business name the compliance row used, so the text part can match it. */
+  complianceBrand?: string;
   fromName?: string;
   fromAddress?: string;
   replyTo?: string;

@@ -383,30 +383,35 @@ export async function renderSocialPost(args: {
       rendered.postalAddress = identity.postalAddress;
       rendered.includeImages = includeImages;
 
+      // Wrap first: the compliance row must land in the final document. A site
+      // wrapper can return a full document of its own, and injecting the row
+      // before wrapping would leave it outside that document's table.
+      // A template that is already a complete document owns its <html>/<body>;
+      // wrapping it again would create invalid nested email.
+      if (!isFullHtml(html)) {
+        html = wrapEmailDocument({
+          title: rendered.subject || group.label,
+          preheader: rendered.previewText ?? '',
+          body: html,
+          groupLabel: group.label,
+          url,
+          imageUrl: image?.url,
+          site,
+        });
+      }
       const previewRecipient = rendered.recipients[0] ?? '';
+      rendered.complianceBrand = identity.brand || rendered.fromName;
       if (previewRecipient) {
         html = withComplianceFooter({
           html,
-          brand: identity.brand || rendered.fromName,
+          brand: rendered.complianceBrand,
           postalAddress: identity.postalAddress,
           consentBasis: rendered.consentBasis,
           origin,
           recipient: previewRecipient,
         });
       }
-      // A template or site wrapper that returns a complete document already owns
-      // its <html>/<body>; wrapping it again would create invalid nested email.
-      rendered.html = isFullHtml(html)
-        ? html
-        : wrapEmailDocument({
-            title: rendered.subject || group.label,
-            preheader: rendered.previewText ?? '',
-            body: html,
-            groupLabel: group.label,
-            url,
-            imageUrl: image?.url,
-            site,
-          });
+      rendered.html = html;
       const textTemplate = template.text;
       const customText = typeof textTemplate === 'string' && Boolean(textTemplate.trim());
       // A custom text part has no compliance footer of its own; the sender adds

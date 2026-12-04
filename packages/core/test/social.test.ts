@@ -930,7 +930,6 @@ test('an auto-generated text part names the recipient it is sent to', async () =
     rendered: {
       subject: 'Hello',
       html,
-      plainText: 'stale preview text',
       fromName: 'Your Seamstress',
       fromAddress: 'info@example.com',
       recipients: ['one@example.com', 'two@example.com'],
@@ -2170,4 +2169,71 @@ test('channel switches are off by default and only a stored true enables one', a
   assert.equal(settings.channels.facebookPost, true);
   assert.equal(settings.channels.email, false);
   assert.equal(settings.channels.instagramPost, false);
+});
+test('a site wrapper with no table still gets the compliance row inside one', async () => {
+  const result = await renderSocialPost({
+    payload: fakePayload(),
+    group,
+    document,
+    channel: 'email',
+    template: {
+      messageType: 'html',
+      subject: 'Subject',
+      fromAddress: 'info@example.com',
+      to: 'person@example.com',
+      consentBasis: 'Explicit opt-in',
+      html: '<p>Hi</p>',
+    },
+    origin: 'https://example.com',
+    site: {
+      email: {
+        brand: 'Brand',
+        fromName: 'Brand',
+        fromAddress: 'info@example.com',
+        recipients: ['person@example.com'],
+        postalAddress: 'Address',
+        document: () => '<!doctype html><html><body><div>Wrapped</div></body></html>',
+      },
+    },
+  });
+
+  const html = result.rendered.html ?? '';
+  assert.match(html, /Wrapped/);
+  // The wrapper's document has no table, so the row needs one of its own; a
+  // bare <tr> in <body> is what clients drop.
+  assert.match(html, /<table role="presentation"[^>]*><tbody><tr data-social-compliance-footer/);
+  assert.equal((html.match(/<!doctype html>/gi) ?? []).length, 1);
+});
+
+test('a draft saved before the custom-text flag keeps its own text', async () => {
+  const sent: Array<{ text?: string }> = [];
+  await publishEmail({
+    payload: {
+      find: async () => ({ docs: [] }),
+      sendEmail: async (args: { text?: string }) => {
+        sent.push(args);
+      },
+    } as unknown as Payload,
+    channel: 'email',
+    rendered: {
+      subject: 'Hello',
+      html: '<p>Hi</p>',
+      plainText: 'My own words',
+      complianceBrand: 'Your Seamstress Inc.',
+      fromName: 'Your Seamstress',
+      fromAddress: 'info@example.com',
+      recipients: ['one@example.com'],
+      consentBasis: 'Explicit opt-in',
+      postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    },
+    images: [],
+    origin: 'https://example.com',
+    connection: { id: 'email', accessToken: '', selected: {}, accounts: [] },
+  });
+
+  // No flag was stored by 2.0.2, so the differing text is the author's copy.
+  assert.match(String(sent[0].text), /^My own words/);
+  assert.match(String(sent[0].text), /because of Explicit opt-in/);
+  assert.match(String(sent[0].text), /You are receiving this from Your Seamstress Inc\./);
+  assert.match(String(sent[0].text), /e=one%40example\.com/);
 });
