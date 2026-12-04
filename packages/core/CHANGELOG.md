@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 2.0.3
+
+### Patch Changes
+
+- [`948a50a`](https://github.com/Your-Web-Page/your-web-core/commit/948a50a266309ca2a1c1b42ae8e9f53c780c101c) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Send each marketing-email recipient a plain-text part built from that recipient's own HTML, so its unsubscribe link names them instead of the preview address, and append the consent and unsubscribe paragraph to a custom text template. A full HTML email with no table now gets the compliance row inside a presentation table, and a boot that cannot inspect the connection store reports social as degraded instead of failing open.
+
 ## 2.0.2
 
 ### Patch Changes
