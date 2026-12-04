@@ -1,5 +1,16 @@
 # @your-web-page/yourweb-core
 
+## 1.0.2
+
+### Patch Changes
+
+- [`07994d3`](https://github.com/Your-Web-Page/your-web-core/commit/07994d37c0792c138b789e62b9ee91169dfc9268) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Sign social links even before `SOCIAL_TOKEN_KEY` is set. Signing OAuth state,
+  media URLs and unsubscribe links now falls back to a `PAYLOAD_SECRET`-derived key,
+  so an admin can render a draft and its image without a provider connected, while
+  token encryption still requires the explicit token key. The Settings cards say
+  "Connecting needs …" instead of "Live mode needs …", and the live banner only
+  appears when the server can encrypt tokens and every provider has credentials.
+
 ## 1.0.1
 
 ### Patch Changes
