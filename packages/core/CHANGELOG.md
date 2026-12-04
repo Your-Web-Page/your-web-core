@@ -1,5 +1,15 @@
 # @your-web-page/yourweb-core
 
+## 1.0.4
+
+### Patch Changes
+
+- [`da1208d`](https://github.com/Your-Web-Page/your-web-core/commit/da1208d056788caf409d51fbd8539da7d1bdf890) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Draw the social error card's left border with a real colour; it referenced a
+  `--color-red-500` token this admin does not define, so a failed connection looked
+  like ordinary text. Also covers the Meta code exchange end to end: a stubbed
+  token endpoint and account listing now prove the connection that Settings saves
+  contains only encrypted tokens.
+
 ## 1.0.3
 
 ### Patch Changes
