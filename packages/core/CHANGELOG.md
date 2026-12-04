@@ -1,5 +1,14 @@
 # @your-web-page/yourweb-core
 
+## 1.1.3
+
+### Patch Changes
+
+- [`2e4aac7`](https://github.com/Your-Web-Page/your-web-core/commit/2e4aac7aef6ad2d4196db4b7e264483c39114041) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Accept a `/social/secrets` request that only removes a credential. The route
+  required a `secrets` object, so the Settings card's Remove link was rejected with
+  400 and the stored value stayed; the body parser is now shared with the tests and
+  accepts save, remove, or both.
+
 ## 1.1.2
 
 ### Patch Changes
