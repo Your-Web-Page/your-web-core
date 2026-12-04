@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 2.0.2
+
+### Patch Changes
+
+- [`8f167ca`](https://github.com/Your-Web-Page/your-web-core/commit/8f167ca24a7ed0c8f2e0d3d93a2f1f58cd9ab6ef) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Keep the consent and unsubscribe row inside the message table for full HTML social emails, so clients do not drop text that CASL requires.
+
 ## 2.0.1
 
 ### Patch Changes
