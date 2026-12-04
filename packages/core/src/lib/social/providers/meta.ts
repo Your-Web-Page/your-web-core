@@ -1,5 +1,4 @@
 /** Meta Graph API adapters for Facebook and Instagram. */
-import { isMockMode } from '../crypto.js';
 import type { SocialPublishResult } from '../types.js';
 import { fetchJson, postJson } from './http.js';
 import {
@@ -24,7 +23,7 @@ function facebookPage(context: SocialProviderContext) {
       needsReconnect: true,
     });
   }
-  if (!page.accessToken && !isMockMode()) {
+  if (!page.accessToken) {
     throw new SocialProviderError(
       'The selected Facebook Page has no Page token. Reconnect Meta in Settings.',
       { needsReconnect: true },
@@ -43,9 +42,6 @@ function instagramAccount(context: SocialProviderContext) {
     throw new SocialProviderError(
       'Choose a linked Instagram professional account in Settings before publishing.',
     );
-  }
-  if (isMockMode()) {
-    return { instagramId, account, token: context.connection.accessToken };
   }
   // Instagram publishing uses the Facebook Page's access token, not the user
   // token that discovered the accounts. Meta rejects content publishing with
@@ -80,13 +76,6 @@ function instagramCaption(context: SocialProviderContext): string {
 /** Facebook Page feed post, with optional unpublished photos. */
 async function facebookPost(context: SocialProviderContext): Promise<SocialPublishResult> {
   const { pageId, token } = facebookPage(context);
-  if (isMockMode()) {
-    return {
-      remoteId: `mock-fb-post-${pageId}-${Date.now()}`,
-      remoteUrl: 'https://www.facebook.com/',
-      response: { mock: true, images: context.images.length },
-    };
-  }
 
   // One image is the common case. A plain photo publishes through /photos in
   // one call. When a link is present, /feed attaches the picture to the link
@@ -157,13 +146,6 @@ async function facebookStory(context: SocialProviderContext): Promise<SocialPubl
   const { pageId, token } = facebookPage(context);
   const image = context.images[0];
   if (!image) throw new SocialProviderError('A Facebook story requires an image.');
-  if (isMockMode()) {
-    return {
-      remoteId: `mock-fb-story-${pageId}-${Date.now()}`,
-      remoteUrl: 'https://www.facebook.com/stories/',
-      response: { mock: true },
-    };
-  }
 
   const photo = await postJson(`${GRAPH()}/${pageId}/photos`, {
     url: imageUrl(image),
@@ -214,13 +196,6 @@ async function instagramPost(context: SocialProviderContext): Promise<SocialPubl
   const { instagramId, token } = instagramAccount(context);
   const image = context.images[0];
   if (!image) throw new SocialProviderError('Instagram requires an image.');
-  if (isMockMode()) {
-    return {
-      remoteId: `mock-ig-post-${instagramId}-${Date.now()}`,
-      remoteUrl: 'https://www.instagram.com/',
-      response: { mock: true, images: 1 },
-    };
-  }
 
   const caption = instagramCaption(context);
   const container = await postJson(`${GRAPH()}/${instagramId}/media`, {
@@ -250,13 +225,6 @@ async function instagramStory(context: SocialProviderContext): Promise<SocialPub
   const { instagramId, token } = instagramAccount(context);
   const image = context.images[0];
   if (!image) throw new SocialProviderError('An Instagram story requires an image.');
-  if (isMockMode()) {
-    return {
-      remoteId: `mock-ig-story-${instagramId}-${Date.now()}`,
-      remoteUrl: 'https://www.instagram.com/',
-      response: { mock: true },
-    };
-  }
 
   const container = await postJson(`${GRAPH()}/${instagramId}/media`, {
     media_type: 'STORIES',

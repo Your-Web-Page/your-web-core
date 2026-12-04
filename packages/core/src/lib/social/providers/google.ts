@@ -1,5 +1,4 @@
 /** Google Business Profile v4 adapters. */
-import { isMockMode } from '../crypto.js';
 import { updateConnectionTokens } from '../connections.js';
 import { googlePhotoCategory } from '../google-categories.js';
 import { oauthCredentials } from './oauth.js';
@@ -92,14 +91,6 @@ async function googleUpdate(context: SocialProviderContext): Promise<SocialPubli
   const summary = String(context.rendered.summary ?? '').trim();
   if (!summary) throw new SocialProviderError('A Google update needs a summary.');
 
-  if (isMockMode()) {
-    return {
-      remoteId: `mock-google-update-${locationId}-${Date.now()}`,
-      remoteUrl: 'https://business.google.com/',
-      response: { mock: true },
-    };
-  }
-
   const accessToken = await googleAccessToken(context);
   const ctaType = context.rendered.ctaType || 'NONE';
   const callToAction =
@@ -139,14 +130,6 @@ async function googlePhoto(context: SocialProviderContext): Promise<SocialPublis
   const image = context.images[0];
   if (!image) throw new SocialProviderError('A Google photo needs an image.');
   const category = googlePhotoCategory(context.rendered.category);
-
-  if (isMockMode()) {
-    return {
-      remoteId: `mock-google-photo-${locationId}-${Date.now()}`,
-      remoteUrl: 'https://business.google.com/',
-      response: { mock: true, category },
-    };
-  }
 
   const accessToken = await googleAccessToken(context);
   const result = await postJson(

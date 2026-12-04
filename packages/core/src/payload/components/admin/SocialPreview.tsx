@@ -6,7 +6,7 @@
  * Reads the unsaved channel fields from the form, sends them to the render
  * endpoint with the chosen document, and shows the final resolved text,
  * images, counts and validation. Email also gets an HTML iframe, desktop and
- * mobile widths, and a mock-safe test-send button.
+ * mobile widths, and a test-send button.
  */
 import { Button, useConfig, useFormFields } from '@payloadcms/ui';
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -189,15 +189,10 @@ export const SocialPreview: React.FC<Props> = ({ path = '', field, groupKey: gro
       });
       const body = (await response.json().catch(() => ({}))) as {
         error?: string;
-        mock?: boolean;
         to?: string;
       };
       if (!response.ok) throw new Error(body.error || 'The test could not be sent.');
-      setSendStatus(
-        body.mock
-          ? `Mock mode: validated a test for ${body.to ?? 'you'}; no email was sent.`
-          : `Test sent to ${body.to ?? 'you'}.`,
-      );
+      setSendStatus(`Test sent to ${body.to ?? 'you'}.`);
     } catch (error) {
       setSendStatus(error instanceof Error ? error.message : 'The test could not be sent.');
     }

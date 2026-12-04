@@ -73,8 +73,8 @@ export function healthVersion(env: Env = process.env): string {
  * Report optional integrations.
  *
  * `ok` means "operational or deliberately absent". Missing object storage,
- * SMTP or live social publishing is a configuration choice, not an outage, so
- * only the database can make the overall status degraded.
+ * SMTP or social publishing credentials is a configuration choice, not an
+ * outage, so only the database can make the overall status degraded.
  */
 export function healthConfiguration(env: Env = process.env): {
   storage: HealthConfigurationCheck;
@@ -93,9 +93,8 @@ export function healthConfiguration(env: Env = process.env): {
     },
     social: {
       ok: true,
-      configured:
-        envValue(env, 'SOCIAL_MODE') === 'live' &&
-        Boolean(envValue(env, 'SOCIAL_TOKEN_KEY')),
+      // Social publishing is live-only: the token key is what makes it usable.
+      configured: Boolean(envValue(env, 'SOCIAL_TOKEN_KEY')),
     },
     webhooks: {
       ok: true,

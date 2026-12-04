@@ -22,7 +22,6 @@ test('health configuration distinguishes optional integrations from outages', ()
   const configured = healthConfiguration({
     S3_BUCKET: 'media',
     SMTP_HOST: 'smtp.example.com',
-    SOCIAL_MODE: 'live',
     SOCIAL_TOKEN_KEY: 'a-long-secret',
     WEBHOOK_SECRET: 'a-webhook-secret',
   });
@@ -42,14 +41,14 @@ test('health configuration distinguishes optional integrations from outages', ()
   });
 
   assert.equal(
-    healthConfiguration({ SOCIAL_MODE: 'live' }).social.configured,
+    healthConfiguration({}).social.configured,
     false,
-    'live mode without a token key is not configured',
+    'social publishing without a token key is not configured',
   );
   assert.equal(
-    healthConfiguration({ SOCIAL_MODE: 'mock', SOCIAL_TOKEN_KEY: 'secret' }).social.configured,
-    false,
-    'mock mode is never live social',
+    healthConfiguration({ SOCIAL_TOKEN_KEY: 'secret' }).social.configured,
+    true,
+    'the token key alone configures social publishing',
   );
   assert.equal(
     healthConfiguration({ S3_BUCKET: '  ', SMTP_HOST: '\t' }).storage.configured,
@@ -73,7 +72,6 @@ test('a healthy report has the public shape and no configuration values', async 
       npm_package_version: '0.31.1',
       S3_BUCKET: 'private-bucket-name',
       SMTP_HOST: 'smtp.internal.example',
-      SOCIAL_MODE: 'live',
       SOCIAL_TOKEN_KEY: 'never-expose-this-token',
       WEBHOOK_SECRET: 'never-expose-this-secret',
     },

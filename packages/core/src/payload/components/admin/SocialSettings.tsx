@@ -36,7 +36,6 @@ type Connection = {
   scopes?: string;
   lastError?: string;
   lastCheckedAt?: string;
-  mode: 'oauth' | 'mock';
   accounts: Account[];
   selected: {
     pageId?: string;
@@ -49,7 +48,6 @@ type Connection = {
 };
 
 type SocialState = {
-  mock: boolean;
   tokenKey?: boolean;
   callbacks: Record<string, string>;
   connections: Connection[];
@@ -246,7 +244,6 @@ export const SocialSettings: React.FC = () => {
         const result = (await response.json().catch(() => ({}))) as {
           error?: string;
           url?: string;
-          mock?: boolean;
         };
         if (!response.ok) throw new Error(result.error || `${label} failed.`);
         if (result.url) {
@@ -254,11 +251,7 @@ export const SocialSettings: React.FC = () => {
           return true;
         }
         await load(true);
-        setSaved(
-          result.mock
-            ? `${label} complete in mock mode. No real account was contacted.`
-            : `${label} saved.`,
-        );
+        setSaved(`${label} saved.`);
         return true;
       } catch (cause) {
         setError(cause instanceof Error ? cause.message : `${label} failed.`);
@@ -369,28 +362,7 @@ export const SocialSettings: React.FC = () => {
         </Button>
       </div>
 
-      {state?.mock && (
-        <div
-          style={{
-            ...cardStyle,
-            borderLeft: '3px solid var(--theme-warning-500)',
-            background: 'var(--theme-warning-50)',
-            color: 'var(--theme-warning-850)',
-            fontSize: '12px',
-            lineHeight: 1.6,
-          }}
-        >
-          <strong>Mock mode.</strong> OAuth, publishing and test emails are validated without
-          contacting a provider or sending mail. Set <code>SOCIAL_MODE=live</code> and the
-          provider credentials from <code>.env.example</code> to connect real accounts.
-          {state.providers?.meta?.configured ||
-          state.providers?.google?.configured ||
-          state.providers?.linkedin?.configured ? (
-            <> This server already has credentials for some providers; switching to live connects those real accounts.</>
-          ) : null}
-        </div>
-      )}
-      {state && state.mock === false && (
+      {state && (
         <div
           style={{
             ...cardStyle,
@@ -438,10 +410,8 @@ export const SocialSettings: React.FC = () => {
         const callbackUrl = state?.callbacks?.[provider.key] ?? '';
         const readiness = state?.providers?.[provider.key];
         const missing = readiness?.missing ?? [];
-        // Live publishing cannot start without the provider app credentials;
-        // mock mode still connects so the flow can be checked first.
-        const liveBlocked =
-          state?.mock === false && (state?.tokenKey === false || !readiness?.configured);
+        // Connecting needs the provider app credentials and a token key.
+        const liveBlocked = state?.tokenKey === false || !readiness?.configured;
 
         return (
           <section key={provider.key} style={cardStyle}>
@@ -465,7 +435,7 @@ export const SocialSettings: React.FC = () => {
                     Live mode needs {missing.join(' and ')} in the server environment.
                   </p>
                 ) : null}
-                {state?.mock === false && state?.tokenKey === false ? (
+                {state?.tokenKey === false ? (
                   <p
                     style={{
                       margin: '6px 0 0',
@@ -493,7 +463,6 @@ export const SocialSettings: React.FC = () => {
                   }}
                 >
                   {status.replace('-', ' ')}
-                  {connection?.mode === 'mock' ? ' · mock' : ''}
                 </span>
                 {connection ? (
                   <>
@@ -790,7 +759,7 @@ export const SocialSettings: React.FC = () => {
           Used by the Email tab and the CASL footer. The SMTP connection is the site's existing
           email adapter.
         </p>
-        {state?.mock === false && state.emailReady && !state.emailReady.configured ? (
+        {state?.emailReady && !state.emailReady.configured ? (
           <p
             style={{
               margin: '0 0 12px',

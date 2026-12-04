@@ -12,8 +12,6 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
-import { getSocialSite } from './runtime.js';
-
 const VERSION = 'v1';
 
 /** A configured 32-byte key, or null when the site has not supplied one. */
@@ -35,10 +33,10 @@ function configuredKey(): Buffer | null {
     }
   }
 
-  // Development and mock mode can derive a key from the existing Payload
-  // secret so the click-through works without a second env var. Live mode
-  // refuses to encrypt without an explicit key.
-  if (process.env.NODE_ENV !== 'production' || isMockMode()) {
+  // Outside production a key can be derived from the existing Payload secret so
+  // a local checkout and the unit tests run without a second env var.
+  // Production always requires an explicit SOCIAL_TOKEN_KEY.
+  if (process.env.NODE_ENV !== 'production') {
     const fallback = process.env.PAYLOAD_SECRET?.trim();
     if (fallback) return createHash('sha256').update(`social:${fallback}`).digest();
   }
@@ -59,12 +57,6 @@ export function socialKey(): Buffer {
     );
   }
   return key;
-}
-
-/** Mock mode is the default; live publishing must be opted into. */
-export function isMockMode(): boolean {
-  if (getSocialSite()?.mock === true) return true;
-  return process.env.SOCIAL_MODE !== 'live' || process.env.SOCIAL_MOCK === 'true';
 }
 
 /** Encrypt one UTF-8 secret. */

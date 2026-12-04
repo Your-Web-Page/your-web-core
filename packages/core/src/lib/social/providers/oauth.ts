@@ -477,46 +477,6 @@ export async function exchangeCode(args: {
   };
 }
 
-/** A complete offline connection used by mock mode. */
-export function mockConnection(provider: OAuthProvider): OAuthConnectionResult {
-  if (provider === 'meta') {
-    return {
-      accessToken: 'mock-meta-token',
-      scopes: 'pages_manage_posts,instagram_content_publish',
-      displayName: 'Your Seamstress (mock)',
-      externalUserId: 'mock-user',
-      accounts: [
-        { kind: 'facebookPage', remoteId: 'mock-page', name: 'Your Seamstress', accessToken: 'mock-page-token' },
-        { kind: 'instagram', remoteId: 'mock-instagram', name: 'yourseamstress', username: 'yourseamstress', parentId: 'mock-page' },
-      ],
-      selected: { pageId: 'mock-page', instagramId: 'mock-instagram' },
-    };
-  }
-  if (provider === 'google') {
-    return {
-      accessToken: 'mock-google-token',
-      refreshToken: 'mock-google-refresh',
-      scopes: 'https://www.googleapis.com/auth/business.manage',
-      displayName: 'Your Seamstress (mock)',
-      accounts: [
-        { kind: 'googleAccount', remoteId: 'mock-account', name: 'Your Seamstress' },
-        { kind: 'googleLocation', remoteId: 'mock-location', name: 'Halifax studio', parentId: 'mock-account' },
-      ],
-      selected: { googleAccountId: 'mock-account', googleLocationId: 'mock-location' },
-    };
-  }
-  return {
-    accessToken: 'mock-linkedin-token',
-    scopes: 'w_member_social,w_organization_social',
-    displayName: 'Your Seamstress (mock)',
-    accounts: [
-      { kind: 'linkedinProfile', remoteId: 'mock-profile', name: 'Your Seamstress' },
-      { kind: 'linkedinOrganization', remoteId: 'mock-org', name: 'Your Seamstress' },
-    ],
-    selected: { linkedinUrn: 'urn:li:organization:mock-org', linkedinKind: 'organization' },
-  };
-}
-
 /** True when this provider can connect in live mode. */
 export function providerIsConfigured(provider: OAuthProvider): boolean {
   return missingCredentials(provider).length === 0;

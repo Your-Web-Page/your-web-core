@@ -163,8 +163,6 @@ export interface SocialEmailDocumentArgs {
 
 /** Site-level defaults for social publishing. */
 export interface SocialSiteConfig {
-  /** Force mock mode regardless of credentials. Live mode requires an explicit false. */
-  mock?: boolean;
   email?: {
     brand?: string;
     fromName?: string;
@@ -322,7 +320,6 @@ export interface PublicSocialConnection {
   scopes?: string;
   lastError?: string;
   lastCheckedAt?: string;
-  mode: 'oauth' | 'mock';
   accounts: Omit<SocialConnectionAccount, 'accessToken' | 'refreshToken'>[];
   selected: SocialConnectionSelection;
 }
@@ -339,14 +336,13 @@ export interface SocialEmailSettings {
 
 /** State returned to the Settings social component. */
 export interface SocialAdminState {
-  mock: boolean;
   /** Whether the server can encrypt provider tokens. */
   tokenKey?: boolean;
   callbacks: Record<SocialProvider, string>;
   connections: PublicSocialConnection[];
   channels: Record<SocialChannelKey, boolean>;
   email: SocialEmailSettings;
-  /** Live-mode readiness. Mock mode can connect without credentials. */
+  /** Provider credential readiness. Connecting needs every name empty here. */
   providers?: Record<
     Exclude<SocialProvider, 'email'>,
     { configured: boolean; missing: string[] }

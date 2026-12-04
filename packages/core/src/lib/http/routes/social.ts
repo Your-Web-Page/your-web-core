@@ -17,7 +17,7 @@ import {
   type SocialChannelKey,
   type SocialProvider,
 } from '../../social/types.js';
-import { socialCallbackUrl, authorizationUrl, exchangeCode, missingCredentials, mockConnection, providerIsConfigured, providerUsesPkce } from '../../social/providers/oauth.js';
+import { socialCallbackUrl, authorizationUrl, exchangeCode, missingCredentials, providerIsConfigured, providerUsesPkce } from '../../social/providers/oauth.js';
 import { createOAuthState, consumeOAuthState } from '../../social/oauth-state.js';
 import {
   disconnectProvider,
@@ -46,7 +46,6 @@ import {
 } from '../../posts/html.js';
 import {
   hasSocialKey,
-  isMockMode,
   verifyMediaSignature,
   verifyUnsubscribeToken,
 } from '../../social/crypto.js';
@@ -167,7 +166,6 @@ async function adminState(payload: Payload, origin: string): Promise<SocialAdmin
   const connections = await publicConnections(payload);
   const missingEmail = missingEmailSettings();
   return {
-    mock: isMockMode(),
     tokenKey: hasSocialKey(),
     emailReady: { configured: missingEmail.length === 0, missing: missingEmail },
     callbacks: callbacks(origin),
@@ -243,7 +241,7 @@ export async function statePost(request: NextRequest): Promise<Response> {
   }
 }
 
-/** POST `/social/connect` — a mock connection or a live OAuth URL. */
+/** POST `/social/connect` — the provider's OAuth authorization URL. */
 export async function connect(request: NextRequest): Promise<Response> {
   const context = await authenticated(request, true);
   if (context instanceof Response) return context;
@@ -256,16 +254,6 @@ export async function connect(request: NextRequest): Promise<Response> {
   const origin = socialOrigin(getRequestOrigin(request));
 
   try {
-    if (isMockMode()) {
-      const mock = mockConnection(typed);
-      await saveConnection(context.payload, {
-        provider: typed,
-        ...mock,
-        mode: 'mock',
-      });
-      return json({ mock: true, provider: typed });
-    }
-
     const missing = missingCredentials(typed);
     if (missing.length) {
       return json(
@@ -346,7 +334,6 @@ async function handleCallback(
     await saveConnection(payload, {
       provider,
       ...exchanged,
-      mode: 'oauth',
     });
     return redirectTo('social=connected');
   } catch (error) {
@@ -688,7 +675,6 @@ export async function testEmail(request: NextRequest): Promise<Response> {
       connection: { id: 'test', accessToken: '', selected: {}, accounts: [] },
     });
     return json({
-      mock: result.response?.mock === true,
       to: context.user.email,
       remoteId: result.remoteId,
     });

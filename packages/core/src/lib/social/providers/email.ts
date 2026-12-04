@@ -1,5 +1,4 @@
 /** Email channel using the site's existing SMTP adapter. */
-import { isMockMode } from '../crypto.js';
 import { SOCIAL_EMAIL_SUPPRESSIONS_COLLECTION } from '../constants.js';
 import type { SocialPublishResult } from '../types.js';
 import { unsubscribeUrl } from '../email-template.js';
@@ -116,18 +115,6 @@ export async function publishEmail(
         alreadySent: alreadySent.size,
         suppressed: suppressed.size,
         attachments: 0,
-      },
-    };
-  }
-
-  if (isMockMode()) {
-    return {
-      remoteId: `mock-email-${Date.now()}`,
-      response: {
-        mock: true,
-        recipients: allowed.length,
-        suppressed: suppressed.size,
-        attachments: rendered.includeImages ? context.images.length : 0,
       },
     };
   }

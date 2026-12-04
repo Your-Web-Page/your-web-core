@@ -2,7 +2,7 @@
  * Social publishing unit tests.
  *
  * These exercise the pure schema/token/rendering/security pieces and the
- * provider adapters through their mock mode. No network or database is used.
+ * provider adapters against a stubbed fetch. No real network or database is used.
  */
 import assert from 'node:assert/strict';
 import test from 'node:test';
@@ -46,7 +46,6 @@ import { SocialProviderError } from '../src/lib/social/providers/types';
 import {
   authorizationUrl,
   missingCredentials,
-  mockConnection,
   providerUsesPkce,
 } from '../src/lib/social/providers/oauth';
 import { createOAuthState, consumeOAuthState } from '../src/lib/social/oauth-state';
@@ -67,7 +66,6 @@ import { defaultChannelSwitches, getSocialSettings } from '../src/lib/social/set
 import { postJson } from '../src/lib/social/providers/http';
 import type { SiteGroup } from '../src/payload/site-runtime';
 
-process.env.SOCIAL_MODE = 'mock';
 process.env.SOCIAL_TOKEN_KEY = 'test-social-key-that-is-long-enough-for-aes';
 process.env.NEXT_PUBLIC_SERVER_URL = 'https://example.com';
 process.env.META_APP_ID = 'meta-app';
@@ -527,20 +525,43 @@ test('stories and profile photos need an image, not text', () => {
   assert.ok(badCc.errors.some((error) => error.includes('Invalid CC')));
 });
 
-test('mock providers return success without network calls', async () => {
-  const payload = fakePayload();
-  const base = {
-    payload,
-    origin: 'https://example.com',
-    connection: {
-      id: 'conn-1',
-      accessToken: 'mock-token',
-      selected: { pageId: 'page-1', instagramId: 'ig-1', googleAccountId: 'acct-1', googleLocationId: 'loc-1', linkedinUrn: 'urn:li:organization:1', linkedinKind: 'organization' as const },
-      accounts: [
-        { kind: 'facebookPage' as const, remoteId: 'page-1', name: 'Page', accessToken: 'page-token' },
-        { kind: 'instagram' as const, remoteId: 'ig-1', name: 'Instagram' },
-      ],
-    },
+test('Google local posts and photos go through the Business Profile API', async (t) => {
+  const originalFetch = globalThis.fetch;
+  t.after(() => {
+    globalThis.fetch = originalFetch;
+  });
+
+  const calls: Array<{ url: string; body: string }> = [];
+  globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
+    const url = String(input);
+    calls.push({ url, body: typeof init?.body === 'string' ? init.body : '' });
+    if (url.includes('/localPosts')) {
+      return new Response(
+        JSON.stringify({
+          name: 'accounts/acct-1/locations/loc-1/localPosts/post-1',
+          searchUrl: 'https://g.page/your-seamstress',
+        }),
+        { status: 200 },
+      );
+    }
+    if (url.includes('/media')) {
+      return new Response(
+        JSON.stringify({ name: 'accounts/acct-1/locations/loc-1/media/media-1' }),
+        { status: 200 },
+      );
+    }
+    return new Response('{}', { status: 200 });
+  }) as typeof fetch;
+
+  const connection = {
+    id: 'conn-google',
+    accessToken: 'GOOGLE_TOKEN',
+    expiresAt: new Date(Date.now() + 3_600_000).toISOString(),
+    selected: { googleAccountId: 'acct-1', googleLocationId: 'loc-1' },
+    accounts: [
+      { kind: 'googleAccount' as const, remoteId: 'acct-1', name: 'Account' },
+      { kind: 'googleLocation' as const, remoteId: 'loc-1', name: 'Location' },
+    ],
   };
   const image = {
     url: 'https://example.com/image.jpg',
@@ -549,52 +570,41 @@ test('mock providers return success without network calls', async () => {
     source: 'test',
   };
 
-  const facebook = await publishSocial({
-    ...base,
-    channel: 'facebookPost',
-    rendered: { heading: 'Heading', body: 'Body' },
-    images: [],
-  });
-  assert.match(facebook.remoteId, /^mock-fb-post/);
-
-  const instagram = await publishSocial({
-    ...base,
-    channel: 'instagramPost',
-    rendered: { caption: 'Caption' },
-    images: [image],
-  });
-  assert.match(instagram.remoteId, /^mock-ig-post/);
-
-  const google = await publishSocial({
-    ...base,
+  const update = await publishSocial({
+    payload: fakePayload(),
     channel: 'googleUpdate',
     rendered: { summary: 'Summary', ctaType: 'NONE' },
     images: [],
+    origin: 'https://example.com',
+    connection,
   });
-  assert.match(google.remoteId, /^mock-google-update/);
+  assert.equal(update.remoteId, 'accounts/acct-1/locations/loc-1/localPosts/post-1');
+  assert.equal(update.remoteUrl, 'https://g.page/your-seamstress');
+  const post = calls.find((call) => call.url.includes('/localPosts'));
+  assert.ok(post?.url.endsWith('/accounts/acct-1/locations/loc-1/localPosts'));
+  assert.equal(JSON.parse(post?.body ?? '{}').summary, 'Summary');
 
-  const googlePhoto = await publishSocial({
-    ...base,
+  const photo = await publishSocial({
+    payload: fakePayload(),
     channel: 'googlePhoto',
-    rendered: {},
+    rendered: { category: 'ADDITIONAL' },
     images: [image],
+    origin: 'https://example.com',
+    connection,
   });
-  assert.match(googlePhoto.remoteId, /^mock-google-photo/);
-  assert.equal(googlePhoto.response?.category, 'ADDITIONAL');
-
-  const linkedin = await publishSocial({
-    ...base,
-    channel: 'linkedinFeed',
-    rendered: { commentary: 'Commentary' },
-    images: [],
-  });
-  assert.match(linkedin.remoteId, /^mock-linkedin/);
+  assert.equal(photo.remoteId, 'accounts/acct-1/locations/loc-1/media/media-1');
+  const upload = calls.find((call) => call.url.includes('/media'));
+  assert.equal(JSON.parse(upload?.body ?? '{}').mediaFormat, 'PHOTO');
 });
 
-test('email mock skips SMTP and honours the suppression list', async () => {
+test('email sends through the site adapter and honours the suppression list', async () => {
+  const sent: string[] = [];
   const payload = fakePayload({
     find: async ({ collection }: { collection: string }) =>
       collection === 'macros' ? { docs: [] } : { docs: [] },
+    sendEmail: async ({ to }: { to: string }) => {
+      sent.push(to);
+    },
   });
   const connection = {
     id: 'conn-email',
@@ -619,8 +629,9 @@ test('email mock skips SMTP and honours the suppression list', async () => {
     origin: 'https://example.com',
     connection,
   });
-  assert.match(result.remoteId, /^mock-email/);
+  assert.match(result.remoteId, /^email-/);
   assert.equal(result.response?.recipients, 1);
+  assert.deepEqual(sent, ['person@example.com']);
 
   const suppressedPayload = fakePayload({
     find: async ({ collection }: { collection: string }) =>
@@ -677,7 +688,6 @@ test('OAuth URLs carry state and PKCE only where supported', () => {
     }),
   );
   assert.equal(linkedin.searchParams.get('code_challenge'), null);
-  assert.ok(mockConnection('meta').selected.pageId);
 });
 
 test('OAuth state is single-use and bound to the user', async () => {
@@ -738,7 +748,7 @@ test('public connection state never includes provider tokens', async () => {
           provider: 'meta',
           status: 'connected',
           accessToken: 'encrypted-root-token',
-          mode: 'mock',
+          mode: 'oauth',
           accounts: [
             {
               kind: 'facebookPage',
@@ -757,16 +767,12 @@ test('public connection state never includes provider tokens', async () => {
   assert.equal(JSON.stringify(state).includes('encrypted-root-token'), false);
   assert.equal(JSON.stringify(state).includes('encrypted-page-token'), false);
   assert.equal(JSON.stringify(state).includes('encrypted-refresh'), false);
-  assert.equal(state[0].mode, 'mock');
+  assert.equal(state[0].status, 'connected');
+  assert.equal('mode' in state[0], false);
   assert.equal(state[0].accounts[0].remoteId, 'page-1');
 });
 
-test('a mock connection cannot publish in live mode', async (t) => {
-  const original = process.env.SOCIAL_MODE;
-  process.env.SOCIAL_MODE = 'live';
-  t.after(() => {
-    process.env.SOCIAL_MODE = original;
-  });
+test('a connection saved by the removed mock mode needs reconnecting', async () => {
   const state = await publicConnections(
     fakePayload({
       find: async () => ({
@@ -785,7 +791,6 @@ test('a mock connection cannot publish in live mode', async (t) => {
     }),
   );
   assert.equal(state[0].status, 'needs-reconnect');
-  assert.equal(state[0].mode, 'mock');
 });
 
 test('provider HTTP failures are classified for the retry policy', async (t) => {
@@ -819,11 +824,8 @@ test('provider HTTP failures are classified for the retry policy', async (t) => 
 });
 
 test('Instagram publishing uses the Page token, not the user token', async (t) => {
-  const originalMode = process.env.SOCIAL_MODE;
   const originalFetch = globalThis.fetch;
-  process.env.SOCIAL_MODE = 'live';
   t.after(() => {
-    process.env.SOCIAL_MODE = originalMode;
     globalThis.fetch = originalFetch;
   });
 
@@ -875,11 +877,8 @@ test('Instagram publishing uses the Page token, not the user token', async (t) =
 });
 
 test('Facebook links use a single feed call with the image as its picture', async (t) => {
-  const originalMode = process.env.SOCIAL_MODE;
   const originalFetch = globalThis.fetch;
-  process.env.SOCIAL_MODE = 'live';
   t.after(() => {
-    process.env.SOCIAL_MODE = originalMode;
     globalThis.fetch = originalFetch;
   });
 
@@ -951,11 +950,8 @@ test('Facebook links use a single feed call with the image as its picture', asyn
 });
 
 test('LinkedIn images use the versioned REST upload and posts endpoints', async (t) => {
-  const originalMode = process.env.SOCIAL_MODE;
   const originalFetch = globalThis.fetch;
-  process.env.SOCIAL_MODE = 'live';
   t.after(() => {
-    process.env.SOCIAL_MODE = originalMode;
     globalThis.fetch = originalFetch;
   });
 
@@ -1032,11 +1028,8 @@ test('LinkedIn images use the versioned REST upload and posts endpoints', async 
 });
 
 test('an expired LinkedIn token is refreshed and stored before publishing', async (t) => {
-  const originalMode = process.env.SOCIAL_MODE;
   const originalFetch = globalThis.fetch;
-  process.env.SOCIAL_MODE = 'live';
   t.after(() => {
-    process.env.SOCIAL_MODE = originalMode;
     globalThis.fetch = originalFetch;
   });
 
@@ -1465,55 +1458,49 @@ test('the channel switch stops a publish job even after the post was queued', as
 });
 
 test('an email retry sends only to recipients the failed attempt did not reach', async () => {
-  const original = process.env.SOCIAL_MODE;
-  process.env.SOCIAL_MODE = 'live';
-  try {
-    const attempts: Array<{ to: string; cc?: string; bcc?: string }> = [];
-    let failSecond = true;
-    const payload = {
-      find: async () => ({ docs: [] }),
-      sendEmail: async ({ to, cc, bcc }: { to: string; cc?: string; bcc?: string }) => {
-        attempts.push({ to, cc, bcc });
-        if (failSecond && to === 'two@example.com') throw new Error('mailbox unavailable');
-      },
-    } as unknown as Payload;
-    const base = {
-      payload,
-      channel: 'email' as const,
-      rendered: {
-        subject: 'Hello',
-        html: '<p>Hello</p>',
-        plainText: 'Hello',
-        fromName: 'Your Seamstress',
-        fromAddress: 'info@example.com',
-        recipients: ['one@example.com', 'two@example.com'],
-        cc: ['copy@example.com'],
-        bcc: ['secret@example.com'],
-        consentBasis: 'Explicit opt-in',
-        postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
-      },
-      images: [],
-      origin: 'https://example.com',
-      connection: { id: 'email', accessToken: '', selected: {}, accounts: [] },
-    };
+  const attempts: Array<{ to: string; cc?: string; bcc?: string }> = [];
+  let failSecond = true;
+  const payload = {
+    find: async () => ({ docs: [] }),
+    sendEmail: async ({ to, cc, bcc }: { to: string; cc?: string; bcc?: string }) => {
+      attempts.push({ to, cc, bcc });
+      if (failSecond && to === 'two@example.com') throw new Error('mailbox unavailable');
+    },
+  } as unknown as Payload;
+  const base = {
+    payload,
+    channel: 'email' as const,
+    rendered: {
+      subject: 'Hello',
+      html: '<p>Hello</p>',
+      plainText: 'Hello',
+      fromName: 'Your Seamstress',
+      fromAddress: 'info@example.com',
+      recipients: ['one@example.com', 'two@example.com'],
+      cc: ['copy@example.com'],
+      bcc: ['secret@example.com'],
+      consentBasis: 'Explicit opt-in',
+      postalAddress: '44 Beach Grove Rd, Charlottetown, PE',
+    },
+    images: [],
+    origin: 'https://example.com',
+    connection: { id: 'email', accessToken: '', selected: {}, accounts: [] },
+  };
 
-    const failure = await publishEmail(base).catch((error: unknown) => error);
-    assert.ok(failure instanceof SocialProviderError);
-    assert.deepEqual(failure.delivered, ['one@example.com']);
-    assert.deepEqual(attempts, [
-      { to: 'one@example.com', cc: 'copy@example.com', bcc: 'secret@example.com' },
-      { to: 'two@example.com', cc: undefined, bcc: undefined },
-    ]);
+  const failure = await publishEmail(base).catch((error: unknown) => error);
+  assert.ok(failure instanceof SocialProviderError);
+  assert.deepEqual(failure.delivered, ['one@example.com']);
+  assert.deepEqual(attempts, [
+    { to: 'one@example.com', cc: 'copy@example.com', bcc: 'secret@example.com' },
+    { to: 'two@example.com', cc: undefined, bcc: undefined },
+  ]);
 
-    failSecond = false;
-    attempts.length = 0;
-    const retried = await publishEmail({ ...base, sentRecipients: ['one@example.com'] });
-    assert.deepEqual(attempts, [{ to: 'two@example.com', cc: undefined, bcc: undefined }]);
-    assert.equal(retried.response?.recipients, 1);
-    assert.equal(retried.response?.alreadySent, 1);
-  } finally {
-    process.env.SOCIAL_MODE = original;
-  }
+  failSecond = false;
+  attempts.length = 0;
+  const retried = await publishEmail({ ...base, sentRecipients: ['one@example.com'] });
+  assert.deepEqual(attempts, [{ to: 'two@example.com', cc: undefined, bcc: undefined }]);
+  assert.equal(retried.response?.recipients, 1);
+  assert.equal(retried.response?.alreadySent, 1);
 });
 
 test('email identity falls back to the site defaults when the stored settings are blank', async () => {

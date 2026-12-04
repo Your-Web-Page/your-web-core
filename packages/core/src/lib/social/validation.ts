@@ -1,5 +1,4 @@
 /** Channel validation shared by preview and publishing. */
-import { isMockMode } from './crypto.js';
 import { isPublicImageUrl } from './images.js';
 import { isValidEmail } from './email-template.js';
 import { GOOGLE_PHOTO_CATEGORY_VALUES } from './google-categories.js';
@@ -171,11 +170,11 @@ export function validateRenderedPost(args: {
       // LinkedIn downloads the bytes and uploads them itself, and email puts
       // the URL in the message, so only the channels whose servers fetch the
       // image need a public HTTPS URL.
-      if (!isMockMode() && ['linkedinFeed', 'email'].includes(channel)) continue;
+      if (['linkedinFeed', 'email'].includes(channel)) continue;
       if (!isPublicImageUrl(image.providerUrl || image.url)) {
-        const message = `Image "${image.source}" is not a public HTTPS URL. Instagram, Facebook and Google fetch the image themselves, so live publishing needs a publicly reachable JPEG.`;
-        if (isMockMode()) warnings.push(message);
-        else errors.push(message);
+        errors.push(
+          `Image "${image.source}" is not a public HTTPS URL. Instagram, Facebook and Google fetch the image themselves, so publishing needs a publicly reachable JPEG.`,
+        );
       }
     }
   }

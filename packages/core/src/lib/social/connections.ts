@@ -1,7 +1,7 @@
 /** Connection storage helpers. Secrets stay encrypted and never leave the server. */
 import type { Payload } from 'payload';
 import { SOCIAL_CONNECTIONS_COLLECTION } from './constants.js';
-import { decryptSecret, encryptSecret, isMockMode } from './crypto.js';
+import { decryptSecret, encryptSecret } from './crypto.js';
 import type {
   PublicSocialConnection,
   SocialConnectionAccount,
@@ -54,10 +54,10 @@ export async function publicConnections(payload: Payload): Promise<PublicSocialC
   });
   return (result.docs as RawSocialConnection[]).map((doc) => ({
     provider: doc.provider,
-    // A connection created in mock mode holds fake tokens. Live mode must not
-    // treat it as connected or the first real publish fails at the provider.
+    // A connection saved by the removed mock mode holds fake tokens. Never
+    // report one as connected: the first real publish would fail at the provider.
     status:
-      doc.status === 'needs-reconnect' || (doc.mode === 'mock' && !isMockMode())
+      doc.status === 'needs-reconnect' || doc.mode === 'mock'
         ? 'needs-reconnect'
         : doc.accessToken
           ? 'connected'
@@ -67,7 +67,6 @@ export async function publicConnections(payload: Payload): Promise<PublicSocialC
     ...(doc.scopes ? { scopes: doc.scopes } : {}),
     ...(doc.lastError ? { lastError: doc.lastError } : {}),
     ...(doc.lastCheckedAt ? { lastCheckedAt: doc.lastCheckedAt } : {}),
-    mode: doc.mode === 'mock' || isMockMode() ? 'mock' : 'oauth',
     accounts: (doc.accounts ?? []).map((account) => {
       const { accessToken: _access, refreshToken: _refresh, ...safe } = account;
       return safe;
@@ -118,7 +117,6 @@ export async function saveConnection(
     externalUserId?: string;
     accounts?: SocialConnectionAccount[];
     selected?: SocialConnectionSelection;
-    mode?: 'oauth' | 'mock';
   },
 ): Promise<RawSocialConnection> {
   const existing = await findConnection(payload, args.provider);
@@ -133,7 +131,7 @@ export async function saveConnection(
     externalUserId: args.externalUserId ?? null,
     lastError: null,
     lastCheckedAt: new Date().toISOString(),
-    mode: args.mode ?? 'oauth',
+    mode: 'oauth',
     accounts: encryptAccounts(args.accounts ?? []),
     selected: args.selected ?? {},
   };

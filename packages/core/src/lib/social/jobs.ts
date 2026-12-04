@@ -18,7 +18,6 @@ import {
 import { findSocialPost, updateSocialPost, type SocialPostRecord } from './posts.js';
 import { publishSocial, type SocialProviderContext } from './providers/index.js';
 import { SocialProviderError } from './providers/types.js';
-import { isMockMode } from './crypto.js';
 import {
   channelOffMessage,
   socialChannelEnabled,
@@ -199,9 +198,11 @@ async function providerContext(
       { retryable: false },
     );
   }
-  if (connection.mode === 'mock' && !isMockMode()) {
+  // Connections saved by the removed mock mode hold fake tokens. Publishing
+  // stops here and asks for a real connect instead of failing at the provider.
+  if (connection.mode === 'mock') {
     throw new SocialProviderError(
-      `Reconnect ${provider} in Settings. The saved connection was created in mock mode and cannot publish live.`,
+      `Reconnect ${provider} in Settings. That saved connection was made in mock mode and cannot publish.`,
       { retryable: false, needsReconnect: true },
     );
   }

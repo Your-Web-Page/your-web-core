@@ -1,5 +1,4 @@
 /** LinkedIn versioned Posts API adapter. */
-import { isMockMode } from '../crypto.js';
 import { updateConnectionTokens } from '../connections.js';
 import { oauthCredentials } from './oauth.js';
 import { linkedinVersion } from './linkedin-version.js';
@@ -227,15 +226,7 @@ export async function publishLinkedIn(
   const commentary = String(context.rendered.commentary ?? '').trim();
   if (!commentary) throw new SocialProviderError('LinkedIn needs commentary.');
 
-  if (!isMockMode()) await linkedinAccessToken(context);
-
-  if (isMockMode()) {
-    return {
-      remoteId: `mock-linkedin-${Date.now()}`,
-      remoteUrl: 'https://www.linkedin.com/feed/',
-      response: { mock: true, author },
-    };
-  }
+  await linkedinAccessToken(context);
 
   const image = context.images.length ? await uploadImage(context, author) : undefined;
   const link = context.rendered.link?.trim();
