@@ -1,5 +1,11 @@
 # @your-web-page/yourweb-core
 
+## 0.33.4
+
+### Patch Changes
+
+- [`30b6626`](https://github.com/Your-Web-Page/your-web-core/commit/30b6626ba9a184a7263cc3f1d4f8f032c0c7ac99) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Resolve macro tokens in the newsletter confirmation email's site brand. Settings store the site name as a macro token, and the confirmation route built its message before any renderer ran, so subscribers received literal `{{macros-site-name}}` text. The route now resolves that token with the same macro map and resolver that form emails use, and keeps the raw value only when it cannot resolve.
+
 ## 0.33.3
 
 ### Patch Changes
