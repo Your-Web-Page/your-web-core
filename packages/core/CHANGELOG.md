@@ -1,5 +1,15 @@
 # @your-web-page/yourweb-core
 
+## 1.1.1
+
+### Patch Changes
+
+- [`e7dbf44`](https://github.com/Your-Web-Page/your-web-core/commit/e7dbf4468e2051d6282df9e88ff25a0370d3692f) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Keep the loaded social secrets in one process-wide store. Next can load the
+  module once per bundle, so the cache filled at boot was not the one a route read:
+  after a restart the Settings card reported stored credentials as missing and
+  Connect stayed disabled. The store now lives on `globalThis`, the same way the
+  CMS client singleton does.
+
 ## 1.1.0
 
 ### Minor Changes
