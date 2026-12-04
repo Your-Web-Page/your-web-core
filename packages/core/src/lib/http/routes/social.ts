@@ -34,6 +34,7 @@ import {
 } from '../../social/settings.js';
 import { getSocialSite } from '../../social/runtime.js';
 import {
+  loadSocialSecrets,
   saveSocialSecrets,
   socialSecretStatus,
   socialSecretsReadability,
@@ -168,6 +169,9 @@ function callbacks(origin: string): Record<string, string> {
 
 /** Build the Settings state payload. */
 async function adminState(payload: Payload, origin: string): Promise<SocialAdminState> {
+  // Re-read the sealed credentials instead of trusting the boot-time cache, so a
+  // boot that could not reach the database heals as soon as the admin loads.
+  await loadSocialSecrets(payload);
   const settings = await getSocialSettings(payload, getSocialSite());
   const connections = await publicConnections(payload);
   const missingEmail = missingEmailSettings();

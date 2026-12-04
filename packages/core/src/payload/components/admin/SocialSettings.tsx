@@ -49,7 +49,11 @@ type Connection = {
 
 type SocialState = {
   tokenKey?: boolean;
-  secrets?: Array<{ name: string; status: 'environment' | 'stored' | 'missing' }>;
+  secrets?: Array<{
+    name: string;
+    status: 'environment' | 'stored' | 'missing';
+    storedSet?: boolean;
+  }>;
   secretsReadable?: boolean;
   secretsError?: string;
   callbacks: Record<string, string>;
@@ -206,6 +210,8 @@ export const SocialSettings: React.FC = () => {
   // Credentials typed here are never prefilled: the server only reports whether
   // each one is set. A blank field keeps the stored value.
   const [secretDraft, setSecretDraft] = useState<Record<string, string>>({});
+  // Replacing unreadable values is an explicit act, never implied by a save.
+  const [replaceUnreadable, setReplaceUnreadable] = useState(false);
 
   const load = useCallback(async (preserveDraft = false) => {
     try {
@@ -295,13 +301,14 @@ export const SocialSettings: React.FC = () => {
     }
     const ok = await post(
       'secrets',
-      // If the stored blob cannot be decrypted, this is the administrator's
-      // explicit confirmation to replace it rather than keep unreadable values.
-      { secrets: filled, ...(state?.secretsReadable === false ? { replaceUnreadable: true } : {}) },
+      { secrets: filled, ...(replaceUnreadable ? { replaceUnreadable: true } : {}) },
       'Server secrets',
     );
-    if (ok) setSecretDraft({});
-  }, [post, secretDraft, state?.secretsReadable]);
+    if (ok) {
+      setSecretDraft({});
+      setReplaceUnreadable(false);
+    }
+  }, [post, replaceUnreadable, secretDraft]);
 
   const removeSecret = useCallback(
     async (name: string) => {
@@ -432,7 +439,7 @@ export const SocialSettings: React.FC = () => {
             shown as managed by the server and cannot be replaced from this form.
           </p>
           {state.secretsReadable === false ? (
-            <p
+            <div
               style={{
                 margin: '0 0 12px',
                 padding: '8px 10px',
@@ -443,9 +450,18 @@ export const SocialSettings: React.FC = () => {
                 lineHeight: 1.6,
               }}
             >
-              {state.secretsError ?? 'The stored credentials could not be read.'} Saving now replaces
-              them.
-            </p>
+              <p style={{ margin: '0 0 6px' }}>
+                {state.secretsError ?? 'The stored credentials could not be read.'}
+              </p>
+              <label style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                <input
+                  checked={replaceUnreadable}
+                  onChange={(event) => setReplaceUnreadable(event.target.checked)}
+                  type="checkbox"
+                />
+                <span>Replace the unreadable stored values when I save</span>
+              </label>
+            </div>
           ) : null}
           <div
             style={{
@@ -456,13 +472,16 @@ export const SocialSettings: React.FC = () => {
           >
             {SECRET_FIELDS.map((field) => {
               const status = secretStatus(field.name);
+              const storedToo = state.secrets?.find((secret) => secret.name === field.name)?.storedSet === true;
               return (
                 <Field
                   key={field.name}
                   label={field.label}
                   description={
                     status === 'environment'
-                      ? 'Managed by the server environment'
+                      ? storedToo
+                        ? 'Managed by the server environment · also stored in this CMS'
+                        : 'Managed by the server environment'
                       : status === 'stored'
                         ? 'Stored in this CMS'
                         : 'Not set'
@@ -489,7 +508,7 @@ export const SocialSettings: React.FC = () => {
               );
             })}
           </div>
-          {state.secrets?.some((secret) => secret.status === 'stored') ? (
+          {state.secrets?.some((secret) => secret.storedSet || secret.status === 'stored') ? (
             <div
               style={{
                 display: 'flex',
@@ -502,7 +521,7 @@ export const SocialSettings: React.FC = () => {
             >
               <span style={{ opacity: 0.7 }}>Remove a stored credential:</span>
               {state.secrets
-                .filter((secret) => secret.status === 'stored')
+                .filter((secret) => secret.storedSet || secret.status === 'stored')
                 .map((secret) => (
                   <button
                     key={secret.name}

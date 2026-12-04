@@ -1223,6 +1223,35 @@ test('a secrets request can remove without saving, but cannot be empty', () => {
   assert.deepEqual(socialSecretsRequest({ secrets: ['nope'], remove: ['META_APP_ID'] })?.input, {});
 });
 
+test('a stored credential shadowed by the environment can still be removed', async () => {
+  const env = process.env as Record<string, string | undefined>;
+  const savedId = env.META_APP_ID;
+  delete env.META_APP_ID;
+  resetSocialSecrets();
+  try {
+    const { payload } = secretsPayload();
+    await saveSocialSecrets(payload, { META_APP_ID: 'shadowed-stored-id' });
+
+    if (savedId === undefined) delete env.META_APP_ID;
+    else env.META_APP_ID = savedId;
+
+    const shadowed = socialSecretStatus().find((entry) => entry.name === 'META_APP_ID');
+    assert.equal(shadowed?.status, 'environment');
+    assert.equal(shadowed?.storedSet, true);
+
+    // Same payload, so the sealed row is the one being edited.
+    await saveSocialSecrets(payload, {}, { remove: ['META_APP_ID'] });
+    const after = socialSecretStatus().find((entry) => entry.name === 'META_APP_ID');
+    assert.equal(after?.storedSet, false);
+    // The environment value was never touched.
+    assert.equal(socialSecret('META_APP_ID'), 'meta-app');
+  } finally {
+    if (savedId === undefined) delete env.META_APP_ID;
+    else env.META_APP_ID = savedId;
+    resetSocialSecrets();
+  }
+});
+
 test('an unreadable blob is not overwritten without confirmation', async () => {
   const env = process.env as Record<string, string | undefined>;
   const savedSecret = env.LINKEDIN_CLIENT_SECRET;

@@ -342,6 +342,8 @@ export interface SocialAdminState {
   secrets?: Array<{
     name: string;
     status: 'environment' | 'stored' | 'missing';
+    /** True when a copy also exists in the CMS, even if the environment wins. */
+    storedSet?: boolean;
   }>;
   /** False when a stored blob cannot be decrypted with the current PAYLOAD_SECRET. */
   secretsReadable?: boolean;

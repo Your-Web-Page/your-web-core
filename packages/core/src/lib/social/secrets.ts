@@ -76,11 +76,18 @@ export function socialSecret(name: string): string {
 }
 
 /** The status of every credential, safe to send to the admin. */
-export function socialSecretStatus(): Array<{ name: SocialSecretName; status: SocialSecretStatus }> {
+export function socialSecretStatus(): Array<{
+  name: SocialSecretName;
+  status: SocialSecretStatus;
+  storedSet: boolean;
+}> {
   const stored = secretStore().values;
   return SOCIAL_SECRET_NAMES.map((name) => ({
     name,
     status: secretFromEnvironment(name) ? 'environment' : stored[name] ? 'stored' : 'missing',
+    // A value can be both stored and shadowed by the environment; the card
+    // still needs to offer removing the stored copy.
+    storedSet: Boolean(stored[name]),
   }));
 }
 
@@ -179,9 +186,11 @@ export async function saveSocialSecrets(
 
   for (const name of options.remove ?? []) {
     if (!SOCIAL_SECRET_NAMES.includes(name as SocialSecretName)) continue;
-    if (secretFromEnvironment(name as SocialSecretName)) continue;
-    // Removing a key is as dangerous as changing it.
-    if (name === 'SOCIAL_TOKEN_KEY' && next[name]) tokenKeyChanged = true;
+    // Removing a key is as dangerous as changing it, unless the environment
+    // already supplies the key and only a shadowed stored copy is removed.
+    if (name === 'SOCIAL_TOKEN_KEY' && next[name] && !secretFromEnvironment(name)) {
+      tokenKeyChanged = true;
+    }
     delete next[name as SocialSecretName];
   }
 
