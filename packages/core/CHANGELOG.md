@@ -1,5 +1,13 @@
 # @your-web-page/yourweb-core
 
+## 1.1.5
+
+### Patch Changes
+
+- [`c69accc`](https://github.com/Your-Web-Page/your-web-core/commit/c69accc90ff3e823c17fcbe5e6a7a7884ec8412c) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Refuse a credentials save from a stale Settings page. The card sends the sealed
+  blob's revision, and if another session saved first the request is rejected with
+  "reload Settings" instead of silently writing back the older set of credentials.
+
 ## 1.1.4
 
 ### Patch Changes
