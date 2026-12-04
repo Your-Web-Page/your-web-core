@@ -1,5 +1,15 @@
 # @your-web-page/yourweb-core
 
+## 2.0.0
+
+### Major Changes
+
+- [`6447507`](https://github.com/Your-Web-Page/your-web-core/commit/6447507c8a8fc14351d63263b154b6e47019b445) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Remove the compatibility layers that outlived their features. The deep shims
+  `lib/cache/cms-cache` and `lib/routing/content-routes` are gone; import `/cache`
+  and `/routing` instead. The social connections schema no longer carries the
+  `mode` field, the mock-mode connection guards are removed, and boot deletes any
+  connection a previous mock mode left behind (its tokens and accounts were fake).
+
 ## 1.1.5
 
 ### Patch Changes
