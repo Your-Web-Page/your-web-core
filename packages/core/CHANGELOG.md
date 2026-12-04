@@ -1,5 +1,16 @@
 # @your-web-page/yourweb-core
 
+## 1.1.2
+
+### Patch Changes
+
+- [`0619f06`](https://github.com/Your-Web-Page/your-web-core/commit/0619f06b1d49a508a057dcba82d3b9eeea436f5d) Thanks [@abdulmalik813](https://github.com/abdulmalik813)! - Make Stored credentials safe to use on a real database. The token-key guard no
+  longer counts rows left by the removed mock mode (so the owner can store a key
+  straight away), refuses the change when the connection check itself fails instead
+  of failing open, rejects a token key under 16 characters rather than reporting an
+  unusable one as stored, lets a stored credential be removed, and refuses to
+  overwrite a blob it cannot decrypt until the administrator confirms.
+
 ## 1.1.1
 
 ### Patch Changes
