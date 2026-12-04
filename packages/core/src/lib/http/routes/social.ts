@@ -39,6 +39,7 @@ import {
   socialSecretStatus,
   socialSecretsReadability,
   socialSecretsRequest,
+  socialSecretsRevision,
 } from '../../social/secrets.js';
 import { applySamples, absoluteSocialUrl, tokensFromFields } from '../../social/tokens.js';
 import { renderSocialPost } from '../../social/render.js';
@@ -181,6 +182,7 @@ async function adminState(payload: Payload, origin: string): Promise<SocialAdmin
     secrets: socialSecretStatus(),
     secretsReadable: socialSecretsReadability().readable,
     ...(socialSecretsReadability().error ? { secretsError: socialSecretsReadability().error } : {}),
+    ...(socialSecretsRevision() ? { secretsRevision: socialSecretsRevision() } : {}),
     emailReady: { configured: missingEmail.length === 0, missing: missingEmail },
     callbacks: callbacks(origin),
     providers: {
@@ -268,6 +270,7 @@ export async function secretsPost(request: NextRequest): Promise<Response> {
     await saveSocialSecrets(context.payload, secretRequest.input, {
       remove: secretRequest.remove,
       replaceUnreadable: secretRequest.replaceUnreadable,
+      ...(secretRequest.revision ? { expectedRevision: secretRequest.revision } : {}),
     });
     return json(await adminState(context.payload, socialOrigin(getRequestOrigin(request))));
   } catch (error) {

@@ -56,6 +56,7 @@ type SocialState = {
   }>;
   secretsReadable?: boolean;
   secretsError?: string;
+  secretsRevision?: string;
   callbacks: Record<string, string>;
   connections: Connection[];
   providers?: Record<
@@ -301,18 +302,31 @@ export const SocialSettings: React.FC = () => {
     }
     const ok = await post(
       'secrets',
-      { secrets: filled, ...(replaceUnreadable ? { replaceUnreadable: true } : {}) },
+      {
+        secrets: filled,
+        ...(replaceUnreadable ? { replaceUnreadable: true } : {}),
+        // Refuse the save if another session changed the blob since this page
+        // loaded it, instead of overwriting their credential.
+        ...(state?.secretsRevision ? { revision: state.secretsRevision } : {}),
+      },
       'Server secrets',
     );
     if (ok) {
       setSecretDraft({});
       setReplaceUnreadable(false);
     }
-  }, [post, replaceUnreadable, secretDraft]);
+  }, [post, replaceUnreadable, secretDraft, state?.secretsRevision]);
 
   const removeSecret = useCallback(
     async (name: string) => {
-      const ok = await post('secrets', { remove: [name] }, 'Credential removal');
+      const ok = await post(
+        'secrets',
+        {
+          remove: [name],
+          ...(state?.secretsRevision ? { revision: state.secretsRevision } : {}),
+        },
+        'Credential removal',
+      );
       if (ok) {
         setSecretDraft((current) => {
           const next = { ...current };
@@ -321,7 +335,7 @@ export const SocialSettings: React.FC = () => {
         });
       }
     },
-    [post],
+    [post, state?.secretsRevision],
   );
 
   const secretStatus = useCallback(

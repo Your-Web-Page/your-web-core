@@ -9,6 +9,7 @@
  * Environment variables still win. A deployment that manages a credential in its
  * environment keeps doing so, and the Settings field for it stays read-only.
  */
+import { createHash } from 'node:crypto';
 import type { Payload } from 'payload';
 import { SOCIAL_CONNECTIONS_COLLECTION, SOCIAL_SETTINGS_GLOBAL } from './constants.js';
 import { openSealed, sealValue } from './vault.js';
@@ -39,14 +40,22 @@ type SecretStore = {
   values: Partial<Record<SocialSecretName, string>>;
   readable: boolean;
   error?: string;
+  /** Hash of the sealed blob this process last saw, for save conflicts. */
+  revision?: string;
 };
 type StoredRead = {
   values: Partial<Record<SocialSecretName, string>>;
   /** False when a blob exists but cannot be decrypted with this PAYLOAD_SECRET. */
   readable: boolean;
   error?: string;
+  revision?: string;
 };
 const STORE_KEY = '__yourwebSocialSecrets__';
+
+/** A short, stable fingerprint of one sealed blob. */
+function revisionOf(sealed: string | undefined): string | undefined {
+  return sealed ? createHash('sha256').update(sealed).digest('hex').slice(0, 16) : undefined;
+}
 
 /** The one store every bundle in this process shares. */
 function secretStore(): SecretStore {
@@ -114,13 +123,14 @@ async function readStoredSecrets(payload: Payload): Promise<StoredRead> {
     };
   }
   if (typeof sealed !== 'string' || !sealed) return { values: {}, readable: true };
+  const revision = revisionOf(sealed);
   try {
     const parsed = JSON.parse(openSealed(sealed)) as Record<string, unknown>;
     const values: Partial<Record<SocialSecretName, string>> = {};
     for (const name of SOCIAL_SECRET_NAMES) {
       if (typeof parsed[name] === 'string' && parsed[name]) values[name] = parsed[name];
     }
-    return { values, readable: true };
+    return { values, readable: true, ...(revision ? { revision } : {}) };
   } catch (error) {
     payload.logger.error(
       `[social] stored secrets could not be read: ${
@@ -145,6 +155,7 @@ export async function loadSocialSecrets(payload: Payload): Promise<void> {
   secretStore().values = read.values;
   secretStore().readable = read.readable;
   secretStore().error = read.error;
+  secretStore().revision = read.revision;
 }
 
 /** Whether any provider connection is stored, so its tokens depend on the key. */
@@ -172,9 +183,14 @@ async function hasStoredConnections(payload: Payload): Promise<boolean> {
 export async function saveSocialSecrets(
   payload: Payload,
   input: Record<string, unknown>,
-  options: { remove?: string[]; replaceUnreadable?: boolean } = {},
+  options: { remove?: string[]; replaceUnreadable?: boolean; expectedRevision?: string } = {},
 ): Promise<void> {
   const stored = await readStoredSecrets(payload);
+  // Two administrators saving at once must not silently replace each other's
+  // credentials: the card sends the revision it loaded.
+  if (options.expectedRevision && options.expectedRevision !== stored.revision) {
+    throw new Error('The stored credentials changed in another session. Reload Settings and try again.');
+  }
   if (!stored.readable && !options.replaceUnreadable) {
     throw new Error(
       stored.error ??
@@ -223,14 +239,16 @@ export async function saveSocialSecrets(
     }
   }
 
+  const sealed = sealValue(JSON.stringify(next));
   await payload.updateGlobal({
     slug: SOCIAL_SETTINGS_GLOBAL,
-    data: { secrets: sealValue(JSON.stringify(next)) },
+    data: { secrets: sealed },
     overrideAccess: true,
   });
   secretStore().values = next;
   secretStore().readable = true;
   secretStore().error = undefined;
+  secretStore().revision = revisionOf(sealed);
 }
 
 /** Forget what is in memory. Used by tests so one case cannot leak into another. */
@@ -238,6 +256,7 @@ export function resetSocialSecrets(): void {
   secretStore().values = {};
   secretStore().readable = true;
   secretStore().error = undefined;
+  secretStore().revision = undefined;
 }
 
 /** Whether the stored blob could be decrypted, and why not when it could not. */
@@ -246,13 +265,23 @@ export function socialSecretsReadability(): { readable: boolean; error?: string 
   return { readable: store.readable, ...(store.error ? { error: store.error } : {}) };
 }
 
+/** The revision the admin loaded, so a save can refuse a stale copy. */
+export function socialSecretsRevision(): string | undefined {
+  return secretStore().revision;
+}
+
 /**
  * Read a `/social/secrets` body. A request may save values, remove names, or
  * both; it is invalid only when it would change nothing.
  */
 export function socialSecretsRequest(
   body: unknown,
-): { input: Record<string, unknown>; remove: string[]; replaceUnreadable: boolean } | null {
+): {
+  input: Record<string, unknown>;
+  remove: string[];
+  replaceUnreadable: boolean;
+  revision?: string;
+} | null {
   if (!body || typeof body !== 'object') return null;
   const record = body as Record<string, unknown>;
   const raw = record.secrets;
@@ -262,5 +291,10 @@ export function socialSecretsRequest(
     ? record.remove.filter((name): name is string => typeof name === 'string')
     : [];
   if (!Object.keys(input).length && remove.length === 0) return null;
-  return { input, remove, replaceUnreadable: record.replaceUnreadable === true };
+  return {
+    input,
+    remove,
+    replaceUnreadable: record.replaceUnreadable === true,
+    ...(typeof record.revision === 'string' ? { revision: record.revision } : {}),
+  };
 }

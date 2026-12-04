@@ -57,8 +57,10 @@ import {
   saveSocialSecrets,
   socialSecret,
   socialSecretStatus,
+  socialSecretsRevision,
   socialSecretsRequest,
 } from '../src/lib/social/secrets';
+import { healthConfiguration } from '../src/lib/http/routes/health';
 import { createSocialGlobal } from '../src/payload/social/schema';
 import { SocialPosts } from '../src/payload/social/collections';
 import { documentTitle } from '../src/lib/social/posts';
@@ -1249,6 +1251,57 @@ test('a stored credential shadowed by the environment can still be removed', asy
     if (savedId === undefined) delete env.META_APP_ID;
     else env.META_APP_ID = savedId;
     resetSocialSecrets();
+  }
+});
+
+test('a save with a stale revision is refused instead of dropping a credential', async () => {
+  const env = process.env as Record<string, string | undefined>;
+  const savedId = env.LINKEDIN_CLIENT_ID;
+  delete env.LINKEDIN_CLIENT_ID;
+  resetSocialSecrets();
+  try {
+    const { payload } = secretsPayload();
+    await saveSocialSecrets(payload, { LINKEDIN_CLIENT_ID: 'first-value' });
+    const stale = socialSecretsRevision();
+    assert.ok(stale);
+    // Another session saves before this one does.
+    await saveSocialSecrets(payload, { LINKEDIN_CLIENT_ID: 'second-value' });
+
+    const failure = await saveSocialSecrets(
+      payload,
+      { LINKEDIN_CLIENT_ID: 'third-value' },
+      { expectedRevision: stale },
+    ).catch((error: unknown) => error);
+    assert.match(String(failure), /changed in another session/);
+    assert.equal(socialSecret('LINKEDIN_CLIENT_ID'), 'second-value');
+
+    // The reloaded revision saves normally.
+    await saveSocialSecrets(
+      payload,
+      { LINKEDIN_CLIENT_ID: 'third-value' },
+      { expectedRevision: socialSecretsRevision() },
+    );
+    assert.equal(socialSecret('LINKEDIN_CLIENT_ID'), 'third-value');
+  } finally {
+    resetSocialSecrets();
+    if (savedId === undefined) delete env.LINKEDIN_CLIENT_ID;
+    else env.LINKEDIN_CLIENT_ID = savedId;
+  }
+});
+
+test('health reports social configured from a key stored in the CMS', async () => {
+  const env = process.env as Record<string, string | undefined>;
+  const savedToken = env.SOCIAL_TOKEN_KEY;
+  delete env.SOCIAL_TOKEN_KEY;
+  resetSocialSecrets();
+  try {
+    const { payload } = secretsPayload();
+    await saveSocialSecrets(payload, { SOCIAL_TOKEN_KEY: 'stored-health-key-0123456789' });
+    assert.equal(healthConfiguration({}).social.configured, true);
+  } finally {
+    resetSocialSecrets();
+    if (savedToken === undefined) delete env.SOCIAL_TOKEN_KEY;
+    else env.SOCIAL_TOKEN_KEY = savedToken;
   }
 });
 
