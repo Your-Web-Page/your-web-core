@@ -53,7 +53,7 @@ import { createSocialGlobal } from '../src/payload/social/schema';
 import { SocialPosts } from '../src/payload/social/collections';
 import { documentTitle } from '../src/lib/social/posts';
 import { coreAdminComponents } from '../src/payload/components/paths';
-import { publicConnections } from '../src/lib/social/connections';
+import { publicConnections, saveConnection } from '../src/lib/social/connections';
 import {
   queueSocialPost,
   reconcileSocialPosts,
@@ -798,6 +798,131 @@ test('a connection saved by the removed mock mode needs reconnecting', async () 
   assert.deepEqual(state[0].accounts, []);
   assert.deepEqual(state[0].selected, {});
   assert.equal(state[0].displayName, undefined);
+});
+
+test('a publish job refuses a connection saved by the removed mock mode', async () => {
+  configureSiteRuntime({
+    pageSlug: 'pages',
+    groups: [
+      {
+        key: 'projects',
+        collection: { slug: 'projects', fields: [] } as never,
+        page: { slug: 'projects-page', fields: [] } as never,
+        social: { facebookPost: true },
+      },
+    ],
+  });
+  const updates: Array<Record<string, unknown>> = [];
+  const payload = {
+    findByID: async () => ({
+      id: 'post-1',
+      status: 'queued',
+      groupKey: 'projects',
+      channel: 'facebookPost',
+      rendered: { heading: 'Heading' },
+      images: [],
+      attempts: 0,
+    }),
+    findGlobal: async () => ({ channels: { facebookPost: true } }),
+    find: async ({ collection }: { collection: string }) =>
+      collection === 'social-connections'
+        ? {
+            docs: [
+              {
+                id: 'conn-1',
+                provider: 'meta',
+                status: 'connected',
+                accessToken: 'not-a-real-encrypted-token',
+                mode: 'mock',
+                accounts: [],
+                selected: {},
+              },
+            ],
+          }
+        : { docs: [] },
+    update: async ({ data }: { data: Record<string, unknown> }) => {
+      updates.push(data);
+      // `updateSocialPost` hands the updated row back to the publish path, so the
+      // fake must keep the post's fields instead of returning only the patch.
+      return {
+        id: 'post-1',
+        status: 'queued',
+        groupKey: 'projects',
+        channel: 'facebookPost',
+        rendered: { heading: 'Heading' },
+        images: [],
+        attempts: 0,
+        ...data,
+      };
+    },
+  } as unknown as Payload;
+
+  const result = await runSocialPublish(payload, 'post-1', 'https://example.com');
+  assert.equal(result.status, 'failed');
+  assert.match(String(updates.at(-1)?.error), /mock mode/);
+  // The connection is marked so Settings asks for a real one.
+  assert.equal(updates.some((update) => update.status === 'needs-reconnect'), true);
+});
+
+test('a saved connection keeps only encrypted tokens in the database', async () => {
+  const created: Array<Record<string, unknown>> = [];
+  const payload = {
+    find: async () => ({ docs: [] }),
+    create: async ({ data }: { data: Record<string, unknown> }) => {
+      created.push(data);
+      return { id: 'conn-1', ...data };
+    },
+    update: async () => ({}),
+  } as unknown as Payload;
+
+  await saveConnection(payload, {
+    provider: 'meta',
+    accessToken: 'PLAIN-ROOT-TOKEN',
+    refreshToken: 'PLAIN-REFRESH',
+    displayName: 'Your Seamstress',
+    accounts: [
+      { kind: 'facebookPage', remoteId: 'page-1', name: 'Page', accessToken: 'PLAIN-PAGE' },
+    ],
+    selected: { pageId: 'page-1' },
+  });
+
+  const row = created[0];
+  const accounts = row.accounts as Array<Record<string, unknown>>;
+  assert.equal(row.mode, 'oauth');
+  // Nothing that goes into the row may be a usable token in plain text.
+  assert.equal(JSON.stringify(row).includes('PLAIN-'), false);
+  assert.equal(decryptSecret(row.accessToken), 'PLAIN-ROOT-TOKEN');
+  assert.equal(decryptSecret(row.refreshToken), 'PLAIN-REFRESH');
+  assert.equal(decryptSecret(accounts[0].accessToken), 'PLAIN-PAGE');
+});
+
+test('image links are signed before a token key is configured', () => {
+  const env = process.env as Record<string, string | undefined>;
+  const tokenKey = process.env.SOCIAL_TOKEN_KEY;
+  const nodeEnv = process.env.NODE_ENV;
+  env.NODE_ENV = 'production';
+  env.PAYLOAD_SECRET = 'payload-secret-for-tests';
+  delete env.SOCIAL_TOKEN_KEY;
+  try {
+    // A production deployment without SOCIAL_TOKEN_KEY cannot encrypt tokens,
+    // but drafts must still render their signed image URLs.
+    const query = signedMediaQuery({ id: 'media-1', width: 1080, height: 1080, fit: 'cover' });
+    const params = new URLSearchParams(query);
+    assert.equal(
+      verifyMediaSignature({
+        id: 'media-1',
+        width: 1080,
+        height: 1080,
+        fit: 'cover',
+        signature: params.get('sig') ?? '',
+      }),
+      true,
+    );
+  } finally {
+    env.NODE_ENV = nodeEnv;
+    if (tokenKey === undefined) delete env.SOCIAL_TOKEN_KEY;
+    else env.SOCIAL_TOKEN_KEY = tokenKey;
+  }
 });
 
 test('provider HTTP failures are classified for the retry policy', async (t) => {

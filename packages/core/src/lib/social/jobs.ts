@@ -13,6 +13,7 @@ import {
   connectionRefreshToken,
   decryptAccounts,
   findConnection,
+  isLegacyMockConnection,
   recordConnectionError,
 } from './connections.js';
 import { findSocialPost, updateSocialPost, type SocialPostRecord } from './posts.js';
@@ -200,7 +201,7 @@ async function providerContext(
   }
   // Connections saved by the removed mock mode hold fake tokens. Publishing
   // stops here and asks for a real connect instead of failing at the provider.
-  if (connection.mode === 'mock') {
+  if (isLegacyMockConnection(connection)) {
     throw new SocialProviderError(
       `Reconnect ${provider} in Settings. That saved connection was made in mock mode and cannot publish.`,
       { retryable: false, needsReconnect: true },

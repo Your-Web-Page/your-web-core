@@ -27,6 +27,11 @@ export interface RawSocialConnection {
   selected?: SocialConnectionSelection | null;
 }
 
+/** True for a row saved by the removed mock mode: its tokens and accounts are fake. */
+export function isLegacyMockConnection(connection: { mode?: string | null }): boolean {
+  return connection.mode === 'mock';
+}
+
 /** Find one provider connection. */
 export async function findConnection(
   payload: Payload,
@@ -56,7 +61,7 @@ export async function publicConnections(payload: Payload): Promise<PublicSocialC
     // A connection saved by the removed mock mode holds fake tokens and fake
     // accounts. Never report one as connected, and never show its made-up Page,
     // Instagram, Google or LinkedIn names: Disconnect removes the row.
-    const legacyMock = doc.mode === 'mock';
+    const legacyMock = isLegacyMockConnection(doc);
     return {
       provider: doc.provider,
       status:

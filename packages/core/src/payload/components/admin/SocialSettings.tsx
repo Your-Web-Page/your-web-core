@@ -339,6 +339,13 @@ export const SocialSettings: React.FC = () => {
     return <p style={{ fontSize: '12px', opacity: 0.65 }}>Loading social publishing settings…</p>;
   }
 
+  // The banner promises real publishing, so it only appears once the server can
+  // encrypt tokens and every provider has its app credentials.
+  const readyToConnect =
+    Boolean(state?.tokenKey) &&
+    Boolean(state?.providers) &&
+    Object.values(state?.providers ?? {}).every((entry) => entry.configured);
+
   return (
     <div style={{ maxWidth: '960px' }}>
       <div
@@ -362,7 +369,7 @@ export const SocialSettings: React.FC = () => {
         </Button>
       </div>
 
-      {state && (
+      {state && readyToConnect && (
         <div
           style={{
             ...cardStyle,
@@ -432,7 +439,7 @@ export const SocialSettings: React.FC = () => {
                       color: 'var(--theme-warning-650)',
                     }}
                   >
-                    Live mode needs {missing.join(' and ')} in the server environment.
+                    Connecting needs {missing.join(' and ')} in the server environment.
                   </p>
                 ) : null}
                 {state?.tokenKey === false ? (
@@ -443,7 +450,7 @@ export const SocialSettings: React.FC = () => {
                       color: 'var(--theme-warning-650)',
                     }}
                   >
-                    Live mode needs SOCIAL_TOKEN_KEY to encrypt provider tokens.
+                    Connecting needs SOCIAL_TOKEN_KEY to encrypt provider tokens.
                   </p>
                 ) : null}
               </div>

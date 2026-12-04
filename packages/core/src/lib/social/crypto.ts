@@ -12,10 +12,18 @@ import {
   randomBytes,
   timingSafeEqual,
 } from 'node:crypto';
+
 const VERSION = 'v1';
 
-/** A configured 32-byte key, or null when the site has not supplied one. */
-function configuredKey(): Buffer | null {
+/**
+ * The key that encrypts provider tokens.
+ *
+ * `SOCIAL_TOKEN_KEY` when the site supplies one. Outside production a key
+ * derived from `PAYLOAD_SECRET` keeps a local checkout and the tests running
+ * without a second env var; production requires the explicit key, so a stored
+ * token never depends on a secret another part of the app might rotate.
+ */
+function tokenKey(): Buffer | null {
   const raw = process.env.SOCIAL_TOKEN_KEY?.trim();
   if (raw) {
     const trimmed = raw.replace(/^["']|["']$/g, '');
@@ -45,18 +53,36 @@ function configuredKey(): Buffer | null {
 
 /** Whether a real encryption key is available. */
 export function hasSocialKey(): boolean {
-  return configuredKey() !== null;
+  return tokenKey() !== null;
 }
 
 /** The encryption key, throwing a message safe to show an administrator. */
 export function socialKey(): Buffer {
-  const key = configuredKey();
+  const key = tokenKey();
   if (!key) {
     throw new Error(
       'Social publishing needs SOCIAL_TOKEN_KEY. Set it to a long random value before connecting an account.',
     );
   }
   return key;
+}
+
+/**
+ * The key that signs OAuth state, media URLs and unsubscribe links.
+ *
+ * Signing is not storage, so a `PAYLOAD_SECRET`-derived key is enough and every
+ * site has one: drafts and their images resolve before any provider is
+ * connected. When `SOCIAL_TOKEN_KEY` exists it signs too, keeping a signature
+ * and the tokens it protects under one secret.
+ */
+function signingKey(): Buffer {
+  const key = tokenKey();
+  if (key) return key;
+  const payloadSecret = process.env.PAYLOAD_SECRET?.trim();
+  if (payloadSecret) {
+    return createHash('sha256').update(`social:${payloadSecret}`).digest();
+  }
+  throw new Error('PAYLOAD_SECRET is required to sign social links.');
 }
 
 /** Encrypt one UTF-8 secret. */
@@ -93,7 +119,7 @@ export function decryptSecret(value: unknown): string {
 
 /** A URL-safe HMAC of one value. */
 export function socialSignature(value: string): string {
-  return createHmac('sha256', socialKey()).update(value).digest('base64url');
+  return createHmac('sha256', signingKey()).update(value).digest('base64url');
 }
 
 /** Constant-time signature comparison. */
