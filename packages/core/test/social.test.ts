@@ -45,6 +45,7 @@ import { publishSocial } from '../src/lib/social/providers';
 import { SocialProviderError } from '../src/lib/social/providers/types';
 import {
   authorizationUrl,
+  exchangeCode,
   missingCredentials,
   providerUsesPkce,
 } from '../src/lib/social/providers/oauth';
@@ -895,6 +896,69 @@ test('a saved connection keeps only encrypted tokens in the database', async () 
   assert.equal(decryptSecret(row.accessToken), 'PLAIN-ROOT-TOKEN');
   assert.equal(decryptSecret(row.refreshToken), 'PLAIN-REFRESH');
   assert.equal(decryptSecret(accounts[0].accessToken), 'PLAIN-PAGE');
+});
+
+test('a Meta code exchange stores the page tokens encrypted', async () => {
+  const originalFetch = globalThis.fetch;
+  const tokenCalls: string[] = [];
+  globalThis.fetch = (async (input: string | URL | Request) => {
+    const url = String(input);
+    tokenCalls.push(url);
+    if (url.includes('fb_exchange_token')) {
+      return Response.json({ access_token: 'LONG-USER', token_type: 'bearer', expires_in: 5_184_000 });
+    }
+    if (url.includes('/oauth/access_token')) {
+      return Response.json({ access_token: 'SHORT-USER', token_type: 'bearer', expires_in: 3600 });
+    }
+    if (url.includes('/me/accounts')) {
+      return Response.json({
+        data: [
+          {
+            id: 'page-1',
+            name: 'Page One',
+            access_token: 'PAGE-TOKEN',
+            instagram_business_account: { id: 'ig-1', username: 'yourseamstress' },
+          },
+        ],
+      });
+    }
+    if (url.includes('/me?')) return Response.json({ id: 'user-1', name: 'Tester' });
+    return new Response('unexpected request', { status: 404 });
+  }) as typeof fetch;
+
+  const created: Array<Record<string, unknown>> = [];
+  const payload = {
+    find: async () => ({ docs: [] }),
+    create: async ({ data }: { data: Record<string, unknown> }) => {
+      created.push(data);
+      return { id: 'conn-1', ...data };
+    },
+    update: async () => ({}),
+  } as unknown as Payload;
+
+  try {
+    const exchanged = await exchangeCode({
+      provider: 'meta',
+      code: 'authorization-code',
+      redirectUri: 'https://example.com/api/core/social/callback/meta',
+    });
+    // The callback route calls exactly this, with what the provider returned.
+    await saveConnection(payload, { provider: 'meta', ...exchanged });
+  } finally {
+    globalThis.fetch = originalFetch;
+  }
+
+  assert.equal(tokenCalls.filter((url) => url.includes('oauth/access_token')).length, 2);
+  const row = created[0];
+  const accounts = row.accounts as Array<Record<string, unknown>>;
+  assert.equal(JSON.stringify(row).includes('LONG-USER'), false);
+  assert.equal(JSON.stringify(row).includes('PAGE-TOKEN'), false);
+  assert.equal(decryptSecret(row.accessToken), 'LONG-USER');
+  assert.equal(decryptSecret(accounts[0].accessToken), 'PAGE-TOKEN');
+  assert.deepEqual(
+    accounts.map((account) => account.kind),
+    ['facebookPage', 'instagram'],
+  );
 });
 
 test('image links are signed before a token key is configured', () => {

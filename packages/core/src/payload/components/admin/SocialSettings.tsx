@@ -388,7 +388,7 @@ export const SocialSettings: React.FC = () => {
         <div
           style={{
             ...cardStyle,
-            borderLeft: '3px solid var(--color-red-500)',
+            borderLeft: '3px solid #d9534f',
             background: 'rgba(217, 83, 79, 0.14)',
             color: 'var(--color-text)',
             fontSize: '12px',
