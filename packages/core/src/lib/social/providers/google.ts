@@ -124,11 +124,16 @@ async function googleUpdate(context: SocialProviderContext): Promise<SocialPubli
   };
 }
 
-/** Google Business photo (Google Photo). */
+/** Google Business photo (Google Photo). A video has no place here. */
 async function googlePhoto(context: SocialProviderContext): Promise<SocialPublishResult> {
   const { accountId, locationId } = googleLocation(context);
   const image = context.images[0];
   if (!image) throw new SocialProviderError('A Google photo needs an image.');
+  if (image.kind === 'video') {
+    throw new SocialProviderError('Google Business takes a photo here, not a video.', {
+      unsupported: true,
+    });
+  }
   const category = googlePhotoCategory(context.rendered.category);
 
   const accessToken = await googleAccessToken(context);

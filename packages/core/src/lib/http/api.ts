@@ -43,6 +43,7 @@ import {
   retry as socialRetry,
   testEmail as socialTestEmail,
   media as socialMedia,
+  mediaFile as socialMediaFile,
   unsubscribe as socialUnsubscribe,
   metaCallback as socialMetaCallback,
   googleCallback as socialGoogleCallback,
@@ -84,6 +85,7 @@ const routes: Record<string, MethodMap> = {
   'social/posts/retry': { POST: socialRetry },
   'social/test-email': { POST: socialTestEmail },
   'social/media': { GET: socialMedia },
+  'social/media-file': { GET: socialMediaFile },
   // GET opens the page from an email footer; POST is RFC 8058 one-click.
   'social/unsubscribe': { GET: socialUnsubscribe, POST: socialUnsubscribe },
 };

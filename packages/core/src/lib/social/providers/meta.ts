@@ -63,6 +63,16 @@ function imageUrl(image: { url: string; providerUrl?: string }): string {
   return image.providerUrl || image.url;
 }
 
+/** The signed link to the video file. */
+function videoUrl(image: { url: string; videoUrl?: string }): string {
+  return image.videoUrl || image.url;
+}
+
+/** True when the channel's first upload is a video. */
+function hasVideo(context: SocialProviderContext): boolean {
+  return context.images[0]?.kind === 'video';
+}
+
 /** Compose Facebook post text. */
 function facebookMessage(context: SocialProviderContext): string {
   return [context.rendered.heading, context.rendered.body].filter(Boolean).join('\n\n');
@@ -73,9 +83,33 @@ function instagramCaption(context: SocialProviderContext): string {
   return [context.rendered.caption, context.rendered.hashtags].filter(Boolean).join('\n\n');
 }
 
+/** Facebook Page feed video, uploaded from its public HTTPS link. */
+async function facebookVideo(context: SocialProviderContext): Promise<SocialPublishResult> {
+  const { pageId, token } = facebookPage(context);
+  const video = context.images[0];
+  if (!video) throw new SocialProviderError('Facebook needs a video for a video post.');
+
+  const uploaded = await postJson(`${GRAPH()}/${pageId}/videos`, {
+    file_url: videoUrl(video),
+    description: [facebookMessage(context), context.rendered.link]
+      .filter(Boolean)
+      .join('\n\n'),
+    published: true,
+    access_token: token,
+  });
+  const videoId = String(uploaded.body?.id ?? '');
+  if (!videoId) throw new SocialProviderError('Facebook did not return a video id.');
+  return {
+    remoteId: videoId,
+    remoteUrl: `https://www.facebook.com/${videoId}`,
+    response: { id: videoId, media: 'video' },
+  };
+}
+
 /** Facebook Page feed post, with optional unpublished photos. */
 async function facebookPost(context: SocialProviderContext): Promise<SocialPublishResult> {
   const { pageId, token } = facebookPage(context);
+  if (hasVideo(context)) return facebookVideo(context);
 
   // A photo post uploads the picture itself, so the photo lands in the Page's
   // feed. A template link rides in the caption, where Facebook makes it a
@@ -169,12 +203,18 @@ async function facebookStory(context: SocialProviderContext): Promise<SocialPubl
   };
 }
 
-/** Poll an Instagram media container until Meta has finished processing it. */
+/**
+ * Poll an Instagram media container until Meta has finished processing it.
+ * A video takes longer to transcode than a photo, so it gets more tries.
+ */
 async function waitForInstagramContainer(
   containerId: string,
   accessToken: string,
+  attempts = 15,
 ): Promise<void> {
-  for (let attempt = 0; attempt < 15; attempt += 1) {
+  for (let attempt = 0; attempt < attempts; attempt += 1) {
+    // A slow video keeps processing much longer than a photo.
+    const delay = attempts > 15 ? 5000 : 2000;
     const status = await fetchJson(
       `${GRAPH()}/${containerId}?fields=status_code,status&access_token=${encodeURIComponent(accessToken)}`,
     );
@@ -186,7 +226,7 @@ async function waitForInstagramContainer(
         { retryable: false },
       );
     }
-    await new Promise((resolve) => setTimeout(resolve, 2000));
+    await new Promise((resolve) => setTimeout(resolve, delay));
   }
   throw new SocialProviderError(
     'Instagram is still processing the media. Check the post before trying again.',
@@ -194,13 +234,39 @@ async function waitForInstagramContainer(
   );
 }
 
-/** Instagram feed post, one image. */
+/** Instagram feed post, one image or one video. */
 async function instagramPost(context: SocialProviderContext): Promise<SocialPublishResult> {
   const { instagramId, token } = instagramAccount(context);
   const image = context.images[0];
-  if (!image) throw new SocialProviderError('Instagram requires an image.');
+  if (!image) throw new SocialProviderError('Instagram requires an image or a video.');
 
   const caption = instagramCaption(context);
+  if (image.kind === 'video') {
+    const container = await postJson(`${GRAPH()}/${instagramId}/media`, {
+      media_type: 'REELS',
+      video_url: videoUrl(image),
+      caption,
+      access_token: token,
+    });
+    const creationId = String(container.body?.id ?? '');
+    if (!creationId) {
+      throw new SocialProviderError('Instagram did not return a video container.');
+    }
+    // A several-minute Reel can take longer than a photo to transcode.
+    await waitForInstagramContainer(creationId, token, 36);
+    const published = await postJson(`${GRAPH()}/${instagramId}/media_publish`, {
+      creation_id: creationId,
+      access_token: token,
+    });
+    const remoteId = String(published.body?.id ?? '');
+    if (!remoteId) throw new SocialProviderError('Instagram did not return a published media id.');
+    return {
+      remoteId,
+      remoteUrl: 'https://www.instagram.com/',
+      response: { creationId, id: remoteId, media: 'video' },
+    };
+  }
+
   const container = await postJson(`${GRAPH()}/${instagramId}/media`, {
     image_url: imageUrl(image),
     caption,
@@ -223,11 +289,33 @@ async function instagramPost(context: SocialProviderContext): Promise<SocialPubl
   };
 }
 
-/** Instagram story, one image. */
+/** Instagram story, one image or one video. */
 async function instagramStory(context: SocialProviderContext): Promise<SocialPublishResult> {
   const { instagramId, token } = instagramAccount(context);
   const image = context.images[0];
-  if (!image) throw new SocialProviderError('An Instagram story requires an image.');
+  if (!image) throw new SocialProviderError('An Instagram story requires an image or a video.');
+
+  if (image.kind === 'video') {
+    const container = await postJson(`${GRAPH()}/${instagramId}/media`, {
+      media_type: 'STORIES',
+      video_url: videoUrl(image),
+      access_token: token,
+    });
+    const creationId = String(container.body?.id ?? '');
+    if (!creationId) {
+      throw new SocialProviderError('Instagram did not return a story container.');
+    }
+    await waitForInstagramContainer(creationId, token, 36);
+    const published = await postJson(`${GRAPH()}/${instagramId}/media_publish`, {
+      creation_id: creationId,
+      access_token: token,
+    });
+    return {
+      remoteId: String(published.body?.id ?? creationId),
+      remoteUrl: 'https://www.instagram.com/',
+      response: { creationId, id: published.body?.id ?? null, media: 'video' },
+    };
+  }
 
   const container = await postJson(`${GRAPH()}/${instagramId}/media`, {
     media_type: 'STORIES',

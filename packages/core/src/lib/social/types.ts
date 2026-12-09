@@ -219,6 +219,13 @@ export interface SocialImageSetting {
 export interface SocialImage {
   url: string;
   providerUrl?: string;
+  /**
+   * Set to `video` when the chosen library upload is a video. The providers then
+   * fetch `videoUrl` and publish it as video instead of an image.
+   */
+  kind?: 'image' | 'video';
+  /** A signed link to the original video file. Only set for a video. */
+  videoUrl?: string;
   alt: string;
   width?: number;
   height?: number;

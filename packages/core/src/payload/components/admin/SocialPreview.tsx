@@ -17,6 +17,9 @@ type PreviewImage = {
   providerUrl?: string;
   alt?: string;
   source?: string;
+  /** `video` when the chosen library upload is a video. */
+  kind?: 'image' | 'video';
+  videoUrl?: string;
 };
 
 type PreviewResponse = {
@@ -226,6 +229,25 @@ function Photo({
       </div>
     );
   }
+  // A video is published from its own file, so the preview plays that file.
+  if (image.kind === 'video') {
+    return (
+      <video
+        muted
+        playsInline
+        preload="metadata"
+        src={image.videoUrl || image.url}
+        style={{
+          display: 'block',
+          width: '100%',
+          height: height ? `${height}px` : undefined,
+          aspectRatio: ratio,
+          objectFit: 'cover',
+          background: '#111',
+        }}
+      />
+    );
+  }
   return (
     // The signed media rendition is what the provider fetches, so it is exactly
     // the photo the post publishes.
@@ -330,12 +352,22 @@ function Story({
         }}
       >
         {image ? (
-          // eslint-disable-next-line @next/next/no-img-element
-          <img
-            src={image.url}
-            alt={image.alt ?? ''}
-            style={{ width: '100%', height: '100%', objectFit: 'cover' }}
-          />
+          image.kind === 'video' ? (
+            <video
+              muted
+              playsInline
+              preload="metadata"
+              src={image.videoUrl || image.url}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          ) : (
+            // eslint-disable-next-line @next/next/no-img-element
+            <img
+              src={image.url}
+              alt={image.alt ?? ''}
+              style={{ width: '100%', height: '100%', objectFit: 'cover' }}
+            />
+          )
         ) : (
           <div
             style={{

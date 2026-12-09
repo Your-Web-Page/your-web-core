@@ -218,6 +218,111 @@ async function uploadImage(context: SocialProviderContext, author: string): Prom
   return image;
 }
 
+/**
+ * Upload one video and return its LinkedIn asset URN.
+ *
+ * LinkedIn takes videos in several parts. A file under 4 MB goes in one part;
+ * a larger file is split. LinkedIn then processes the upload, and the post is
+ * sent only once LinkedIn says the video is available.
+ */
+async function uploadVideo(context: SocialProviderContext, author: string): Promise<string> {
+  const sourceVideo = context.images[0];
+  if (!sourceVideo) throw new SocialProviderError('LinkedIn needs a video for a video post.');
+  const source = sourceVideo.videoUrl || sourceVideo.url;
+
+  const { bytes, contentType } = await fetchBytes(source, 200 * 1024 * 1024);
+  const size = bytes.byteLength;
+  const partSize = 4 * 1024 * 1024;
+  const partCount = Math.max(1, Math.ceil(size / partSize));
+
+  const registered = await postJson(
+    'https://api.linkedin.com/rest/videos?action=initializeUpload',
+    {
+      initializeUploadRequest: {
+        owner: author,
+        fileSize: size,
+        uploadCaptions: false,
+        uploadThumbnail: false,
+      },
+    },
+    { headers: linkedinHeaders(context) },
+  );
+  const value = registered.body?.value;
+  const videoUrn = value?.video;
+  const instruction = value?.uploadInstructions;
+  if (!videoUrn || !instruction) {
+    throw new SocialProviderError('LinkedIn did not return a video upload URL.');
+  }
+
+  // LinkedIn returns one instruction for each part, in order.
+  const uploadParts = instruction.uploadUrls ?? [instruction];
+  const partIds: string[] = [];
+  for (let index = 0; index < partCount && index < uploadParts.length; index += 1) {
+    const part = uploadParts[index];
+    const uploadUrl = absoluteUploadUrl(part?.uploadUrl);
+    if (!uploadUrl) {
+      throw new SocialProviderError('LinkedIn did not return a video part upload URL.');
+    }
+    const chunk = bytes.slice(index * partSize, Math.min(size, (index + 1) * partSize));
+    const uploaded = await fetch(uploadUrl, {
+      method: 'PUT',
+      headers: {
+        Authorization: `Bearer ${context.connection.accessToken}`,
+        'Content-Type': contentType || 'video/mp4',
+      },
+      body: Buffer.from(chunk) as unknown as BodyInit,
+      signal: AbortSignal.timeout(120_000),
+    }).catch(() => {
+      throw new SocialProviderError('LinkedIn did not answer the video upload.', {
+        retryable: true,
+        unknownOutcome: true,
+      });
+    });
+    if (!uploaded.ok) {
+      throw new SocialProviderError(`LinkedIn rejected the video upload (${uploaded.status}).`, {
+        retryable: uploaded.status >= 500,
+        needsReconnect: uploaded.status === 401 || uploaded.status === 403,
+        status: uploaded.status,
+      });
+    }
+  }
+  for (const part of instruction.uploadUrls ?? []) {
+    const id = String(part?.uploadId ?? '');
+    if (id) partIds.push(id);
+  }
+
+  await postJson(
+    'https://api.linkedin.com/rest/videos?action=finalizeUpload',
+    {
+      finalizeUploadRequest: {
+        video: videoUrn,
+        uploadToken: '',
+        uploadedPartIds: partIds,
+      },
+    },
+    { headers: linkedinHeaders(context) },
+  );
+
+  // The post can be sent before processing ends, but waiting reports a broken
+  // video as a failed upload instead of an empty post on the feed.
+  for (let attempt = 0; attempt < 30; attempt += 1) {
+    const status = await fetchJson(
+      `https://api.linkedin.com/rest/videos/${encodeURIComponent(String(videoUrn))}`,
+      { headers: linkedinHeaders(context) },
+    ).catch(() => null);
+    const state = String(status?.body?.status ?? '').toUpperCase();
+    if (state === 'AVAILABLE') return String(videoUrn);
+    if (state === 'FAILED') {
+      throw new SocialProviderError('LinkedIn could not process the video.', { retryable: false });
+    }
+    await new Promise((resolve) => setTimeout(resolve, 5000));
+  }
+  throw new SocialProviderError(
+    'LinkedIn is still processing the video. Check the feed before trying again.',
+    { unknownOutcome: true },
+  );
+}
+
 /** Publish a LinkedIn feed post with the current versioned Posts API. */
 export async function publishLinkedIn(
   context: SocialProviderContext,
@@ -228,13 +333,20 @@ export async function publishLinkedIn(
 
   await linkedinAccessToken(context);
 
-  const image = context.images.length ? await uploadImage(context, author) : undefined;
+  const isVideo = context.images[0]?.kind === 'video';
+  const image = context.images.length
+    ? isVideo
+      ? await uploadVideo(context, author)
+      : await uploadImage(context, author)
+    : undefined;
   const link = context.rendered.link?.trim();
   const content = image
     ? {
         media: {
           id: image,
-          ...(context.images[0]?.alt ? { altText: context.images[0].alt.slice(0, 300) } : {}),
+          ...(!isVideo && context.images[0]?.alt
+            ? { altText: context.images[0].alt.slice(0, 300) }
+            : {}),
         },
       }
     : link
@@ -277,7 +389,11 @@ export async function publishLinkedIn(
   return {
     remoteId,
     remoteUrl: `https://www.linkedin.com/feed/update/${encodeURIComponent(remoteId)}/`,
-    response: { id: remoteId, author, media: image ? 'image' : link ? 'article' : 'none' },
+    response: {
+      id: remoteId,
+      author,
+      media: image ? (isVideo ? 'video' : 'image') : link ? 'article' : 'none',
+    },
   };
 }
 

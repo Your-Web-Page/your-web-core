@@ -37,6 +37,8 @@ export class SocialProviderError extends Error {
   readonly unknownOutcome: boolean;
   readonly needsReconnect: boolean;
   readonly status?: number;
+  /** The provider cannot publish this media type on this channel. */
+  readonly unsupported: boolean;
   /** Recipients this attempt already delivered before it failed. */
   readonly delivered: string[];
 
@@ -47,6 +49,7 @@ export class SocialProviderError extends Error {
       unknownOutcome?: boolean;
       needsReconnect?: boolean;
       status?: number;
+      unsupported?: boolean;
       delivered?: string[];
     } = {},
   ) {
@@ -56,6 +59,7 @@ export class SocialProviderError extends Error {
     this.unknownOutcome = options.unknownOutcome ?? false;
     this.needsReconnect = options.needsReconnect ?? false;
     this.status = options.status;
+    this.unsupported = options.unsupported ?? false;
     this.delivered = options.delivered ?? [];
   }
 }

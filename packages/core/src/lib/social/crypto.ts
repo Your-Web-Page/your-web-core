@@ -170,6 +170,25 @@ export function signedMediaQuery(args: {
   return `?${params.toString()}`;
 }
 
+/** A signed link to one original media file (a video), relative to the site origin. */
+export function signedMediaFileQuery(args: { id: string; extension: string }): string {
+  const params = new URLSearchParams({
+    id: args.id,
+    file: args.extension,
+    sig: socialSignature(`media-file:${args.id}:${args.extension}`),
+  });
+  return `?${params.toString()}`;
+}
+
+/** Verify a media file link signature. */
+export function verifyMediaFileSignature(args: {
+  id: string;
+  extension: string;
+  signature: string;
+}): boolean {
+  return signatureMatches(`media-file:${args.id}:${args.extension}`, args.signature);
+}
+
 /** Verify a media query signature. */
 export function verifyMediaSignature(args: {
   id: string;

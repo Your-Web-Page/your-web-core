@@ -26,7 +26,7 @@ export const Media: CollectionConfig = {
     // Photography and video live in the same library. The Sharp transformer
     // only builds variants for image MIME types, so a video is stored as the
     // original file.
-    mimeTypes: ['image/*', 'video/*'],
+    mimeTypes: ['image/*', 'video/*', 'video/quicktime'],
     // Lets an editor pick the part of the photo that stays visible when a card
     // crops it; the transformers below use the same point for cropped variants.
     focalPoint: true,

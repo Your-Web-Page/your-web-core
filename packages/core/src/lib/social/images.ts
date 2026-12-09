@@ -16,7 +16,7 @@ import {
   type SocialImageSetting,
   type SocialImageSource,
 } from './types.js';
-import { signedMediaQuery } from './crypto.js';
+import { signedMediaFileQuery, signedMediaQuery } from './crypto.js';
 import { absoluteSocialUrl, tokensFromFields, valuesAtPath } from './tokens.js';
 
 /** The result of choosing an image for one channel. */
@@ -62,6 +62,23 @@ export function socialMediaRenditionUrl(args: {
   return `${args.origin.replace(/\/+$/, '')}/api/core/social/media${query}`;
 }
 
+/** The file extension of an upload, used in a signed video link. */
+function uploadExtension(upload: UploadLike): string {
+  const fromFilename = upload.filename?.split('.').pop();
+  const fromUrl = upload.url?.split('?')[0]?.split('.').pop();
+  return (fromFilename || fromUrl || 'mp4').toLowerCase().replace(/[^a-z0-9]/g, '') || 'mp4';
+}
+
+/** A signed link to one original video file. */
+export function socialMediaFileUrl(args: {
+  id: string | number;
+  extension: string;
+  origin: string;
+}): string {
+  const query = signedMediaFileQuery({ id: String(args.id), extension: args.extension });
+  return `${args.origin.replace(/\/+$/, '')}/api/core/social/media-file${query}`;
+}
+
 /** Public HTTPS is what the live providers require. */
 export function isPublicImageUrl(value: string): boolean {
   try {
@@ -96,9 +113,34 @@ function imageFromUpload(
     altOverride?: string;
   },
 ): SocialImage | null {
-  if (upload.mimeType && !upload.mimeType.startsWith('image/')) return null;
+  const isVideo = Boolean(upload.mimeType?.startsWith('video/'));
+  if (upload.mimeType && !upload.mimeType.startsWith('image/') && !isVideo) return null;
   const direct = absoluteSocialUrl(upload, args.origin);
   if (!direct) return null;
+
+  // A video keeps its original file. The JPEG rendition route only handles
+  // images, so the provider gets a signed link to the video itself.
+  if (isVideo) {
+    const videoUrl =
+      upload.id !== undefined && upload.id !== null
+        ? socialMediaFileUrl({
+            id: upload.id,
+            extension: uploadExtension(upload),
+            origin: args.origin,
+          })
+        : undefined;
+    return {
+      url: videoUrl ?? direct,
+      ...(videoUrl ? { videoUrl } : {}),
+      kind: 'video',
+      alt: args.altOverride?.trim() || upload.alt?.trim() || '',
+      width: upload.width,
+      height: upload.height,
+      mimeType: upload.mimeType,
+      source: args.source,
+      ...(args.sourcePath ? { sourcePath: args.sourcePath } : {}),
+    };
+  }
 
   const definition = SOCIAL_CHANNEL_BY_KEY[args.channel];
   const dimensions = definition.image;
@@ -331,8 +373,8 @@ async function automaticImage(args: {
     // The SEO image is the automatic fallback below, not a regular item image.
     if (field.path === 'meta.image') continue;
     for (const value of valuesAtPath(document, field.path)) {
-      // A gallery can contain a PDF or video before a usable photo; skip those
-      // and stop at the first real image rather than resolving the whole list.
+      // A gallery can contain a PDF before a usable photo; skip those and stop
+      // at the first real picture. A video is published as video.
       const upload = uploadValues(value)[0] ?? (await mediaById(payload, value));
       if (!upload) continue;
       const image = imageFromUpload(upload, {
@@ -387,7 +429,7 @@ export async function resolveImages(args: {
     });
     return image
       ? { images: [image], source: image.source, warnings: [] }
-      : { images: [], warnings: ['That media item has no usable image URL.'] };
+      : { images: [], warnings: ['That media item has no usable image or video URL.'] };
   }
 
   if (setting.source === 'auto') {

@@ -54,6 +54,7 @@ import {
 } from '../../posts/html.js';
 import {
   hasSocialKey,
+  verifyMediaFileSignature,
   verifyMediaSignature,
   verifyUnsubscribeToken,
 } from '../../social/crypto.js';
@@ -793,6 +794,57 @@ export async function media(request: NextRequest): Promise<Response> {
     });
   } catch {
     return new Response('Could not render the image.', { status: 500 });
+  }
+}
+
+/**
+ * GET `/social/media-file` — the original upload file, streamed to a provider.
+ *
+ * Meta and LinkedIn have no video upload endpoint that takes a raw link the way
+ * photos do, so a video post needs a public URL for the file itself. Only a
+ * signed link is served, and only the file's own content type is returned.
+ */
+export async function mediaFile(request: NextRequest): Promise<Response> {
+  const params = request.nextUrl.searchParams;
+  const id = params.get('id') ?? '';
+  const extension = params.get('file') ?? '';
+  const signature = params.get('sig') ?? '';
+  if (!id || !extension) return new Response('Invalid media request.', { status: 400 });
+  if (!verifyMediaFileSignature({ id, extension, signature })) {
+    return new Response('Invalid media signature.', { status: 403 });
+  }
+
+  try {
+    const payload = await getPayloadClient();
+    const doc = (await payload.findByID({
+      collection: 'media',
+      id,
+      depth: 0,
+      overrideAccess: true,
+    })) as { url?: string; mimeType?: string };
+    if (!doc?.url) return new Response('File not found.', { status: 404 });
+    const source = absoluteSocialUrl(doc.url, socialOrigin(getRequestOrigin(request)));
+    if (!isPublicImageUrl(source) && process.env.NODE_ENV === 'production') {
+      return new Response('The file is not publicly reachable.', { status: 422 });
+    }
+    const upstream = await fetch(source, {
+      signal: AbortSignal.timeout(20_000),
+      redirect: 'follow',
+    });
+    if (!upstream.ok || !upstream.body) {
+      return new Response('Could not read the file.', { status: 502 });
+    }
+    return new Response(upstream.body, {
+      headers: {
+        'Content-Type': doc.mimeType || 'application/octet-stream',
+        'Cache-Control': 'public, max-age=31536000, immutable',
+        ...(upstream.headers.get('content-length')
+          ? { 'Content-Length': upstream.headers.get('content-length') as string }
+          : {}),
+      },
+    });
+  } catch {
+    return new Response('Could not read the file.', { status: 500 });
   }
 }
 

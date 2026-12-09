@@ -64,6 +64,8 @@ export interface Project {
   type: ProjectType;
   tags: string[];
   image: MediaAsset | null;
+  /** An optional clip of the piece, played below the photo. */
+  video?: MediaAsset | null;
   role: string;
   summary: string;
   summaryContent?: unknown;

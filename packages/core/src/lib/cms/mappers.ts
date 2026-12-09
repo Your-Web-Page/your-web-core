@@ -129,6 +129,7 @@ export function toProject(value: unknown): Project {
     type: categoryTitle(doc.type),
     tags: tagRows(doc.tags),
     image: mediaAsset(doc.image),
+    video: mediaAsset(doc.video),
     role: lexicalToPlainText(doc.role),
     summary: lexicalToPlainText(doc.summary),
     summaryContent: lexicalValue(doc.summary),
